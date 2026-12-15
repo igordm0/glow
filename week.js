@@ -5,7 +5,8 @@ import {
   bodyGoals, freshAll, fmt1, catById,
 } from './core.js';
 import { addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from './fs.js';
-import { segmented, txRow, openTxSheet } from './money.js';
+import { segmented, txRow, openTxSheet, dailyBudget, isFixedTx, isFixedCatM } from './money.js';
+import { mutateDay } from './body.js';
 
 // ---------- Daty tygodnia ----------
 export const mondayOf = (iso) => addDays(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7));
@@ -160,6 +161,39 @@ export function shiftStatus(s, n = new Date()) {
 }
 const dayTx = (d) => (S.all || S.txCur || []).filter((t) => t.date === d && t.type !== 'transfer');
 const daySpent = (d) => dayTx(d).filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+// codzienne (bez stałych opłat i wyjazdów) – to porównujemy z dziennym budżetem
+const dayDaily = (d) => dayTx(d).filter((t) => t.type === 'expense' && !isFixedTx(t) && !isFixedCatM(t.categoryId)).reduce((a, t) => a + t.amount, 0);
+
+// ---------- Co pokazuje kalendarz (dziennik dnia) ----------
+const METRICS = [['spent', 'Wydatki'], ['weight', 'Waga'], ['sleep', 'Sen'], ['food', 'Jedzenie'], ['data', 'Dane']];
+const loadMetric = () => { try { return localStorage.getItem('glow.calMetric') || 'spent'; } catch { return 'spent'; } };
+S.calMetric = S.calMetric || loadMetric();
+/** Pola, które składają się na „pełny dzień” w dzienniku. */
+const DAY_FIELDS = [['💸', 'wydatki', (d, dd) => dayTx(d).length > 0], ['🍽️', 'jedzenie', (d, dd) => (dd.meals || []).length > 0], ['😴', 'sen', (d, dd) => !!dd.sleepH], ['⚖️', 'waga', (d, dd) => !!dd.weightKg], ['✍️', 'dziennik', (d, dd) => !!dd.journal]];
+function metricCell(d, today, budget) {
+  const dd = S.days[d] || {}, g = bodyGoals();
+  if (d > today) return ['', ''];
+  switch (S.calMetric) {
+    case 'weight': return dd.weightKg ? [fmt1(dd.weightKg), 'm-plain'] : ['', ''];
+    case 'sleep': if (!dd.sleepH) return ['', '']; return [`${fmt1(dd.sleepH)}h`, dd.sleepH >= (g.sleep || 7.5) - 0.25 ? 'm-good' : dd.sleepH >= (g.sleep || 7.5) - 1.25 ? 'm-mid' : 'm-bad'];
+    case 'food': if (!dd.kcal) return ['', '']; { const r = g.kcal ? Math.abs(dd.kcal - g.kcal) / g.kcal : 0; return [kz(dd.kcal * 100).replace(',0k', 'k'), r <= 0.12 ? 'm-good' : r <= 0.25 ? 'm-mid' : 'm-bad']; }
+    case 'data': { const n = DAY_FIELDS.filter(([, , f]) => f(d, dd)).length; return n ? [`${n}/5`, n >= 4 ? 'm-good' : n >= 2 ? 'm-mid' : 'm-bad'] : ['', '']; }
+    default: { const v = daySpent(d); if (!v) return ['', '']; const dv = dayDaily(d); return [`${kz(v)} zł`, !budget ? 'm-plain' : dv <= budget ? 'm-good' : dv <= budget * 1.6 ? 'm-mid' : 'm-bad']; }
+  }
+}
+function metricSummary(first, today) {
+  const dim = new Date(+first.slice(0, 4), +first.slice(5, 7), 0).getDate();
+  const days = Array.from({ length: dim }, (_, i) => addDays(first, i)).filter((d) => d <= today);
+  const val = (f) => days.map((d) => f(d, S.days[d] || {})).filter((x) => x);
+  const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
+  switch (S.calMetric) {
+    case 'weight': { const w = days.map((d) => [d, S.days[d]?.weightKg]).filter(([, x]) => x); return w.length ? `Waga: ${fmt1(w[0][1])} → <b>${fmt1(w[w.length - 1][1])} kg</b> (${w[w.length - 1][1] - w[0][1] <= 0 ? '' : '+'}${fmt1(w[w.length - 1][1] - w[0][1])}) · ${w.length} pomiarów` : 'Brak pomiarów wagi w tym miesiącu – waga z iPhone\'a albo „waga 72,4” do bota.'; }
+    case 'sleep': { const a = val((d, x) => x.sleepH); return a.length ? `Sen średnio <b>${fmt1(avg(a))} h</b> · ${a.length} z ${days.length} nocy zapisanych` : 'Brak danych o śnie.'; }
+    case 'food': { const a = val((d, x) => x.kcal), p = val((d, x) => x.protein); return a.length ? `Średnio <b>${fmt(Math.round(avg(a)))} kcal</b> i ${fmt(Math.round(avg(p)))} g białka · ${a.length} dni zapisanych` : 'Brak zapisanych posiłków.'; }
+    case 'data': { const full = days.filter((d) => DAY_FIELDS.filter(([, , f]) => f(d, S.days[d] || {})).length >= 4).length; return `Pełne dni (4–5 z 5: wydatki, jedzenie, sen, waga, dziennik): <b>${full} z ${days.length}</b>`; }
+    default: { const sum = days.reduce((s, d) => s + daySpent(d), 0); return `Wydane <b>${moneyNum(sum)} zł</b> · średnio ${moneyNum(Math.round(sum / Math.max(1, days.length)))} zł dziennie · zielony = w dziennym budżecie`; }
+  }
+}
 const kz = (g) => (g >= 100000 ? `${(g / 100000).toFixed(1).replace('.', ',')}k` : `${Math.round(g / 100)}`);
 
 function calendarHTML() {
@@ -169,28 +203,31 @@ function calendarHTML() {
   const shifts = workShifts(`${y}-${pad(m + 1)}`);
   const H = hrs(shifts), done = hrs(shifts.filter((s) => shiftEnded(s)));
   const today = todayISO();
+  const budget = dailyBudget(y, m);
   let cells = '';
   for (let i = 0; i < 42; i++) {
     const d = addDays(start, i);
     if (i >= 35 && d.slice(5, 7) !== first.slice(5, 7)) break;
     const inM = d.slice(5, 7) === first.slice(5, 7);
     const s = shiftOn(d), off = isOffDay(d), dd = S.days[d];
-    const spent = d <= today ? daySpent(d) : 0;
+    const [mv, mc] = inM ? metricCell(d, today, budget) : ['', ''];
     const tr = dd?.workouts?.length || dd?.gymVisits?.length;
     const tasks = S.tasks.filter((t) => t.due === d && t.status === 'open').length;
     const evs = S.events.filter((e) => e.date === d);
     cells += `<button class="cal2-cell ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${s ? 'has-shift' : ''} ${off ? 'off' : ''} ${d > today ? 'future' : ''}" data-day="${d}" aria-label="${d}">
       <span class="cal2-d">${+d.slice(8)}</span>
       <span class="cal2-shift">${s ? `${s.start.replace(':00', '')}–${s.end.replace(':00', '')}` : off ? 'wolne' : ''}</span>
-      <span class="cal2-spent">${spent ? kz(spent) + ' zł' : ''}</span>
+      <span class="cal2-spent ${mc}">${mv}</span>
       ${evs.length ? `<span class="cal2-ev">${esc(evs[0].emoji ? evs[0].emoji + ' ' : '')}${esc(evs[0].title)}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : ''}
       <span class="cal2-dots">${evs.length ? '<i class="dot-ev"></i>' : ''}${tr ? '<i class="dot-train"></i>' : ''}${tasks ? '<i class="dot-task"></i>' : ''}</span>
     </button>`;
   }
   return `<section class="card cal2">
     <div class="cal-nav"><button class="ms-btn" data-cal="-1" aria-label="Poprzedni miesiąc">${ICON.chevL}</button><b>${MONTH_NOM[m]} ${y}</b><button class="ms-btn" data-cal="1" aria-label="Następny miesiąc">${ICON.chevR}</button></div>
+    <div class="seg cal2-metric">${METRICS.map(([k, l]) => `<button data-metric="${k}" class="${S.calMetric === k ? 'active' : ''}">${l}</button>`).join('')}</div>
     <div class="cal2-grid"><div class="cal-wd">pn</div><div class="cal-wd">wt</div><div class="cal-wd">śr</div><div class="cal-wd">cz</div><div class="cal-wd">pt</div><div class="cal-wd">sb</div><div class="cal-wd">nd</div>${cells}</div>
-    <p class="cal2-legend"><span><i class="lg-shift"></i>praca</span><span><b>zł</b> wydatki dnia</span><span><i class="dot-ev"></i>wydarzenia</span><span><i class="dot-train"></i>trening</span><span><i class="dot-task"></i>zadania</span><span class="quiet">Kliknij dzień, żeby zobaczyć wszystko</span></p>
+    <p class="cal2-sum">${metricSummary(first, today)}</p>
+    <p class="cal2-legend"><span><i class="lg-shift"></i>praca</span><span><i class="dot-ev"></i>wydarzenia</span><span><i class="dot-train"></i>trening</span><span><i class="dot-task"></i>zadania</span><span class="quiet">Kliknij dzień, żeby zobaczyć wszystko</span></p>
     <div class="work-row">
       <div><small>Godziny</small><b>${shifts.length ? hFmt(H) : '—'}</b></div>
       <div><small>Przepracowane</small><b>${shifts.length ? hFmt(done) : '—'}</b></div>
@@ -216,12 +253,16 @@ function dayDetailHTML(d) {
   const sec = (ic, title, body, right = '') => `<section class="ds-sec"><div class="ds-h"><h4>${ic} ${title}</h4>${right}</div>${body}</section>`;
   const tile = (label, val, sub = '', cls = '') => `<div class="ds-tile ${cls}"><small>${label}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const out = [];
+  if (past) out.push(`<section class="ds-sec ds-journal"><div class="ds-h"><h4>✍️ Jedno zdanie o tym dniu</h4>${dd.journal ? '<span class="quiet small">zapisane</span>' : ''}</div>
+    <textarea id="ds-journal" rows="2" maxlength="300" placeholder="Jak minął dzień? Jedno zdanie wystarczy.">${esc(dd.journal || '')}</textarea>
+    <button class="btn btn-small" data-savejournal="${d}">Zapisz</button></section>`);
   out.push(`<div class="ds-tiles">
-    ${tile('Wynik dnia', past && S.days[d] ? `${sc.total}<i>/100</i>` : '—', '', 't-pink')}
     ${tile('Wydatki', past ? `${moneyNum(spent)}<i> zł</i>` : '—', exp.length ? `${exp.length} ${plural(exp.length, 'płatność', 'płatności', 'płatności')}` : '', 't-green')}
-    ${tile('Praca', s ? hFmt(s.hours) : off ? 'wolne' : '—', s ? `${s.start}–${s.end}` : '', 't-indigo')}
+    ${tile('Waga', dd.weightKg ? `${fmt1(dd.weightKg)}<i> kg</i>` : '—', '', 't-teal')}
+    ${tile('Sen', dd.sleepH ? `${fmt1(dd.sleepH)}<i> h</i>` : '—', dd.sleepStart ? `${dd.sleepStart}–${dd.sleepEnd}` : '', 't-indigo')}
     ${tile('Kalorie', dd.kcal ? fmt(dd.kcal) : '—', dd.protein ? `białko ${fmt(dd.protein)}${g.protein ? `/${g.protein}` : ''} g` : '', 't-orange')}
-  </div>`);
+  </div>
+  ${past ? `<p class="ds-fields">${DAY_FIELDS.map(([ic, name, f]) => `<span class="${f(d, dd) ? 'on' : ''}">${f(d, dd) ? '✓' : '○'} ${name}</span>`).join('')}${S.days[d] ? `<span class="ds-score">wynik ${sc.total}/100</span>` : ''}</p>` : ''}`);
   const evs = S.events.filter((e) => e.date === d);
   out.push(sec('📅', 'Wydarzenia', evs.length ? `<div class="ev-list">${evs.map((e) => `<button class="ev-row" data-ev="${e.id}"><span class="ev-time">${e.allDay || !e.start ? 'cały dzień' : `${e.start}${e.end ? `<br>${e.end}` : ''}`}</span><span class="ev-bar"></span><span class="ev-body"><b>${esc(e.emoji ? e.emoji + ' ' : '')}${esc(e.title)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span></button>`).join('')}</div>` : '<p class="quiet small">Nic nie zaplanowane.</p>', `<button class="text-btn" data-newev="${d}">Dodaj</button>`));
   if (s) out.push(sec('💼', 'Praca w DSC', `<p class="ds-p"><b>${s.start}–${s.end}</b> · ${hFmt(s.hours)} · ok. ${moneyNum(Math.round(s.hours * rateZl() * 100))} zł${shiftStatus(s) ? ` · ${shiftStatus(s)}` : ''}</p>`));
@@ -247,6 +288,10 @@ export function openDaySheet(d) {
   box.innerHTML = dayDetailHTML(d);
   box.querySelectorAll('[data-tx]').forEach((b) => b.addEventListener('click', () => openTxSheet({ tx: dayTx(d).find((t) => t.id === b.dataset.tx) })));
   bindTasks(box);
+  box.querySelector('[data-savejournal]')?.addEventListener('click', async (e) => {
+    const day = e.currentTarget.dataset.savejournal, text = $('#ds-journal').value.trim().slice(0, 300);
+    try { await mutateDay(day, (x) => { x.journal = text || null; x.journalAt = new Date().toISOString(); }); toast(text ? 'Zapisane w dzienniku ✓' : 'Wpis usunięty'); haptic(); } catch (err) { handleDbError(err); }
+  });
   box.querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => openEventSheet(S.events.find((e) => e.id === b.dataset.ev))));
   box.querySelector('[data-newev]')?.addEventListener('click', () => openEventSheet(null, d));
   showSheet($('#day-sheet'));
@@ -412,6 +457,7 @@ registerView('week', {
   },
   bind(v) {
     v.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => { haptic(); openDaySheet(b.dataset.day); }));
+    v.querySelectorAll('[data-metric]').forEach((b) => b.addEventListener('click', () => { S.calMetric = b.dataset.metric; try { localStorage.setItem('glow.calMetric', S.calMetric); } catch { /* prywatny tryb */ } haptic(); renderNow(); }));
     v.querySelectorAll('[data-tf]').forEach((b) => b.addEventListener('click', () => { S.taskFilter = b.dataset.tf; const y = scrollY; renderNow(); scrollTo({ top: y }); }));
     v.querySelectorAll('[data-cal]').forEach((b) => b.addEventListener('click', () => { const d = new Date(S.calMonth.y, S.calMonth.m + +b.dataset.cal, 1); S.calMonth = { y: d.getFullYear(), m: d.getMonth() }; const y = scrollY; renderNow(); scrollTo({ top: y }); }));
     v.querySelectorAll('[data-paste]').forEach((b) => b.addEventListener('click', openPasteSheet));

@@ -1,9 +1,9 @@
 // ===== Glow – Dziś: jeden ekran na cały dzień =====
 import {
   S, esc, todayISO, addDays, daysInMonth, moneyNum, moneyShort, fmt, fmt1, pageHead, registerView, ICON, plural, WD_LONG, MONTH_GEN, WD_SHORT,
-  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById, tripOn,
+  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById, tripOn, toast, handleDbError,
 } from './core.js';
-import { ring, rings3, addWater, toggleHabit, phaseBadge, habitStreak, dayOf, streak } from './body.js';
+import { ring, rings3, addWater, toggleHabit, phaseBadge, habitStreak, dayOf, streak, mutateDay } from './body.js';
 import { taskRow, tasksForDay, openTasks, bindTasks, weekPlanHTML, bindWeekPlan, shiftStatus, mondayOf } from './week.js';
 import { txRow, variableAverages, isFixedTx, upcomingList, prettyName } from './money.js';
 
@@ -96,6 +96,13 @@ registerView('today', {
 
       ${trip ? `<button class="trip-banner" data-go="money"><span class="trip-ic">✈️</span><div><b>Tryb wyjazdu: ${esc(trip.name || 'Wyjazd')}</b><small>do ${trip.to ? new Date(trip.to + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : 'odwołania'} · wydatki idą do kategorii Wyjazd</small></div></button>` : ''}
       ${review ? `<button class="review-banner" data-go="money"><span>❓</span><div><b>${review} ${plural(review, 'płatność', 'płatności', 'płatności')} do potwierdzenia</b><small>wyglądają jak duplikat wpisu z banku</small></div></button>` : ''}
+      ${(() => {
+        // wieczorem (od 18) albo gdy już jest wpis: jedno zdanie do dziennika
+        if (n.getHours() < 18 && !d.journal) return '';
+        return `<section class="card journal-card"><div class="card-head"><h2>✍️ Jedno zdanie o dziś</h2>${d.journal ? '<span class="quiet small">zapisane ✓</span>' : ''}</div>
+          <textarea id="today-journal" rows="2" maxlength="300" placeholder="Jak minął dzień?">${esc(d.journal || '')}</textarea>
+          <button class="btn btn-small" data-todayjournal>Zapisz w dzienniku</button></section>`;
+      })()}
       ${tips.length ? `<section class="card insights"><div class="card-head"><h2>Na teraz</h2></div>${tips.map(([e, t, a]) => `<div class="insight"><span class="insight-e">${e}</span><p>${t}</p>${a || ''}</div>`).join('')}</section>` : ''}
       </div>
 
@@ -169,5 +176,9 @@ registerView('today', {
     v.querySelectorAll('[data-water]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); addWater(+b.dataset.water); }));
     v.querySelectorAll('[data-habit]').forEach((b) => b.addEventListener('click', () => toggleHabit(todayISO(), b.dataset.habit)));
     bindTasks(v); bindWeekPlan(v);
+    v.querySelector('[data-todayjournal]')?.addEventListener('click', async () => {
+      const text = v.querySelector('#today-journal').value.trim().slice(0, 300);
+      try { await mutateDay(todayISO(), (x) => { x.journal = text || null; x.journalAt = new Date().toISOString(); }); toast(text ? 'Zapisane w dzienniku ✓' : 'Wpis usunięty'); } catch (e) { handleDbError(e); }
+    });
   },
 });

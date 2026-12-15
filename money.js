@@ -1727,4 +1727,12 @@ async function exportData() {
 }
 
 
+/** Dzienny budżet na codzienne wydatki: suma limitów (albo średnich) / dni miesiąca – do kolorów w kalendarzu. */
+function dailyBudget(y, m) {
+  const off = limitOff();
+  const v = variableAverages();
+  const total = v.rows.filter((r) => !off.has(r.id)).reduce((s, r) => s + (S.plan.targets?.[r.id] ?? r.avg), 0);
+  return total ? total / daysInMonth(y, m) : 0;
+}
+export { dailyBudget, isFixedCat as isFixedCatM };
 export { txRow, openTxSheet, openCatSheet, renderCategories, renderImport, variableAverages, isFixedTx, upcomingList, assetValue, cashNow, prettyName, exportData, startImport, recMonthly, isIncome, mainIncome };

@@ -1024,3 +1024,23 @@ p.quiet { font-size: 15px; }
 .sub-row .tx-body { text-align: left; min-width: 0; }
 .sub-check input { width: 20px; height: 20px; accent-color: var(--blue); }
 .up-left { margin: -6px 0 8px !important; }
+/* Kalendarz jako dziennik dnia */
+.cal2-metric { margin: 4px 8px 10px; }
+.cal2-spent { font-weight: 500; border-radius: 4px; padding: 0 3px; }
+.cal2-spent.m-good { color: var(--green); }
+.cal2-spent.m-mid { color: var(--orange); }
+.cal2-spent.m-bad { color: var(--red); }
+.cal2-spent.m-plain { color: var(--label); }
+.cal2-sum { margin: 10px 8px 4px; font-size: 14px; color: var(--label2); }
+.cal2-sum b { color: var(--label); }
+.cal2-legend { margin-left: 8px; margin-right: 8px; }
+.ds-journal textarea { width: 100%; border: 0; background: var(--fill2); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 16px; resize: none; color: var(--label); outline: none; }
+.ds-journal .btn { margin-top: 8px; }
+.ds-tile.t-teal { --tc: var(--teal); }
+.ds-fields { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; align-items: center; }
+.ds-fields span { font-size: 12.5px; padding: 3px 9px; border-radius: 99px; background: var(--fill2); color: var(--label2); }
+.ds-fields span.on { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); font-weight: 600; }
+.ds-fields .ds-score { background: none; margin-left: auto; padding: 0; }
+.journal-card textarea { width: 100%; border: 0; background: var(--fill2); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 16px; resize: none; color: var(--label); outline: none; margin: 6px 0 8px; }
+.cal2-legend i.dot-ev { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.cal2-cell.off .cal2-shift { color: var(--label3); }
