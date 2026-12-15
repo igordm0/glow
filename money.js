@@ -195,7 +195,7 @@ function renderHome() {
       <span class="cat-row-pct">${Math.max(1, Math.round((sum / (exp || 1)) * 100))}%</span>
       <span class="cat-row-amt">${moneyNum(sum)}</span>
     </button>`).join('');
-  const recent = S.tx.filter((t) => t.type !== 'transfer').slice(0, 8);
+  const recent = S.tx.filter((t) => t.type !== 'transfer').slice(0, 5);
 
   return `<div class="home"><div class="home-col">
     ${reminderHTML()}
@@ -213,23 +213,19 @@ function renderHome() {
     ${tripBannerHTML()}
     ${limitsHTML()}
     ${upcomingHTML()}
+    ${assetsHTML()}
+    </div><div class="home-col">
     <section class="panel panel-cats">
       <h2>Na co poszło</h2>
       ${cats.length ? `<div class="strip">${strip}</div><div class="cat-rows">${catRows}</div>`
         : '<p class="quiet">W tym miesiącu nie ma jeszcze wydatków. Dodaj pierwszy przyciskiem „Dodaj”.</p>'}
     </section>
     <section class="panel panel-recent">
-      <div class="panel-head"><h2>Ostatnie operacje</h2>${S.tx.length > 8 ? '<button class="text-btn" data-goto="history">Cała historia</button>' : ''}</div>
+      <div class="panel-head"><h2>Ostatnie operacje</h2>${S.tx.length > 5 ? '<button class="text-btn" data-goto="history">Wszystkie</button>' : ''}</div>
       ${recent.length ? `<div class="tx-list">${recent.map(txRow).join('')}</div>`
         : '<p class="quiet">Brak operacji w tym miesiącu.</p>'}
     </section>
-    </div><div class="home-col">
-    ${assetsHTML()}
     ${detectedSubsHTML()}
-    <section class="panel panel-trend">
-      <h2>Ostatnie 12 miesięcy</h2>
-      ${trendHTML()}
-    </section>
   </div></div>`;
 }
 
@@ -631,8 +627,7 @@ function assetsHTML() {
     return `<button class="asset-row acc-row" data-asset="${a.id}">
       <span class="asset-ic">${a.emoji || '🏦'}</span>
       <span class="tx-body"><span class="tx-title">${esc(a.name)}${a.role ? `<em class="acc-role">${ROLE_LABEL[a.role]}</em>` : ''}</span>
-        <span class="tx-sub">${src}${p.n ? ` · potem ${p.delta >= 0 ? '+' : '−'}${moneyNum(Math.abs(p.delta))} (${p.n})` : ''}</span>
-        ${p.due ? `<span class="tx-sub acc-due ${p.after < 0 ? 'is-warn' : ''}">do końca miesiąca zejdzie jeszcze ${moneyNum(p.due)} → zostanie ${p.after < 0 ? '−' : ''}${moneyNum(Math.abs(p.after))}${p.after < 0 ? ' – dorzuć pieniądze' : ''}</span>` : ''}</span>
+        ${p.due && p.after < 0 ? `<span class="tx-sub acc-due is-warn">brakuje ${moneyNum(-p.after)} zł na stałe opłaty – dorzuć</span>` : p.due ? `<span class="tx-sub">po opłatach zostanie ${moneyNum(p.after)}</span>` : `<span class="tx-sub" title="${esc(src)}">${fmtDay(p.asOf)}${p.n ? ` + ${p.n} wpisy` : ''}</span>`}</span>
       <span class="asset-val">${p.now < 0 ? '−' : ''}${moneyNum(Math.abs(p.now))}</span></button>`;
   };
   const invRow = (a) => {
@@ -646,11 +641,10 @@ function assetsHTML() {
   return `<section class="panel panel-assets">
     <div class="panel-head"><h2>Na kontach</h2><button class="text-btn" data-newasset>Dodaj</button></div>
     <p class="assets-total">${splitMoney(cash)}<span class="cur">zł</span></p>
-    <p class="quiet small acc-note">Na teraz: saldo z ostatniego wyciągu plus wszystko, co zapisałeś po nim.${live.main ? '' : ' Ustaw konto główne (kliknij konto → Rola), żeby szybkie wpisy z Apple Pay odejmowały się od właściwego konta.'}${live.due ? ` Po stałych opłatach do końca miesiąca zostanie ${moneyNum(cash - live.due)} zł.` : ''}</p>
-    ${(() => { const b = bufferInfo(); if (!b) return ''; const cls = b.days < 30 ? 'is-warn' : b.days < 90 ? 'is-ochre' : 'is-in'; return `<p class="buffer"><span class="buffer-dot ${cls}"></span>Wystarczy na <b class="${cls}">${b.days} dni</b> kosztów (${moneyNum(b.monthly)} zł miesięcznie). Bezpiecznie to 90+ dni.</p>`; })()}
+    ${live.main ? '' : '<p class="quiet small acc-note">Ustaw konto główne (kliknij konto → Rola).</p>'}
     ${accounts.map(accRow).join('') || '<p class="quiet">Zaimportuj wyciąg albo dodaj konto ręcznie.</p>'}
-    ${inv.length ? `<div class="asset-group"><p class="asset-group-head"><span>Inwestycje ${withBase.length ? invDiffHTML(invDiff, invBase) : ''}</span><span>${moneyNum(invSum)}</span></p>${inv.map(invRow).join('')}</div>` : ''}
-    <div class="networth"><span>Majątek razem (konta + inwestycje)</span><b>${moneyNum(cash + invSum)} zł</b></div>
+    ${inv.length ? `<details class="asset-group fold-inline"><summary class="asset-group-head"><span>Inwestycje ${withBase.length ? invDiffHTML(invDiff, invBase) : ''}</span><span>${moneyNum(invSum)} ›</span></summary>${inv.map(invRow).join('')}</details>` : ''}
+    ${inv.length ? `<div class="networth"><span>Razem z inwestycjami</span><b>${moneyNum(cash + invSum)} zł</b></div>` : ''}
   </section>`;
 }
 
@@ -755,7 +749,7 @@ function subGroups(list) {
   }
   return [...map.entries()].sort((a, b) => b[1].reduce((s, r) => s + recMonthly(r), 0) - a[1].reduce((s, r) => s + recMonthly(r), 0));
 }
-const ESSENTIAL_CATS = ['Zakupy spożywcze', 'Transport i paliwo', 'Zdrowie', 'Studia', 'Zęby (aparat i dentysta)', 'Kursy i nauka', 'Dom i opłaty', 'Telefon i raty'];
+const ESSENTIAL_CATS = ['Jedzenie', 'Transport', 'Zdrowie', 'Dom i rachunki', 'Studia i nauka'];
 const ESSENTIAL_REC = (r) => r.debt || /^rachunki|ortodont/i.test(r.name);
 const cashNow = () => liveAccounts().total;
 
@@ -831,6 +825,7 @@ function cashChart(rows) {
   </svg>`;
 }
 
+const MAIN_ORDER = (r) => { const i = ['Jedzenie', 'Przyjemności', 'Zdrowie'].indexOf(r.cat.name); return i < 0 ? 9 : i; };
 function renderPlan() {
   freshAll();
   if (!S.all) return '<div class="page"><p class="quiet">Liczę…</p></div>';
@@ -850,7 +845,6 @@ function renderPlan() {
   const minP = rows.slice(0, 12).reduce((a, r) => (r.cashP < a.cashP ? r : a), rows[0]);
 
   return `<div class="page page-wide">
-    <p class="quiet">Ile będziesz mieć na kontach, jeśli wpływy i wydatki pójdą jak w ostatnich 6 miesiącach, i co się zmieni, gdy coś ograniczysz. Inwestycje nie są tu liczone.</p>
 
     <section class="plan-hero">
       <div class="plan-big">
@@ -863,19 +857,10 @@ function renderPlan() {
       </dl>
     </section>
 
-    ${incomeEditorHTML()}
-    ${goalsHTML(sim, monthlyPlan)}
-
-    <section class="panel">
-      <div class="panel-head"><h2>Gotówka na kontach przez 2 lata</h2><span class="legend quiet"><i class="lg-plan"></i> z Twoimi zmianami <i class="lg-base"></i> jak dotąd</span></div>
-      ${cashChart(rows)}
-      <p class="quiet small">Dziś: ${money(cashNow())}. Najniższy stan w najbliższym roku: ${money(minP.cashP)} (${ymLabel(minP.m)})${minP.once ? ', miesiąc z dużym wydatkiem jednorazowym' : ''}.</p>
-    </section>
-
     <section class="panel">
       <div class="panel-head"><h2>Limity na kategorie</h2><button class="text-btn" data-newcat>Nowa kategoria</button></div>
-      <p class="quiet">Wpisz kwotę albo przesuń suwak – bez ograniczeń. Kliknij nazwę, żeby zmienić kategorię, ikonę albo ją usunąć. „Średnio” to Twoje wydatki z ostatnich 6 miesięcy (bez stałych opłat i zakupów powyżej 1000 zł).</p>
-      <div class="cuts">${v.rows.filter((r) => !limitOff().has(r.id)).map((r) => {
+      <p class="quiet small">Wpisz kwotę albo przesuń suwak. Kliknij nazwę, żeby ją zmienić lub usunąć.</p>
+      <div class="cuts">${v.rows.filter((r) => !limitOff().has(r.id)).sort((a, b) => MAIN_ORDER(a) - MAIN_ORDER(b)).map((r) => {
         const own = S.plan.targets?.[r.id];
         const t = own ?? r.avg;
         const max = Math.max(r.avg * 2, t * 1.5, 30000);
@@ -896,27 +881,40 @@ function renderPlan() {
       })()}
 
       ${(S.plan.cancel?.length || Object.values(S.plan.targets || {}).filter((x) => x != null).length || S.plan.off?.length) ? '<p class="plan-reset"><button class="text-btn small" data-planreset>Wyczyść wszystkie zmiany w planie</button></p>' : '<p class="plan-reset"><button class="text-btn small" data-plansuggest>Ustaw proponowane limity</button></p>'}
-      <div class="sub-h-row"><h3 class="sub-h">Subskrypcje i stałe opłaty</h3><button class="text-btn" data-newrec>Dodaj</button></div>
+    </section>
+    <section class="panel fold"><details>
+      <summary class="fold-sum"><span class="fold-main"><b>Subskrypcje i stałe opłaty</b><small>${subs.length} pozycji · zaznacz, z czego rezygnujesz</small></span><span class="fold-val"><b>${moneyNum(subs.reduce((a, r) => a + recMonthly(r), 0))}</b><small>miesięcznie</small></span><span class="pay-chev">${ICON.chevR}</span></summary>
+      <p class="fold-foot"><span></span><button class="text-btn" data-newrec>Dodaj</button></p>
       ${subGroups(subs).map(([g, list]) => `<p class="sub-group">${esc(g)}</p><div class="subs">${list.map((r) => `<div class="sub-row ${cancelled.has(r.id) ? 'is-off' : ''}">
         <label class="sub-check"><input type="checkbox" data-cancel="${r.id}" ${cancelled.has(r.id) ? 'checked' : ''} aria-label="Rezygnuję: ${esc(r.name)}"></label>
         <span class="asset-ic">${r.emoji || '📌'}</span>
         <button class="tx-body" data-editrec="${r.id}"><span class="tx-title">${esc(r.name)}</span><span class="tx-sub">${cancelled.has(r.id) ? `rezygnuję: +${moneyNum(recMonthly(r) * 12)} zł rocznie` : `${moneyNum(recMonthly(r) * 12)} zł rocznie · zmień / usuń`}</span></button>
         <span class="num strong">${moneyNum(recMonthly(r))}</span></div>`).join('')}</div>`).join('')}
-      <p class="quiet small">Zaznacz kwadracik, żeby sprawdzić, ile zaoszczędzisz po rezygnacji. Kliknij nazwę, żeby zmienić kwotę albo usunąć opłatę na stałe. Rata za telefon, rachunki dla mamy i ortodonta są obowiązkowe, więc ich tu nie ma.</p>
-    </section>
+      <p class="quiet small">Kwadracik = sprawdź, ile zaoszczędzisz po rezygnacji. Nazwa = zmień albo usuń.</p>
+    </details></section>
 
-    <section class="panel">
-      <div class="panel-head"><h2>Miesiąc po miesiącu<small class="h-note">z Twoimi zmianami · po prawej gotówka na koniec miesiąca</small></h2></div>
+    ${goalsHTML(sim, monthlyPlan)}
+    <section class="panel fold"><details><summary class="fold-sum"><span class="fold-main"><b>Prognoza na 2 lata</b><small>wykres i miesiąc po miesiącu</small></span><span></span><span class="pay-chev">${ICON.chevR}</span></summary>
+      <div class="panel-head"><span></span><span class="legend quiet"><i class="lg-plan"></i> z Twoimi zmianami <i class="lg-base"></i> jak dotąd</span></div>
+      ${cashChart(rows)}
+      <p class="quiet small">Dziś: ${money(cashNow())}. Najniższy stan w najbliższym roku: ${money(minP.cashP)} (${ymLabel(minP.m)})${minP.once ? ', miesiąc z dużym wydatkiem jednorazowym' : ''}.</p>
+    
+
+
+      <h3 class="sub-h">Miesiąc po miesiącu</h3>
       <div class="fc2">${rows.slice(0, 12).map((r) => `<div class="fc2-row ${r.once ? 'has-once' : ''} ${r.cashP < 0 ? 'is-neg' : ''}">
           <span class="fc2-m">${MONTH_NOM[+r.m.slice(5) - 1]} <i>${r.m.slice(0, 4)}</i></span>
           <span class="fc2-cash num">${r.cashP < 0 ? '−' : ''}${moneyNum(Math.abs(r.cashP))}</span>
           <span class="fc2-sub"><span class="is-in">+${moneyNum(r.inc)}</span><span>−${moneyNum(r.outP)}</span><span class="${r.resP >= 0 ? 'is-in' : 'is-warn'}">= ${sign(r.resP)}</span></span>
           ${r.once ? `<span class="fc2-once">w tym jednorazowe ${moneyNum(r.once)} zł</span>` : ''}
         </div>`).join('')}</div>
-      <p class="quiet small">Każdy wiersz: wpływy, wydatki i wynik miesiąca. Pomarańczowe tło = miesiąc z dużym wydatkiem jednorazowym.</p>
-    </section>
+      <p class="quiet small">Wpływy, wydatki i wynik miesiąca; po prawej gotówka na koniec.</p>
+    </details></section>
+    <section class="panel fold"><details><summary class="fold-sum"><span class="fold-main"><b>Wpływy i założenia</b><small>wypłata, renta, wydatki jednorazowe</small></span><span></span><span class="pay-chev">${ICON.chevR}</span></summary>
+    ${incomeEditorHTML()}
 
     ${planItemsHTML(v)}
+    </details></section>
   </div>`;
 }
 
@@ -1108,10 +1106,16 @@ function limitsHTML() {
   const left = totalLimit - totalSpent;
   const daysLeft = cur ? dim - day + 1 : 0;
   const status = (ratio) => (ratio > 1 ? 'is-over' : ratio > pace + 0.1 ? 'is-fast' : 'is-ok');
-  const shown = rows.filter((r) => r.spent > 0 || r.custom).sort((a, b) => b.ratio - a.ratio).slice(0, 7);
+  const MAIN3 = ['Jedzenie', 'Przyjemności', 'Zdrowie'];
+  const shown = MAIN3.map((nm) => rows.find((r) => r.cat.name === nm)).filter(Boolean);
+  const rest = rows.filter((r) => !MAIN3.includes(r.cat.name));
+  if (rest.length) {
+    const lim = rest.reduce((a, r) => a + r.limit, 0), sp = rest.reduce((a, r) => a + r.spent, 0);
+    shown.push({ id: '', cat: { emoji: '•', name: 'Pozostałe', color: 'var(--gray)' }, limit: lim, spent: sp, ratio: lim ? sp / lim : 0, rest: true });
+  }
   const hasPlan = Object.values(S.plan.targets || {}).filter((x) => x != null).length > 0;
   return `<section class="panel panel-limits">
-    <div class="panel-head"><h2>Limity ${cur ? 'w tym miesiącu' : `w ${MONTH_LOC[S.month.m]}`}<small class="h-note">codzienne wydatki, bez subskrypcji i wyjazdów</small></h2><button class="text-btn" data-goto="plan">${hasPlan ? 'Zmień limity' : 'Ustaw limity'}</button></div>
+    <div class="panel-head"><h2>Limity ${cur ? 'w tym miesiącu' : `w ${MONTH_LOC[S.month.m]}`}</h2><button class="text-btn" data-goto="plan">${hasPlan ? 'Zmień limity' : 'Ustaw limity'}</button></div>
     <div class="limit-total ${status(totalLimit ? totalSpent / totalLimit : 0)}">
       <div class="limit-total-top">
         <p class="limit-big">${left >= 0 ? splitMoney(left) : '−' + splitMoney(-left)}<span class="cur">zł</span></p>
@@ -1120,7 +1124,7 @@ function limitsHTML() {
       <div class="meter"><i style="width:${Math.min(100, (totalSpent / (totalLimit || 1)) * 100)}%"></i>${cur ? `<b class="pace" style="left:${pace * 100}%" title="Dzisiejsze tempo"></b>` : ''}</div>
       <p class="limit-meta quiet"><span>Wydane ${moneyNum(totalSpent)} z ${moneyNum(totalLimit)} zł</span>${cur ? `<span>dzień ${day} z ${dim}</span>` : ''}</p>
     </div>
-    ${shown.length ? `<div class="limit-rows">${shown.map((r) => `<button class="limit-row ${status(r.ratio)}" data-fcatgo="${r.id}">
+    ${shown.length ? `<div class="limit-rows">${shown.map((r) => `<button class="limit-row ${status(r.ratio)}" ${r.rest ? 'data-goto="plan"' : `data-fcatgo="${r.id}"`}>
       <span class="limit-name">${r.cat.emoji} ${esc(r.cat.name)}</span>
       <span class="limit-nums"><b>${moneyNum(r.spent)}</b> / ${moneyNum(r.limit)}</span>
       <span class="meter thin"><i style="width:${Math.min(100, r.ratio * 100)}%;--c:${r.cat.color}"></i>${cur ? `<b class="pace" style="left:${pace * 100}%"></b>` : ''}</span>
@@ -1132,7 +1136,7 @@ function limitsHTML() {
 // ---------- Nadchodzące płatności ----------
 const CAT_FOR_REC = (r) => {
   if (r.categoryId) return r.categoryId;
-  const name = /rata|telefon/i.test(r.name) ? 'Telefon i raty' : /mam|rachunk/i.test(r.name) ? 'Dom i opłaty' : /ortodont|aparat|zęb|higien/i.test(r.name) ? 'Zdrowie' : /siłown/i.test(r.name) ? 'Zdrowie' : 'Subskrypcje';
+  const name = /rata|telefon|mam|rachunk/i.test(r.name) ? 'Dom i rachunki' : /ortodont|aparat|zęb|higien|fryz|siłown/i.test(r.name) ? 'Zdrowie' : 'Subskrypcje';
   return S.cats.find((c) => c.name === name && c.type === 'expense')?.id || null;
 };
 function upcomingList() {
@@ -1159,17 +1163,17 @@ function upcomingHTML() {
   const sumLeft = toPay.reduce((s, x) => s + x.amount, 0);
   const sumAll = items.reduce((s, x) => s + (x.paid ? x.paidTx.amount : x.amount), 0);
   const today = isCurrentMonth() ? new Date().getDate() : 99;
-  return `<section class="panel panel-upcoming">
-    <div class="panel-head"><h2>Stałe opłaty i subskrypcje<small class="h-note">obowiązkowe, co miesiąc · ${moneyNum(sumAll)} zł</small></h2><button class="text-btn" data-newrec>Dodaj</button></div>
-    <p class="quiet small up-left">${toPay.length ? `Do zapłaty jeszcze ${moneyNum(sumLeft)} zł` : 'Wszystko zapłacone ✓'}</p>
+  return `<section class="panel panel-upcoming fold"><details>
+    <summary class="fold-sum"><span class="fold-main"><b>Subskrypcje i stałe opłaty</b><small>${moneyNum(sumAll)} zł w miesiącu · ${items.length} pozycji</small></span>
+      <span class="fold-val"><b>${moneyNum(sumLeft)}</b><small>${toPay.length ? 'do zapłaty' : 'zapłacone ✓'}</small></span><span class="pay-chev">${ICON.chevR}</span></summary>
     <div class="up-list">${items.map((x) => `<div class="up-row ${x.paid ? 'is-paid' : x.day && x.day < today ? 'is-late' : ''}" data-rec="${x.r.id}" role="button" tabindex="0">
       <span class="up-day">${x.day ? `<b>${x.day}</b><i>${MONTH_SHORT[S.month.m]}</i>` : '<b>—</b>'}</span>
       <span class="tx-body"><span class="tx-title">${x.r.emoji || '📌'} ${esc(x.r.name)}</span><span class="tx-sub">${x.paid ? `zapłacone ${fmtDay(x.paidTx.date)}` : x.day && x.day < today ? 'zwykle już po terminie, sprawdź' : x.day ? 'spodziewane' : 'termin nieznany'}${x.r.approx ? ', kwota orientacyjna' : ''}</span></span>
       ${x.paid ? `<button class="num up-amt up-tx" data-tx="${x.paidTx.id}" title="Pokaż płatność">${moneyNum(x.paidTx.amount)}</button><span class="up-check" aria-label="Zapłacone">✓</span>`
         : `<span class="num up-amt">${moneyNum(x.amount)}</span><button class="btn btn-small" data-paynow="${x.r.id}">Zapłacone</button>`}
     </div>`).join('')}</div>
-    <p class="quiet small">Kliknij pozycję, żeby zmienić kwotę albo ją usunąć. Kliknij zapłaconą kwotę, żeby otworzyć płatność (jeśli to nie ta, wybierz tam „To nie jest stała opłata”).</p>
-  </section>`;
+    <p class="fold-foot"><span class="quiet small">Kliknij pozycję, żeby ją zmienić albo usunąć.</span><button class="text-btn" data-newrec>Dodaj</button></p>
+  </details></section>`;
 }
 
 // ---------- Wykrywanie nowych subskrypcji ----------
@@ -1512,6 +1516,11 @@ function renderSummary() {
           <span class="mm2-line"><span>wpływy</span><span class="mbar"><i style="width:${(x.i / maxM) * 100}%;--c:var(--green)"></i></span><b>${moneyNum(x.i)}</b></span>
         </button>`).join('')}</div>
         <p class="quiet small">Kwota przy nazwie miesiąca to wynik: wpływy minus wydatki.</p>
+      </section>
+
+      <section class="panel panel-trend">
+        <h2>Ostatnie 12 miesięcy</h2>
+        ${trendHTML()}
       </section>
 
       <section class="panel">

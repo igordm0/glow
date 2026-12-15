@@ -78,6 +78,7 @@ registerView('body', {
   title: () => 'Forma',
   render() {
     if (!S.bodyDate) S.bodyDate = todayISO();
+    if (![30, 90, 365].includes(S.range)) S.range = 30;
     const date = S.bodyDate, d = dayOf(date), g = bodyGoals();
     const sc = score(S.days[date]);
     const weekStart = addDays(date, -((new Date(date + 'T12:00:00').getDay() + 6) % 7));
@@ -101,86 +102,34 @@ registerView('body', {
         <button class="ms-btn" data-bday="1" ${date >= todayISO() ? 'disabled' : ''} aria-label="Następny dzień">${ICON.chevR}</button>
       </div>
 
-      <div class="grid-2">
-      <section class="card score-card">
-        ${ring(sc.total / 100, { size: 148, stroke: 16, color: 'url(#gScore)', label: sc.total, sub: '/ 100' })}
-        <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="gScore" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff375f"/><stop offset="1" stop-color="#ff9f0a"/></linearGradient></defs></svg>
-        <div class="score-side">
-          <p class="score-verdict">${verdict}</p>
-          <p class="quiet small">${hint(d, g, date)}</p>
-          <div class="score-parts">${sc.parts.map(([e, n, v, max]) => `<div class="sp"><span>${e} ${n}</span><span class="bar thin"><i style="width:${(v / max) * 100}%"></i></span><b>${Math.round(v)}<small>/${max}</small></b></div>`).join('')}</div>
-          <p class="streak">🔥 Seria <b>${streak()}</b> ${plural(streak(), 'dzień', 'dni', 'dni')} z wynikiem 60+</p>
-        </div>
-      </section>
-
-      <section class="metrics">
-        ${metric('m-water', '💧', 'Woda', `${fmt1((d.waterMl || 0) / 1000)} l`, ` / ${fmt1(g.water / 1000)} l`, (d.waterMl || 0) / g.water, `<button class="mini-add" data-water="250" aria-label="Dodaj 250 ml">+250</button>`)}
-        ${metric('m-kcal', '🍽️', 'Kalorie', fmt(d.kcal), g.kcal ? ` / ${fmt(g.kcal)}` : ' kcal', g.kcal ? (d.kcal || 0) / g.kcal : d.kcal ? 1 : 0)}
-        ${metric('m-protein', '🥩', 'Białko', `${fmt(d.protein)} g`, g.protein ? ` / ${g.protein} g` : '', g.protein ? (d.protein || 0) / g.protein : 0)}
-        ${metric('m-train', '🏋️', 'Treningi', `${weekTrain}`, ` / ${g.perWeek} w tyg.`, weekTrain / g.perWeek)}
+      <section class="metrics metrics-4">
+        ${metric('m-weight', '⚖️', 'Waga', d.weightKg != null ? `${fmt1(d.weightKg)} kg` : '—', '', d.weightKg ? 1 : 0)}
         ${metric('m-sleep', '😴', 'Sen', d.sleepH != null ? `${fmt1(d.sleepH)} h` : '—', d.sleepStart ? ` ${d.sleepStart}–${d.sleepEnd}` : '', (d.sleepH || 0) / g.sleep)}
+        ${metric('m-train', '🏋️', 'Treningi', `${weekTrain}`, ` / ${g.perWeek} w tyg.`, weekTrain / g.perWeek)}
         ${metric('m-steps', '👟', 'Kroki', d.steps != null ? fmt(d.steps) : '—', ` / ${fmt(g.steps)}`, (d.steps || 0) / g.steps)}
       </section>
-      </div>
 
+      <div class="grid-2">
+      <section class="card">
+        <div class="card-head"><h2>Trening</h2><button class="text-btn" data-quick="workout">Dodaj</button></div>
+        ${(d.workouts || []).length ? `<div class="list">${d.workouts.map((w) => `<div class="row"><div class="row-main"><b>${esc(w.title)}</b><small>${esc(w.type || '')}${w.distanceKm ? ` · ${fmt1(w.distanceKm)} km` : ''}</small>
+          ${w.exercises?.length ? `<ul class="ex">${w.exercises.map((e) => `<li>${esc(e.name)}${e.sets ? ` <span>${e.sets}×${e.reps ?? '?'}</span>` : ''}${e.weightKg ? ` <b>${fmt1(e.weightKg)} kg</b>` : ''}</li>`).join('')}</ul>` : ''}</div>
+          <div class="row-end">${w.durationMin ? `<b>${w.durationMin}</b><small>min</small>` : ''}</div></div>`).join('')}</div>`
+          : (d.gymVisits || []).length ? `<p class="quiet">Siłownia ${d.gymVisits.map((v) => `${v.start}–${v.end}`).join(', ')}. Napisz botowi, co robiłeś.</p>` : '<p class="quiet">Brak treningu tego dnia.</p>'}
+      </section>
       ${habits.length ? `<section class="card">
         <div class="card-head"><h2>Nawyki</h2><span class="quiet">${doneH} / ${habits.length}</span></div>
         <div class="habits">${habits.map((h) => { const on = !!d.habits?.[h.id]; const st = habitStreak(h.id, date); return `<button class="habit ${on ? 'on' : ''}" data-habit="${esc(h.id)}"><span class="habit-check">${on ? ICON.check : ''}</span><span class="habit-name">${esc(h.emoji || '')} ${esc(h.name)}</span>${st ? `<span class="habit-st">🔥 ${st}</span>` : ''}</button>`; }).join('')}</div>
-      </section>` : `<section class="card"><div class="card-head"><h2>Nawyki</h2></div><p class="quiet">Napisz botowi, jakie nawyki chcesz robić codziennie (np. kreatyna, skincare, czytanie), a pojawią się tu do odhaczania.</p></section>`}
-
-      ${challengeHTML()}
-
-      <div class="grid-2">
-      <section class="card">
-        <div class="card-head"><h2>Jedzenie</h2><button class="text-btn" data-quick="meal">Dodaj</button></div>
-        ${(d.meals || []).length ? `<div class="list">${d.meals.map((m) => `<div class="row"><div class="row-main"><b>${esc(m.name)}</b><small>${esc(m.type || '')}${m.carbs != null ? ` · W ${fmt(m.carbs)} g · T ${fmt(m.fat)} g` : ''}</small></div><div class="row-end"><b>${fmt(m.kcal)}</b><small>${fmt(m.protein)} g białka</small></div></div>`).join('')}</div>` : '<p class="quiet">Brak posiłków. Napisz botowi, co zjadłeś, albo dodaj przyciskiem +.</p>'}
-      </section>
-      <section class="card">
-        <div class="card-head"><h2>Trening</h2><button class="text-btn" data-quick="workout">Dodaj</button></div>
-        ${(d.workouts || []).length ? `<div class="list">${d.workouts.map((w) => `<div class="row"><div class="row-main"><b>${esc(w.title)}</b><small>${esc(w.type || '')}${w.intensity ? ' · ' + esc(w.intensity) : ''}${w.distanceKm ? ` · ${fmt1(w.distanceKm)} km` : ''}</small>
-          ${w.exercises?.length ? `<ul class="ex">${w.exercises.map((e) => `<li>${esc(e.name)}${e.sets ? ` <span>${e.sets}×${e.reps ?? '?'}</span>` : ''}${e.weightKg ? ` <b>${fmt1(e.weightKg)} kg</b>` : ''}</li>`).join('')}</ul>` : ''}</div>
-          <div class="row-end">${w.durationMin ? `<b>${w.durationMin}</b><small>min</small>` : ''}</div></div>`).join('')}</div>`
-          : (d.gymVisits || []).length ? `<p class="quiet">Byłeś na siłowni ${d.gymVisits.map((v) => `${v.start}–${v.end}`).join(', ')}. Napisz botowi, co robiłeś.</p>` : '<p class="quiet">Brak treningu tego dnia.</p>'}
-      </section>
+      </section>` : ''}
       </div>
 
-      <div class="grid-2">
-      <section class="card">
-        <div class="card-head"><h2>Ciało i samopoczucie</h2><button class="text-btn" data-quick="weight">Waga</button></div>
-        <div class="kv">${[
-          ['Waga', d.weightKg != null ? `${fmt1(d.weightKg)} kg` : '—'],
-          ['Nastrój', d.mood != null ? `${moods[d.mood] || ''} ${d.mood}/5` : '—'],
-          ['Energia', d.energy != null ? `${d.energy}/5` : '—'],
-          ['Talia', d.measurements?.waistCm ? `${fmt1(d.measurements.waistCm)} cm` : '—'],
-        ].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>
-      </section>
-      <section class="card">
-        <div class="card-head"><h2>Notatki dnia</h2><button class="text-btn" data-quick="note">Dodaj</button></div>
-        ${(d.notes || []).length ? `<div class="notes">${d.notes.map((n) => `<p>${esc(n.text)}</p>`).join('')}</div>` : '<p class="quiet">Brak notatek.</p>'}
-      </section>
-      </div>
-
-      <h2 class="section-title">Progres</h2>
-      ${segmented([[7, '7 dni'], [30, '30 dni'], [90, '90 dni']], S.range, 'data-range')}
+      <div class="prog-head"><h2 class="section-title">Progres</h2>${segmented([[30, '30 dni'], [90, '90 dni'], [365, 'Rok']], S.range, 'data-range')}</div>
       <div class="grid-2 charts">
         ${chartCard('c-weight', '⚖️ Waga', weightDelta())}
-        ${chartCard('c-water', '💧 Woda', `śr. ${fmt1(avg(series((x) => x?.waterMl, S.range).values) / 1000)} l`)}
-        ${chartCard('c-kcal', '🍽️ Kalorie', `śr. ${fmt(avg(series((x) => x?.kcal, S.range).values))}`)}
-        ${chartCard('c-protein', '🥩 Białko', `śr. ${fmt(avg(series((x) => x?.protein, S.range).values))} g`)}
         ${chartCard('c-sleep', '😴 Sen', `śr. ${fmt1(avg(series((x) => x?.sleepH, S.range).values))} h`)}
         ${chartCard('c-steps', '👟 Kroki', `śr. ${fmt(avg(series((x) => x?.steps, S.range).values))}`)}
         ${chartCard('c-lift', '🏋️ Siła', liftSelect())}
-        ${chartCard('c-waist', '📏 Talia', '')}
       </div>
-
-      ${heatmapHTML()}
-
-      <div class="grid-2">
-        ${yearGoalsHTML()}
-        ${prsHTML()}
-      </div>
-      ${badgesHTML()}
-      ${profileGoalsHTML()}
     </div>`;
   },
   bind(v) {

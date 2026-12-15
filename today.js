@@ -74,102 +74,76 @@ registerView('today', {
     const tips = insights({ b, d, g, shift, overdue, upcoming });
     const st = streak();
 
-    const ringRows = [
-      ['r-pink', 'Forma', `${sc.total}`, '/100', sc.total / 100],
-      ['r-green', 'Zadania', `${doneToday}`, `/${taskTotal || 0}`, taskTotal ? doneToday / taskTotal : 0],
-    ];
     const trip = tripOn(today);
     const review = S.txCur.filter((x) => x.needsReview && !x.importId).length;
+    // ostatnia waga (automatycznie z iPhone'a) i zmiana względem pomiaru sprzed ~tygodnia
+    const wDays = Object.keys(S.days).filter((k) => k <= today && S.days[k]?.weightKg).sort();
+    const wLast = wDays.length ? wDays[wDays.length - 1] : null;
+    const wPrev = wLast ? [...wDays].reverse().find((k) => k <= addDays(wLast, -6)) : null;
+    const wDiff = wLast && wPrev ? S.days[wLast].weightKg - S.days[wPrev].weightKg : null;
+    const pay = (() => {
+      if (!upcoming.length) return '';
+      const due = upcoming.filter((x) => !x.paid), paid = upcoming.filter((x) => x.paid);
+      const left = due.reduce((a, x) => a + x.amount, 0), all = upcoming.reduce((a, x) => a + (x.paid ? x.paidTx?.amount || x.amount : x.amount), 0);
+      const when = (x) => (x.day ? (x.day < n.getDate() ? 'po terminie?' : x.day === n.getDate() ? 'dziś' : `ok. ${x.day}.`) : '');
+      return `<section class="card pay-card"><details>
+        <summary>
+          <span class="pay-main"><b>Subskrypcje i stałe</b><small>${moneyNum(all)} zł w tym miesiącu · ${due.length ? `${due.length} do zapłaty` : 'wszystko zapłacone ✓'}</small></span>
+          <span class="pay-sum"><b>${moneyNum(left)}</b><small>do zapłaty</small></span>
+          <span class="pay-chev">${ICON.chevR}</span>
+        </summary>
+        <div class="list">${[...due, ...paid].map((x) => `<div class="row ${x.paid ? 'is-paid' : ''}"><div class="row-main"><b>${x.r.emoji || '📌'} ${esc(x.r.name)}</b><small>${x.paid ? `zapłacone ${+x.paidTx.date.slice(8, 10)}.${x.paidTx.date.slice(5, 7)}` : when(x)}</small></div><div class="row-end"><b>${moneyNum(x.paid ? x.paidTx.amount : x.amount)}</b>${x.paid ? '<small class="is-in">✓</small>' : ''}</div></div>`).join('')}</div>
+      </details></section>`;
+    })();
+    const tasksNow = [...overdue, ...dueToday.filter((t) => !overdue.includes(t))];
 
     return `<div class="page page-today">
-      ${pageHead(greeting(), { sub: `${WD_LONG[n.getDay()][0].toUpperCase() + WD_LONG[n.getDay()].slice(1)}, ${n.getDate()} ${MONTH_GEN[n.getMonth()]} ${phaseBadge()}` })}
+      ${pageHead(greeting(), { sub: `${WD_LONG[n.getDay()][0].toUpperCase() + WD_LONG[n.getDay()].slice(1)}, ${n.getDate()} ${MONTH_GEN[n.getMonth()]}` })}
 
-      <div class="today-top">
-      <section class="card rings-card">
-        <div class="rings-wrap">${rings3(ringRows.map(([cls, , , , p]) => [p, `var(--${cls.slice(2)})`, `var(--${cls.slice(2)}-track)`]), 132)}</div>
-        <div class="rings-legend">
-          ${ringRows.map(([cls, name, val, of]) => `<div class="rl ${cls}"><small>${name}</small><b>${val}<i>${of}</i></b></div>`).join('')}
-          <button class="water-line" data-water="250" aria-label="Dodaj 250 ml wody"><span>💧 ${fmt1((d.waterMl || 0) / 1000)} / ${fmt1(g.water / 1000)} l</span><i style="--p:${Math.min(100, ((d.waterMl || 0) / g.water) * 100)}%"></i><b>+250</b></button>
-        </div>
-        ${st ? `<p class="rings-streak">🔥 ${st} ${plural(st, 'dzień', 'dni', 'dni')} z rzędu z wynikiem 60+</p>` : ''}
-      </section>
-
-      ${trip ? `<button class="trip-banner" data-go="money"><span class="trip-ic">✈️</span><div><b>Tryb wyjazdu: ${esc(trip.name || 'Wyjazd')}</b><small>do ${trip.to ? new Date(trip.to + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : 'odwołania'} · wydatki idą do kategorii Wyjazd</small></div></button>` : ''}
+      ${trip ? `<button class="trip-banner" data-go="money"><span class="trip-ic">✈️</span><div><b>Tryb wyjazdu: ${esc(trip.name || 'Wyjazd')}</b><small>wydatki idą do kategorii Wyjazd</small></div></button>` : ''}
       ${review ? `<button class="review-banner" data-go="money"><span>❓</span><div><b>${review} ${plural(review, 'płatność', 'płatności', 'płatności')} do potwierdzenia</b><small>wyglądają jak duplikat wpisu z banku</small></div></button>` : ''}
+
+      <div class="widgets">
+        <button class="widget w-green" data-go="money">
+          <span class="w-label">Na dziś możesz wydać</span>
+          ${b && b.monthLeft < 0 && b.perDay === 0 ? `<span class="w-big red">−${moneyShort(-b.monthLeft)}<small> zł</small></span><span class="w-sub">ponad limit miesiąca</span>`
+          : b ? `<span class="w-big ${b.left < 0 ? 'red' : ''}">${b.left < 0 ? '−' : ''}${moneyShort(Math.abs(b.left))}<small> zł</small></span>
+            <span class="bar thin"><i style="width:${Math.min(100, (b.todaySpent / (b.perDay || 1)) * 100)}%"></i></span>
+            <span class="w-sub">wydane ${moneyShort(b.todaySpent)} z ${moneyShort(b.perDay)} zł</span>`
+            : `<span class="w-big">—</span><span class="w-sub">${S.all ? 'ustaw limity w Planie' : 'liczę…'}</span>`}
+        </button>
+        <button class="widget w-indigo" data-go="week">
+          <span class="w-label">Praca</span>
+          ${shift ? `<span class="w-big">${shift.start.replace(':00', '')}–${shift.end.replace(':00', '')}</span><span class="w-sub">${shiftStatus(shift) || hFmt(shift.hours)}</span>`
+            : `<span class="w-big">${isOffDay(today) ? 'Wolne' : '—'}</span><span class="w-sub">${nextShift ? `dalej: ${WD_SHORT[new Date(nextShift.date + 'T12:00:00').getDay()]} ${nextShift.start.replace(':00', '')}–${nextShift.end.replace(':00', '')}` : 'brak grafiku'}</span>`}
+        </button>
+        <button class="widget w-purple" data-go="week">
+          <span class="w-label">Sen</span>
+          ${lastSleep ? `<span class="w-big">${fmt1(d.sleepH)}<small> h</small></span><span class="w-sub">${d.sleepStart ? `${d.sleepStart}–${d.sleepEnd}` : 'z iPhone\'a'}</span>` : '<span class="w-big">—</span><span class="w-sub">iPhone zapisze rano</span>'}
+        </button>
+        <button class="widget w-teal" data-go="body">
+          <span class="w-label">Waga</span>
+          ${wLast ? `<span class="w-big">${fmt1(S.days[wLast].weightKg)}<small> kg</small></span><span class="w-sub">${wLast === today ? 'dziś' : new Date(wLast + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}${wDiff != null ? ` · ${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmt1(Math.abs(wDiff))} w tydzień` : ''}</span>` : '<span class="w-big">—</span><span class="w-sub">przyjdzie z wagi</span>'}
+        </button>
+      </div>
+
       ${(() => {
-        // wieczorem (od 18) albo gdy już jest wpis: jedno zdanie do dziennika
         if (n.getHours() < 18 && !d.journal) return '';
         return `<section class="card journal-card"><div class="card-head"><h2>✍️ Jedno zdanie o dziś</h2>${d.journal ? '<span class="quiet small">zapisane ✓</span>' : ''}</div>
           <textarea id="today-journal" rows="2" maxlength="300" placeholder="Jak minął dzień?">${esc(d.journal || '')}</textarea>
           <button class="btn btn-small" data-todayjournal>Zapisz w dzienniku</button></section>`;
       })()}
-      ${tips.length ? `<section class="card insights"><div class="card-head"><h2>Na teraz</h2></div>${tips.map(([e, t, a]) => `<div class="insight"><span class="insight-e">${e}</span><p>${t}</p>${a || ''}</div>`).join('')}</section>` : ''}
-      </div>
-
-      <div class="widgets">
-        <button class="widget w-green" data-go="money">
-          <span class="w-label">Na dziś możesz wydać</span>
-          ${b && b.monthLeft < 0 && b.perDay === 0 ? `<span class="w-big red">−${moneyShort(-b.monthLeft)}<small> zł</small></span>
-            <span class="bar thin"><i style="width:100%;background:var(--red)"></i></span>
-            <span class="w-sub">tyle ponad miesięczny limit codziennych wydatków${b.todaySpent ? ` · dziś ${moneyShort(b.todaySpent)} zł` : ''}</span>`
-          : b ? `<span class="w-big ${b.left < 0 ? 'red' : ''}">${b.left < 0 ? '−' : ''}${moneyShort(Math.abs(b.left))}<small> zł</small></span>
-            <span class="bar thin"><i style="width:${Math.min(100, (b.todaySpent / (b.perDay || 1)) * 100)}%"></i></span>
-            <span class="w-sub">wydane dziś ${moneyShort(b.todaySpent)} z ${moneyShort(b.perDay)} zł</span>`
-            : `<span class="w-big">—</span><span class="w-sub">${S.all ? 'Ustaw limity w Planie' : 'Liczę…'}</span>`}
-        </button>
-        <button class="widget w-indigo" data-go="week">
-          <span class="w-label">Praca w DSC</span>
-          ${shift ? `<span class="w-big">${shift.start.replace(':00', '')}–${shift.end.replace(':00', '')}</span><span class="w-sub">${shiftStatus(shift) || hFmt(shift.hours)} · ${moneyShort(Math.round(shift.hours * rateZl() * 100))} zł</span>`
-            : `<span class="w-big">${isOffDay(today) ? 'Wolne' : 'Brak zmiany'}</span><span class="w-sub">${nextShift ? `następna: ${WD_SHORT[new Date(nextShift.date + 'T12:00:00').getDay()]} ${nextShift.start.replace(':00', '')}–${nextShift.end.replace(':00', '')}` : 'wklej grafik w Tygodniu'}</span>`}
-        </button>
-        <button class="widget w-purple" data-go="body">
-          <span class="w-label">Sen</span>
-          ${lastSleep ? `<span class="w-big">${fmt1(d.sleepH)}<small> h</small></span><span class="w-sub">${d.sleepStart ? `${d.sleepStart}–${d.sleepEnd}` : 'zapisane przez bota'}</span>` : '<span class="w-big">—</span><span class="w-sub">ładowarka zapisze sen rano</span>'}
-        </button>
-        <button class="widget w-orange" data-go="body">
-          <span class="w-label">Treningi w tygodniu</span>
-          <span class="w-big">${weekTrain}<small> / ${g.perWeek}</small></span>
-          <span class="w-sub">${d.workouts?.length ? esc(d.workouts[0].title) + ' dziś' : d.steps ? `${fmt(d.steps)} kroków dziś` : `białko ${fmt(d.protein)}${g.protein ? `/${g.protein}` : ''} g`}</span>
-        </button>
-      </div>
 
       <div class="grid-2">
         <section class="card">
-          <div class="card-head"><h2>Zadania na dziś</h2><button class="text-btn" data-newtask="${today}">Dodaj</button></div>
-          ${dueToday.length ? `<div class="tasks">${dueToday.map((t) => taskRow(t, { compact: true })).join('')}</div>` : `<p class="quiet">${doneToday ? `Zrobione ${doneToday} ${plural(doneToday, 'zadanie', 'zadania', 'zadań')}. Na dziś nic więcej.` : 'Nic na dziś. Dopisz zadanie albo napisz botowi.'}</p>`}
-          ${openTasks().filter((t) => !t.due).length ? `<button class="link-row" data-go="week">Bez terminu: ${openTasks().filter((t) => !t.due).length} ${ICON.chevR}</button>` : ''}
+          <div class="card-head"><h2>Dziś wydane</h2><b class="num">${moneyNum(spentToday.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0))} zł</b></div>
+          ${spentToday.length ? `<div class="tx-list">${spentToday.slice(0, 4).map(txRow).join('')}</div>${spentToday.length > 4 ? `<button class="link-row" data-go="money">Wszystkie (${spentToday.length}) ${ICON.chevR}</button>` : ''}` : '<p class="quiet small">Nic jeszcze. Płatności Apple Pay dopisze bot.</p>'}
         </section>
-
-        ${habits.length ? `<section class="card">
-          <div class="card-head"><h2>Nawyki</h2><span class="quiet">${habits.filter((h) => d.habits?.[h.id]).length} / ${habits.length}</span></div>
-          <div class="habits">${habits.map((h) => { const on = !!d.habits?.[h.id]; const s = habitStreak(h.id, today); return `<button class="habit ${on ? 'on' : ''}" data-habit="${esc(h.id)}"><span class="habit-check">${on ? ICON.check : ''}</span><span class="habit-name">${esc(h.emoji || '')} ${esc(h.name)}</span>${s ? `<span class="habit-st">🔥 ${s}</span>` : ''}</button>`; }).join('')}</div>
-        </section>` : weekPlanHTML(true) || ''}
+        <div>
+          ${pay}
+          ${tasksNow.length ? `<section class="card"><div class="card-head"><h2>Zadania</h2><span class="quiet small">${tasksNow.length}</span></div><div class="tasks">${tasksNow.slice(0, 4).map((t) => taskRow(t, { compact: true })).join('')}</div>${tasksNow.length > 4 ? `<button class="link-row" data-go="week">Więcej ${ICON.chevR}</button>` : ''}</section>` : ''}
+        </div>
       </div>
-
-      <div class="grid-2">
-        ${habits.length ? weekPlanHTML(true) : ''}
-        ${(() => {
-          const due = upcoming.filter((x) => !x.paid), paid = upcoming.filter((x) => x.paid);
-          if (!upcoming.length) return '';
-          const left = due.reduce((a, x) => a + x.amount, 0), paidSum = paid.reduce((a, x) => a + (x.paidTx?.amount || x.amount), 0);
-          const next = due.find((x) => x.day && x.day >= n.getDate()) || due[0];
-          const when = (x) => (x.day ? (x.day < n.getDate() ? 'zwykle już po terminie' : x.day === n.getDate() ? 'zwykle dziś' : `ok. ${x.day}.`) : 'termin nieznany');
-          return `<section class="card pay-card"><details>
-            <summary>
-              <span class="pay-main"><b>Stałe płatności</b><small>${due.length ? `${due.length} do zapłaty${next ? ` · najbliższa ${esc(next.r.name)} ${when(next)}` : ''}` : 'wszystko zapłacone ✓'}${paid.length ? ` · zapłacone ${moneyNum(paidSum)} zł` : ''}</small></span>
-              <span class="pay-sum"><b>${moneyNum(left)}</b><small>do zapłaty</small></span>
-              <span class="pay-chev">${ICON.chevR}</span>
-            </summary>
-            <div class="list">${[...due, ...paid].map((x) => `<div class="row ${x.paid ? 'is-paid' : ''}"><div class="row-main"><b>${x.r.emoji || '📌'} ${esc(x.r.name)}</b><small>${x.paid ? `zapłacone ${+x.paidTx.date.slice(8, 10)}.${x.paidTx.date.slice(5, 7)}` : when(x)}</small></div><div class="row-end"><b>${moneyNum(x.paid ? x.paidTx.amount : x.amount)}</b>${x.paid ? '<small class="is-in">✓</small>' : ''}</div></div>`).join('')}</div>
-            <button class="link-row" data-go="money">Zarządzaj stałymi opłatami ${ICON.chevR}</button>
-          </details></section>`;
-        })()}
-      </div>
-
-      <section class="card">
-        <div class="card-head"><h2>Dzisiejsze wydatki</h2><button class="text-btn" data-quick="expense">Dodaj</button></div>
-        ${spentToday.length ? `<div class="tx-list">${spentToday.slice(0, 6).map(txRow).join('')}</div>` : '<p class="quiet">Dziś jeszcze nic. Płatności Apple Pay dopisze bot, resztę dodasz przyciskiem +.</p>'}
-      </section>
     </div>`;
   },
   bind(v) {

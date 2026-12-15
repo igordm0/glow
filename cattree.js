@@ -3,42 +3,43 @@
 // keys – słowa kluczowe ze sklepu/tytułu przelewu, po których import i bot same dobierają kategorię.
 // fixed – kategoria stałych opłat: nie liczy się do limitów codziennych wydatków.
 
-export const TREE_VERSION = 4;
-/** Kategorie usunięte z drzewa: [ścieżka, dokąd przenieść operacje]. Migracja w core.js (strona). */
-export const REMOVED = [
-  ['Prawo jazdy', 'Kursy i nauka'],
-  ['Zdrowie/Dentysta i ortodonta', 'Zęby (aparat i dentysta)/Dentysta'],
-  ['Zdrowie/Siłownia i suplementy', 'Sport/Siłownia'],
-];
+export const TREE_VERSION = 5;
 export const TRIP = 'Wyjazd';
 
+// v5 – maksymalnie prosto: 3 grupy z limitami (Jedzenie, Przyjemności, Zdrowie) + to, co musi być osobno
+// (Transport, Dom i rachunki, Studia i nauka, Subskrypcje – stałe, Wyjazd – automatycznie, Inne).
 export const TREE = [
-  { name: 'Zakupy spożywcze', emoji: '🛒', color: '#34c759', subs: [
-    ['Supermarket', '🏬', ['lidl', 'biedronka', 'carrefour', 'kaufland', 'auchan', 'netto', 'dino', 'stokrotka', 'aldi', 'intermarche', 'polomarket', 'mila']],
-    ['Żabka i drobne', '🏪', ['zabka', 'lewiatan', 'delikates', 'spolem', 'przepiorka', 'odido', 'abc ', 'groszek', 'freshmarket']],
-    ['Piekarnia i targ', '🥖', ['piekarni', 'piekarz', 'targ', 'warzywniak', 'mieso', 'rzeznik']],
+  { name: 'Jedzenie', emoji: '🍽️', color: '#34c759', limit: true, subs: [
+    ['Zakupy spożywcze', '🛒', ['lidl', 'biedronka', 'carrefour', 'kaufland', 'auchan', 'netto', 'dino', 'stokrotka', 'aldi', 'intermarche', 'polomarket', 'mila', 'zabka', 'lewiatan', 'delikates', 'spolem', 'przepiorka', 'odido', 'abc ', 'groszek', 'freshmarket', 'piekarni', 'piekarz', 'warzywniak', 'rzeznik']],
+    ['Na mieście i dostawa', '🍔', ['glovo', 'uber eats', 'pyszne', 'wolt', 'bolt food', 'mcdonalds', 'kfc', 'burger', 'kebab', 'subway', 'pizza', 'dominos', 'max premium', 'popeyes', 'restaur', 'sushi', 'bistro', 'bar ', 'trattoria', 'pierogarnia', 'ramen', 'kawiar', 'starbucks', 'costa', 'coffee', 'cafe', 'lody', 'cukierni', 'green caffe', 'pijalnia']],
   ] },
-  { name: 'Jedzenie na mieście', emoji: '🍔', color: '#ff9500', subs: [
-    ['Dostawa', '🛵', ['glovo', 'uber eats', 'pyszne', 'wolt', 'bolt food']],
-    ['Fast food', '🍟', ['mcdonalds', 'kfc', 'burger', 'kebab', 'subway', 'pizza hut', 'dominos', 'max premium', 'popeyes']],
-    ['Restauracje', '🍽️', ['restaur', 'sushi', 'pizz', 'bistro', 'bar ', 'grota', 'dagrasso', 'rozmaryn', 'trattoria', 'pierogarnia', 'ramen']],
-    ['Kawa i słodkie', '☕', ['kawiar', 'starbucks', 'costa', 'coffee', 'cafe', 'lody', 'cukierni', 'green caffe', 'pijalnia']],
+  { name: 'Przyjemności', emoji: '🎉', color: '#ff2d55', limit: true, subs: [
+    ['Gry i rozrywka', '🎮', ['steam', 'playstation', 'riot', 'epic games', 'instant gaming', 'eneba', 'g2a', 'xbox', 'nintendo', 'xsolla', 'battle net', 'csfloat', 'csgofloat', 'cs money', 'tradeit', 'skinport', 'skinbaron', 'kino', 'multikino', 'helios', 'cinema', 'ticketmaster', 'bilet', 'eventim', 'ebilet']],
+    ['Ubrania', '👕', ['uniqlo', 'zalando', 'modivo', 'reserved', 'sinsay', 'cropp', 'house', 'h m', 'answear', 'zara', 'bershka', 'pull bear', 'medicine', '4f', 'vinted', 'eobuwie', 'nike', 'adidas', 'ccc', 'deichmann', 'sizeer', 'footshop', 'new balance']],
+    ['Elektronika', '💻', ['xkom', 'x kom', 'x-kom', 'mediaexpert', 'rtv euro', 'euro net', 'morele', 'komputronik', 'mediamarkt', 'istore', 'cortland']],
+    ['Amazon i zakupy online', '📦', ['amazon', 'amzn', 'allegro', 'aliexpress', 'temu', 'shein', 'olx']],
+    ['Znajomi i wyjścia', '🍻', ['zrzutka']],
+    ['Prezenty', '🎁', ['prezent', 'voucher', 'kwiaciarni', 'kwiaty', 'siepomaga']],
   ] },
-  { name: 'Transport i paliwo', emoji: '🚗', color: '#007aff', subs: [
+  { name: 'Zdrowie', emoji: '💊', color: '#ff3b30', limit: true, subs: [
+    ['Sport i siłownia', '🏋️', ['fabryka cial', 'silown', 'gym', 'fitness', 'zdrofit', 'calypso', 'multisport', 'kfd', 'sfd', 'myprotein', 'olimp', 'allnutrition', 'suplement', 'kreatyn', 'decathlon', 'martes']],
+    ['Zęby', '🦷', ['orto', 'aparat', 'dent', 'stomatolog', 'ostap']],
+    ['Apteka i lekarz', '🩺', ['apteka', 'doz', 'gemini', 'ziko', 'lux med', 'luxmed', 'medicover', 'enel', 'przychodn', 'lekarz']],
+    ['Higiena i fryzjer', '🧴', ['rossmann', 'hebe', 'douglas', 'notino', 'sephora', 'super pharm', 'barber', 'fryz']],
+  ] },
+  { name: 'Transport', emoji: '🚗', color: '#007aff', subs: [
     ['Paliwo', '⛽', ['orlen', 'shell', 'circle k', 'moya', 'amic', ' bp ', 'lotos', 'stacja paliw']],
-    ['Komunikacja', '🚆', ['intercity', 'pkp', 'koleje', 'flixbus', 'jakdojade', 'mpk', 'ztm', 'polregio', 'skycash', 'koleo']],
-    ['Taxi', '🚕', ['bolt', 'uber', 'freenow', 'free now', 'itaxi']],
-    ['Parking i opłaty', '🅿️', ['parking', 'autostrad', 'viatoll', 'e toll', 'mobilet']],
-    ['Auto', '🔧', ['serwis', 'mechanik', 'wulkaniz', 'myjnia', 'autoczesci', 'inter cars']],
+    ['Komunikacja i taxi', '🚆', ['intercity', 'pkp', 'koleje', 'flixbus', 'jakdojade', 'mpk', 'ztm', 'polregio', 'skycash', 'koleo', 'bolt', 'uber', 'freenow', 'free now', 'itaxi']],
+    ['Auto i parking', '🔧', ['parking', 'autostrad', 'viatoll', 'e toll', 'mobilet', 'serwis', 'mechanik', 'wulkaniz', 'myjnia', 'autoczesci', 'inter cars']],
   ] },
-  { name: 'Dom i opłaty', emoji: '🏠', color: '#30b0c7', subs: [
+  { name: 'Dom i rachunki', emoji: '🏠', color: '#30b0c7', subs: [
     ['Rachunki dla mamy', '👩', []],
+    ['Telefon i raty', '📱', ['rata', 'raty', 'abonament', 'doladowanie']],
     ['Dom i chemia', '🧽', ['ikea', 'jysk', 'castorama', 'leroy', 'obi ', 'pepco', 'action', 'tedi', 'kik']],
-    ['Media i internet', '💡', ['orange', 'play ', 't mobile', 'plus ', 'upc', 'netia', 'vectra', 'pge', 'tauron', 'enea']],
   ] },
-  { name: 'Telefon i raty', emoji: '📱', color: '#5856d6', subs: [
-    ['Rata za telefon', '📱', ['rata', 'raty']],
-    ['Abonament', '📶', ['abonament', 'doladowanie']],
+  { name: 'Studia i nauka', emoji: '🎓', color: '#5856d6', subs: [
+    ['Studia', '🏛️', ['akademia', 'uczelni', 'uniwersytet', 'politechnik', 'ksiegarn', 'empik', 'ksero', 'drukarn']],
+    ['Kursy', '📖', ['udemy', 'coursera', 'skillshare', 'kurs', 'szkolen', 'osk ', 'szkola jazdy', 'word ']],
   ] },
   { name: 'Subskrypcje', emoji: '🔄', color: '#af52de', fixed: true, subs: [
     ['Filmy i seriale', '🎬', ['netflix', 'disney', 'hbo', 'max ', 'canal', 'skyshowtime', 'prime video', 'player pl']],
@@ -49,57 +50,6 @@ export const TREE = [
     ['Gry online', '🎮', ['ps plus', 'playstation plus', 'xbox game pass', 'game pass', 'nintendo online']],
     ['Dostawy i premium', '⭐', ['uber one', 'glovo prime', 'amazon prime', 'allegro smart', 'wolt plus']],
   ] },
-  { name: 'Gry i rozrywka', emoji: '🎮', color: '#ff2d55', subs: [
-    ['Gry', '🕹️', ['steam', 'playstation', 'riot', 'epic games', 'instant gaming', 'eneba', 'g2a', 'xbox', 'nintendo', 'xsolla', 'goodgame', 'battle net']],
-    ['Skiny', '🔫', ['csfloat', 'csgofloat', 'cs money', 'tradeit', 'skinport', 'casehug', 'skinbaron', 'buff']],
-    ['Kino i wydarzenia', '🎬', ['kino', 'multikino', 'helios', 'cinema', 'ticketmaster', 'bilet', 'stage24', 'eventim', 'ebilet', 'legia']],
-    ['Hobby', '🎯', []],
-  ] },
-  { name: 'Ubrania', emoji: '👕', color: '#ffcc00', subs: [
-    ['Ubrania', '👖', ['uniqlo', 'zalando', 'modivo', 'reserved', 'sinsay', 'cropp', 'house', 'h m', 'answear', 'zara', 'bershka', 'pull bear', 'medicine', '4f', 'vinted']],
-    ['Buty', '👟', ['eobuwie', 'nike', 'adidas', 'ccc', 'deichmann', 'sizeer', 'footshop', 'new balance']],
-    ['Akcesoria', '🎒', []],
-  ] },
-  { name: 'Higiena i kosmetyki', emoji: '🧴', color: '#00c7be', subs: [
-    ['Drogeria', '🧴', ['rossmann', 'hebe', 'douglas', 'notino', 'sephora', 'super pharm']],
-    ['Fryzjer', '💈', ['barber', 'fryz']],
-  ] },
-  { name: 'Sport', emoji: '🏋️', color: '#ff6482', subs: [
-    ['Siłownia', '🏋️', ['fabryka cial', 'silown', 'gym', 'fitness', 'zdrofit', 'calypso', 'multisport']],
-    ['Suplementy', '💪', ['kfd', 'sfd', 'myprotein', 'olimp', 'allnutrition', 'suplement', 'kreatyn']],
-    ['Sprzęt sportowy', '👟', ['decathlon', 'martes', 'go sport', 'intersport']],
-  ] },
-  { name: 'Zdrowie', emoji: '💊', color: '#ff3b30', subs: [
-    ['Apteka', '💊', ['apteka', 'doz', 'gemini', 'ziko']],
-    ['Lekarz', '🩺', ['lux med', 'luxmed', 'medicover', 'enel', 'przychodn', 'lekarz']],
-  ] },
-  { name: 'Studia', emoji: '🎓', color: '#5856d6', subs: [
-    ['Materiały', '📚', ['ksiegarn', 'empik', 'ksero', 'drukarn']],
-    ['Opłaty za studia', '🏛️', ['akademia', 'uczelni', 'uniwersytet', 'politechnik']],
-  ] },
-  { name: 'Elektronika', emoji: '💻', color: '#8e8e93', subs: [
-    ['Sprzęt', '🖥️', ['xkom', 'x kom', 'x-kom', 'mediaexpert', 'rtv euro', 'euro net', 'morele', 'komputronik', 'mediamarkt', 'istore', 'cortland']],
-    ['Akcesoria', '🔌', ['kabel', 'ladowark', 'etui', 'sluchawk']],
-    ['Naprawy', '🛠️', ['serwis gsm', 'naprawa']],
-  ] },
-  { name: 'Znajomi', emoji: '🍻', color: '#a2845e', subs: [
-    ['Wyjścia', '🍻', []],
-    ['Zrzutki i oddane', '🤝', ['zrzutka']],
-  ] },
-  { name: 'Prezenty', emoji: '🎁', color: '#ff2d55', subs: [
-    ['Dla rodziny', '👪', []],
-    ['Dla znajomych', '🎉', []],
-    ['Kwiaty', '💐', ['kwiaciarni', 'kwiaty']],
-  ], keys: ['prezent', 'voucher', 'siepomaga'] },
-  { name: 'Zęby (aparat i dentysta)', emoji: '🦷', color: '#64d2ff', subs: [
-    ['Aparat', '😁', ['orto', 'aparat']],
-    ['Dentysta', '🪥', ['dent', 'stomatolog', 'ostap']],
-  ] },
-  { name: 'Amazon', emoji: '📦', color: '#ff9f0a', subs: [], keys: ['amazon', 'amzn'] },
-  { name: 'Kursy i nauka', emoji: '📖', color: '#5e5ce6', subs: [
-    ['Kursy online', '💻', ['udemy', 'coursera', 'skillshare']],
-    ['Kursy i szkolenia', '🧑‍🏫', ['kurs', 'szkolen', 'osk ', 'szkola jazdy', 'word ']],
-  ] },
   { name: TRIP, emoji: '✈️', color: '#32ade6', subs: [
     ['Nocleg', '🏨', ['booking', 'airbnb', 'hotel', 'hostel', 'apartament', 'nocleg']],
     ['Jedzenie na wyjeździe', '🍽️', []],
@@ -109,11 +59,32 @@ export const TREE = [
     ['Inne na wyjeździe', '📦', []],
   ] },
   { name: 'Inne', emoji: '📦', color: '#8e8e93', subs: [
-    ['Paczki i zakupy online', '🛍️', ['allegro', 'inpost', 'aliexpress', 'temu', 'shein', 'olx']],
     ['Opłaty bankowe', '🏦', ['oplata', 'prowizja', 'odsetki']],
     ['Różne', '❔', []],
   ] },
 ];
+
+/** Stare kategorie → nowe (v5). Klucz: „Kategoria” albo „Kategoria/Podkategoria”, „Kategoria/*” = wszystkie jej podkategorie. */
+export const MIGRATE_V5 = {
+  'Zakupy spożywcze': 'Jedzenie/Zakupy spożywcze', 'Zakupy spożywcze/*': 'Jedzenie/Zakupy spożywcze',
+  'Jedzenie na mieście': 'Jedzenie/Na mieście i dostawa', 'Jedzenie na mieście/*': 'Jedzenie/Na mieście i dostawa',
+  'Gry i rozrywka': 'Przyjemności/Gry i rozrywka', 'Gry i rozrywka/*': 'Przyjemności/Gry i rozrywka',
+  'Ubrania': 'Przyjemności/Ubrania', 'Ubrania/*': 'Przyjemności/Ubrania',
+  'Elektronika': 'Przyjemności/Elektronika', 'Elektronika/*': 'Przyjemności/Elektronika',
+  'Amazon': 'Przyjemności/Amazon i zakupy online', 'Inne/Paczki i zakupy online': 'Przyjemności/Amazon i zakupy online',
+  'Znajomi': 'Przyjemności/Znajomi i wyjścia', 'Znajomi/*': 'Przyjemności/Znajomi i wyjścia',
+  'Prezenty': 'Przyjemności/Prezenty', 'Prezenty/*': 'Przyjemności/Prezenty',
+  'Sport': 'Zdrowie/Sport i siłownia', 'Sport/*': 'Zdrowie/Sport i siłownia', 'Zdrowie/Siłownia i suplementy': 'Zdrowie/Sport i siłownia',
+  'Zęby (aparat i dentysta)': 'Zdrowie/Zęby', 'Zęby (aparat i dentysta)/*': 'Zdrowie/Zęby', 'Zdrowie/Dentysta i ortodonta': 'Zdrowie/Zęby',
+  'Zdrowie/Apteka': 'Zdrowie/Apteka i lekarz', 'Zdrowie/Lekarz': 'Zdrowie/Apteka i lekarz',
+  'Higiena i kosmetyki': 'Zdrowie/Higiena i fryzjer', 'Higiena i kosmetyki/*': 'Zdrowie/Higiena i fryzjer',
+  'Transport i paliwo': 'Transport', 'Transport i paliwo/Paliwo': 'Transport/Paliwo', 'Transport i paliwo/Komunikacja': 'Transport/Komunikacja i taxi',
+  'Transport i paliwo/Taxi': 'Transport/Komunikacja i taxi', 'Transport i paliwo/Parking i opłaty': 'Transport/Auto i parking', 'Transport i paliwo/Auto': 'Transport/Auto i parking', 'Transport i paliwo/*': 'Transport',
+  'Dom i opłaty': 'Dom i rachunki', 'Dom i opłaty/Rachunki dla mamy': 'Dom i rachunki/Rachunki dla mamy', 'Dom i opłaty/Dom i chemia': 'Dom i rachunki/Dom i chemia', 'Dom i opłaty/*': 'Dom i rachunki',
+  'Telefon i raty': 'Dom i rachunki/Telefon i raty', 'Telefon i raty/*': 'Dom i rachunki/Telefon i raty',
+  'Studia': 'Studia i nauka/Studia', 'Studia/*': 'Studia i nauka/Studia',
+  'Kursy i nauka': 'Studia i nauka/Kursy', 'Kursy i nauka/*': 'Studia i nauka/Kursy', 'Prawo jazdy': 'Studia i nauka/Kursy',
+};
 
 export const INCOME_TREE = [
   { name: 'Wypłata', emoji: '💼', color: '#34c759', keys: ['wynagrodzenie', 'wyplata', 'pensja', 'dsc'] },
@@ -124,6 +95,7 @@ export const INCOME_TREE = [
 
 /** Na wyjeździe wydatek z kategorii X trafia do podkategorii wyjazdu. null = zostaje (rachunki, raty, abonamenty). */
 const TRIP_MAP = {
+  'Jedzenie': 'Jedzenie na wyjeździe', 'Przyjemności': 'Atrakcje', 'Transport': 'Transport na wyjeździe', 'Zdrowie': null, 'Dom i rachunki': null, 'Studia i nauka': null,
   'Zakupy spożywcze': 'Jedzenie na wyjeździe', 'Jedzenie na mieście': 'Jedzenie na wyjeździe',
   'Transport i paliwo': 'Transport na wyjeździe', 'Gry i rozrywka': 'Atrakcje', 'Znajomi': 'Inne na wyjeździe',
   'Ubrania': 'Zakupy na wyjeździe', 'Higiena i kosmetyki': 'Zakupy na wyjeździe', 'Prezenty': 'Zakupy na wyjeździe',

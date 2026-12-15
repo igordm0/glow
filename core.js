@@ -2,9 +2,9 @@
 import {
   DEMO, db, collection, doc, setDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
 } from './fs.js';
-import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, REMOVED } from './cattree.js';
+import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -236,67 +236,68 @@ async function ensureTree() {
   let order = cats.length;
   const find = (name, type, parentId = null) => cats.find((c) => (c.type || 'expense') === type && (c.parentId || null) === parentId && plain(c.name) === plain(name));
   const add = (data) => { const ref = doc(userCol('categories')); batch.set(ref, { hidden: false, order: order++, ...data }); const c = { id: ref.id, ...data }; cats.push(c); return c; };
-  for (const r of TREE) {
+  TREE.forEach((r, ti) => {
     let root = find(r.name, 'expense');
-    if (!root) root = add({ type: 'expense', name: r.name, emoji: r.emoji, color: r.color, ...(r.fixed ? { fixed: true } : {}) });
-    else if (r.fixed && !root.fixed) batch.update(doc(userCol('categories'), root.id), { fixed: true });
-    r.subs.forEach(([name, emoji], i) => { if (!find(name, 'expense', root.id)) add({ type: 'expense', name, emoji, color: root.color || r.color, parentId: root.id, order: i }); });
-  }
+    if (!root) root = add({ type: 'expense', name: r.name, emoji: r.emoji, color: r.color, ...(r.fixed ? { fixed: true } : {}), order: ti });
+    else batch.update(doc(userCol('categories'), root.id), { order: ti, emoji: r.emoji, color: r.color, ...(r.fixed ? { fixed: true } : {}) });
+    r.subs.forEach(([name, emoji], i) => { if (!find(name, 'expense', root.id)) add({ type: 'expense', name, emoji, color: r.color, parentId: root.id, order: i }); });
+  });
   for (const r of INCOME_TREE) if (!find(r.name, 'income')) add({ type: 'income', name: r.name, emoji: r.emoji, color: r.color });
   batch.set(userDoc('meta', 'settings'), { catTree: TREE_VERSION }, { merge: true });
   await batch.commit();
   await migrateTree(cats);
 }
 
-// v3: usunięte kategorie (Prawo jazdy, Zdrowie/Dentysta i ortodonta) → nowe miejsca, „Inne” rozpisane od nowa wg słownika,
-// fryzjer 100 zł/mies. w stałych opłatach
+// v5: proste kategorie. Stare kategorie (z dowolnej wcześniejszej wersji) → nowe wg MIGRATE_V5, operacje i reguły
+// przechodzą razem z nimi, stare dokumenty kategorii znikają, limity sumują się w nowe grupy. Własne kategorie Igora zostają.
+// Do tego: „Inne” i kategorie główne rozpisane do podkategorii wg słownika, fryzjer 100 zł/mies. w stałych opłatach.
 async function migrateTree(cats) {
-  const byPath = (path) => {
+  const byId = Object.fromEntries(cats.map((c) => [c.id, c]));
+  const exp = (c) => (c.type || 'expense') === 'expense';
+  const pathOf = (c) => (c.parentId ? `${byId[c.parentId]?.name}/${c.name}` : c.name);
+  const findPath = (path) => {
     const [r, sub] = path.split('/');
-    const root = cats.find((c) => !c.parentId && (c.type || 'expense') === 'expense' && plain(c.name) === plain(r));
+    const root = cats.find((c) => !c.parentId && exp(c) && plain(c.name) === plain(r) && TREE.some((t) => t.name === c.name));
     if (!root || !sub) return root || null;
     return cats.find((c) => c.parentId === root.id && plain(c.name) === plain(sub)) || null;
   };
-  const ops = [];
-  const moveFrom = new Map(); // id kategorii → id docelowej (null = zgadnij wg słownika)
-  for (const [from, to] of REMOVED) {
-    const c = byPath(from); if (!c) continue;
-    const t = byPath(to);
-    moveFrom.set(c.id, t?.id || null);
-    subsOfList(cats, c.id).forEach((x) => moveFrom.set(x.id, t?.id || null));
+  // kategorie z drzewa v5 (te zostają)
+  const keep = new Set();
+  for (const t of TREE) { const r = findPath(t.name); if (!r) continue; keep.add(r.id); t.subs.forEach(([n]) => { const x = findPath(`${t.name}/${n}`); if (x) keep.add(x.id); }); }
+  const moveFrom = new Map();
+  for (const c of cats.filter((x) => exp(x) && !keep.has(x.id))) {
+    const p = pathOf(c);
+    const to = MIGRATE_V5[p] || (c.parentId ? MIGRATE_V5[`${byId[c.parentId]?.name}/*`] : null);
+    const t = to && findPath(to);
+    if (t) moveFrom.set(c.id, t.id);
   }
-  const inne = byPath('Inne');
-  const inneIds = inne ? [inne.id, ...subsOfList(cats, inne.id).map((x) => x.id)] : [];
-  // kategorie główne z podkategoriami: operacje wpisane „na korzeń” rozpisz do podkategorii, gdy słownik zna sklep
-  const rootIds = cats.filter((c) => !c.parentId && (c.type || 'expense') === 'expense' && c.name !== 'Inne' && subsOfList(cats, c.id).length).map((c) => c.id);
-  const NEW_ROOTS = ['Sport', 'Zęby (aparat i dentysta)', 'Amazon', 'Kursy i nauka'];
-  const healthEtc = cats.filter((c) => !c.parentId && ['Zdrowie', 'Higiena i kosmetyki', 'Studia', 'Elektronika'].includes(c.name)).map((c) => c.id);
-  const ids = [...new Set([...moveFrom.keys(), ...inneIds, ...rootIds, ...healthEtc])];
+  const inne = findPath('Inne');
+  const inneIds = inne ? [inne.id, ...subsOfList(cats, inne.id).map((x) => x.id).filter((id) => !moveFrom.has(id))] : [];
+  const rootsWithSubs = TREE.filter((t) => t.subs.length && t.name !== TRIP && t.name !== 'Inne').map((t) => findPath(t.name)?.id).filter(Boolean);
+  const ids = [...new Set([...moveFrom.keys(), ...inneIds, ...rootsWithSubs])];
+  const ops = [];
   for (let i = 0; i < ids.length; i += 30) {
     const snap = await getDocs(query(userCol('transactions'), where('categoryId', 'in', ids.slice(i, i + 30))));
     snap.docs.forEach((d) => {
       const t = d.data();
+      let target = moveFrom.get(t.categoryId) || t.categoryId;
       const guess = guessPath(`${t.merchant || ''} ${t.note || ''}`, t.type || 'expense');
-      const g = guess && !guess.startsWith('Inne') ? byPath(guess) : null;
-      let target;
-      if (moveFrom.has(t.categoryId)) {
-        // Prawo jazdy i dentysta: najpierw słownik (aparat/ortodonta → Aparat), inaczej wskazane miejsce
-        target = (g && !moveFrom.has(g.id) && g.id) || moveFrom.get(t.categoryId);
-      } else if (rootIds.includes(t.categoryId) || cats.some((c) => c.id === t.categoryId && !c.parentId)) {
-        // z kategorii głównej: do jej podkategorii albo do nowych kategorii (Sport, Zęby, Amazon, Kursy i nauka)
-        const gRoot = g && (g.parentId ? cats.find((c) => c.id === g.parentId) : g);
-        target = g && (g.parentId === t.categoryId || NEW_ROOTS.includes(gRoot?.name)) ? g.id : null;
+      const g = guess ? findPath(guess) : null;
+      const tc = byId[target];
+      if (g && tc) {
+        if (!tc.parentId && g.parentId === tc.id) target = g.id;                       // grupa → jej podkategoria
+        else if ((target === inne?.id || inneIds.includes(target)) && !guess.startsWith('Inne')) target = g.id; // z „Inne”, gdy słownik zna sklep
       }
-      else target = g && g.id !== t.categoryId ? g.id : null; // z „Inne” tylko gdy słownik zna sklep
-      if (target && target !== t.categoryId) ops.push(['update', d.ref, { categoryId: target, updatedAt: serverTimestamp() }]);
+      if (target !== t.categoryId) ops.push(['update', d.ref, { categoryId: target, updatedAt: serverTimestamp() }]);
     });
   }
   const rules = await getDocs(userCol('rules'));
-  rules.docs.forEach((d) => { const cid = d.data().categoryId; if (moveFrom.has(cid)) ops.push(moveFrom.get(cid) ? ['update', d.ref, { categoryId: moveFrom.get(cid) }] : ['delete', d.ref]); });
-  moveFrom.forEach((_, id) => ops.push(['delete', doc(userCol('categories'), id)]));
+  rules.docs.forEach((d) => { const cid = d.data().categoryId; if (moveFrom.has(cid)) ops.push(['update', d.ref, { categoryId: moveFrom.get(cid) }]); });
   const recs = await getDocs(userCol('recurring'));
+  recs.docs.forEach((d) => { const cid = d.data().categoryId; if (moveFrom.has(cid)) ops.push(['update', d.ref, { categoryId: moveFrom.get(cid) }]); });
+  moveFrom.forEach((_, id) => ops.push(['delete', doc(userCol('categories'), id)]));
   if (!recs.docs.some((d) => plain(d.data().name).startsWith('fryzjer'))) {
-    const fr = byPath('Higiena i kosmetyki/Fryzjer');
+    const fr = findPath('Zdrowie/Higiena i fryzjer');
     ops.push(['set', doc(userCol('recurring')), { name: 'Fryzjer', emoji: '💈', amount: 10000, every: 1, type: 'expense', match: 'fryz', categoryId: fr?.id || null, approx: false, startsOn: null, endsOn: null, order: recs.size }]);
   }
   for (let i = 0; i < ops.length; i += 400) {
@@ -304,15 +305,18 @@ async function migrateTree(cats) {
     ops.slice(i, i + 400).forEach(([op, ref, data]) => (op === 'update' ? b.update(ref, data) : op === 'set' ? b.set(ref, data) : b.delete(ref)));
     await b.commit();
   }
-  if (moveFrom.size) {
-    const m = await getDoc(userDoc('meta', 'settings'));
-    const targets = m.data()?.plan?.targets;
-    if (targets && [...moveFrom.keys()].some((id) => targets[id] != null)) {
-      const t = {}; moveFrom.forEach((_, id) => { if (id in targets) t[id] = null; });
-      await setDoc(userDoc('meta', 'settings'), { plan: { targets: t } }, { merge: true });
-    }
+  // limity: stare kategorie → suma w nowej grupie (Jedzenie, Przyjemności, Zdrowie…)
+  const m = await getDoc(userDoc('meta', 'settings'));
+  const targets = m.data()?.plan?.targets || {};
+  const rootOf = (id) => byId[id]?.parentId || id;
+  const t2 = {};
+  for (const [id, v] of Object.entries(targets)) {
+    if (!moveFrom.has(id)) continue;
+    t2[id] = null;
+    if (v != null) { const r = rootOf(moveFrom.get(id)); t2[r] = (t2[r] || targets[r] || 0) + v; }
   }
-  if (ops.length) console.info(`Glow: migracja kategorii v3 – ${ops.length} zmian`);
+  if (Object.keys(t2).length) await setDoc(userDoc('meta', 'settings'), { plan: { targets: t2, off: [] } }, { merge: true });
+  if (ops.length) console.info(`Glow: kategorie v5 – ${ops.length} zmian`);
 }
 const subsOfList = (cats, id) => cats.filter((c) => c.parentId === id);
 // Role kont (wybrane przez Igora 15.12): PKO •3485 = główne, PKO •8064 = subskrypcje. Raz, tylko gdy żadne konto nie ma roli.
