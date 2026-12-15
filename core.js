@@ -394,7 +394,7 @@ export async function loadAll() {
   } catch (e) { handleDbError(e); } finally { S.allLoading = false; }
 }
 /** Odśwież pełną historię, jeśli jest starsza niż minuta. */
-export function freshAll() { if (!S.all || Date.now() - (S.allLoadedAt || 0) > 60000) loadAll(); return S.all; }
+export function freshAll() { if (!S.all || Date.now() - (S.allLoadedAt || 0) > 15 * 60000) loadAll(); return S.all; } // co 15 min – każde pobranie to ~700 odczytów z limitu Firebase
 
 export function totals(list) {
   let exp = 0, inc = 0;
