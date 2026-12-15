@@ -1,0 +1,142 @@
+// ===== Dane przykładowe dla trybu ?demo (nic nie trafia do prawdziwej bazy) =====
+import { db } from './fs.js';
+import { todayISO, addDays, pad } from './core.js';
+
+export function seedDemo() {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const U = 'users/demo/';
+  const put = (col, id, data) => db.seed(U + col, id, data);
+  const today = todayISO();
+
+  // --- kategorie ---
+  const cats = [
+    ['groc', 'expense', '🛒', 'Zakupy spożywcze', '#34c759'], ['food', 'expense', '🍔', 'Jedzenie na mieście', '#ff9500'], ['trans', 'expense', '🚗', 'Transport i paliwo', '#007aff'],
+    ['home', 'expense', '🏠', 'Dom i opłaty', '#30b0c7'], ['phone', 'expense', '📱', 'Telefon i raty', '#5856d6'], ['subs', 'expense', '🔄', 'Subskrypcje', '#af52de'],
+    ['fun', 'expense', '🎮', 'Gry i rozrywka', '#ff2d55'], ['clothes', 'expense', '👕', 'Ubrania', '#ffcc00'], ['health', 'expense', '💊', 'Zdrowie', '#ff3b30'],
+    ['friends', 'expense', '🍻', 'Znajomi', '#a2845e'], ['other', 'expense', '📦', 'Inne', '#8e8e93'],
+    ['salary', 'income', '💼', 'Wypłata', '#34c759'], ['inc2', 'income', '💸', 'Inne wpływy', '#00c7be'],
+  ];
+  cats.forEach(([id, type, emoji, name, color], i) => put('categories', id, { type, emoji, name, color, order: i, hidden: false }));
+  put('meta', 'settings', { seeded: true, palette: 2, payRate: 3150, ownName: 'Igor Dmitrowicz', plan: { targets: { food: 45000, fun: 20000 }, cancel: [] } });
+
+  // --- operacje: 7 miesięcy ---
+  const shops = {
+    groc: [['Biedronka', 2500, 9000], ['Lidl', 3000, 12000], ['Żabka', 800, 3500]],
+    food: [['Glovo', 3500, 7000], ["McDonald's", 2500, 4500], ['Kebab u Ali', 2800, 3800]],
+    trans: [['Orlen', 10000, 22000], ['Bolt', 1500, 4000]],
+    fun: [['Steam', 2000, 12000], ['Cinema City', 3200, 6000]],
+    clothes: [['Zalando', 9000, 25000]],
+    friends: [['BLIK Kacper', 2000, 8000]],
+    other: [['Allegro', 3000, 15000], ['Rossmann', 1500, 6000]],
+  };
+  let n = 0;
+  const start = new Date(new Date().getFullYear(), new Date().getMonth() - 6, 1);
+  for (let d = new Date(start); d <= new Date(); d.setDate(d.getDate() + 1)) {
+    const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const tx = (cat, merchant, amount, type = 'expense', extra = {}) => put('transactions', 't' + (n++), { type, amount, categoryId: cat, date, merchant, note: '', source: 'import', createdAt: { seconds: d.getTime() / 1000 + n }, ...extra });
+    for (const [cat, list] of Object.entries(shops)) {
+      const p = { groc: 0.55, food: 0.3, trans: 0.18, fun: 0.08, clothes: 0.02, friends: 0.06, other: 0.1 }[cat];
+      if (rnd() < p) { const [m, a, b] = list[Math.floor(rnd() * list.length)]; tx(cat, m, Math.round((a + rnd() * (b - a)) / 10) * 10); }
+    }
+    const dom = d.getDate();
+    if (dom === 10) tx('salary', 'DSC Communication Center', 380000 + Math.round(rnd() * 60000), 'income');
+    if (dom === 5) tx('phone', 'Credit Agricole rata', 28800);
+    if (dom === 12) tx('subs', 'Netflix', 5500);
+    if (dom === 15) tx('subs', 'Spotify', 1500);
+    if (dom === 18) tx('subs', 'Claude.ai', 8900);
+    if (dom === 3) tx('health', 'Fabryka Ciała karnet', 13000);
+    if (dom === 20) tx('health', 'Ostap ortodonta', 30000);
+  }
+  // dziś: kilka wydatków, w tym od bota z oceną
+  const t = (id, cat, merchant, amount, extra = {}) => put('transactions', id, { type: 'expense', amount, categoryId: cat, date: today, merchant, note: '', createdAt: { seconds: Date.now() / 1000 - Math.random() * 9000 }, ...extra });
+  t('today1', 'groc', 'Żabka', 1899, { source: 'bot', necessity: 3, necessityNote: 'woda i baton przed pracą' });
+  t('today2', 'food', 'Glovo', 4650, { source: 'bot', necessity: 2, necessityNote: 'trzeci raz w tym tygodniu' });
+
+  // --- plan: koszty stałe i wpływy ---
+  const rec = [
+    ['wyplata', 'income', '💼', 'Wypłata DSC', 400000, 1, { note: 'ok. 127 h × 31,50 zł' }], ['renta', 'income', '🏛️', 'Renta rodzinna', 93000, 1, { startsOn: '2027-01', endsOn: '2028-09' }],
+    ['rata', 'expense', '📱', 'Rata za telefon', 28800, 1, { endsOn: '2027-08', debt: true, match: 'credit agricole rata' }], ['mama', 'expense', '🏠', 'Rachunki dla mamy', 23000, 1, { startsOn: '2027-01' }],
+    ['orto', 'expense', '🦷', 'Ortodonta', 30000, 1, { match: 'ostap' }], ['gym', 'expense', '🏋️', 'Siłownia', 13000, 1, { match: 'fabryka ciala' }],
+    ['claude', 'expense', '🤖', 'Claude', 8900, 1, { match: 'claude' }], ['netflix', 'expense', '📺', 'Netflix', 5500, 1, { match: 'netflix' }], ['spotify', 'expense', '🎧', 'Spotify', 1500, 1, { match: 'spotify' }],
+    ['aparat', 'expense', '🦷', 'Aparat dolny', 400000, 0, { startsOn: '2027-01' }],
+  ];
+  rec.forEach(([id, type, emoji, name, amount, every, extra], i) => put('recurring', id, { type, emoji, name, amount, every, order: i, startsOn: null, endsOn: null, ...extra }));
+  const accs = [['acc_pko', 'PKO •3485', '🏦', 310646, 'PKO BP', true], ['acc_pko2', 'PKO •8064', '🏦', 30645, 'PKO BP', true], ['acc_rev', 'Revolut', '💳', 959, 'Revolut', true], ['acc_ca', 'Credit Agricole', '🏦', 86498, '', false]];
+  accs.forEach(([id, name, emoji, value, bank, auto], i) => put('assets', id, { kind: 'account', name, emoji, value, bank, auto, asOf: addDays(today, -3), order: i }));
+  put('assets', 'xtb', { kind: 'investment', name: 'XTB – ETF S&P 500', emoji: '📈', value: 782000, baseValue: 761000, baseDate: '2026-12-14', asOf: today, order: 5 });
+  put('assets', 'steam', { kind: 'investment', name: 'Skiny Steam', emoji: '🎮', value: 388000, baseValue: 393100, baseDate: '2026-12-14', asOf: today, order: 6 });
+  put('goals', 'g1', { name: 'Poduszka bezpieczeństwa', emoji: '🛟', kind: 'cash', target: 1000000, deadline: '2027-06', order: 0 });
+  put('goals', 'g2', { name: 'Samochód', emoji: '🚗', kind: 'manual', target: 2500000, saved: 150000, deadline: '2028-06', order: 1 });
+
+  // --- forma ---
+  const habits = [{ id: 'h1', name: 'Kreatyna', emoji: '💊' }, { id: 'h2', name: 'Skincare wieczorem', emoji: '🧴' }, { id: 'h3', name: '10 min rozciągania', emoji: '🧘' }, { id: 'h4', name: 'Bez słodyczy', emoji: '🍫' }];
+  const mon = addDays(today, -((new Date(today + 'T12:00:00').getDay() + 6) % 7));
+  put('glowup_meta', 'profile', {
+    main_goal: 'Zbudować formę na lato 2027', target_weight_kg: 76, water_goal_ml: 3000, kcal_goal: 2400, protein_goal_g: 150, workouts_per_week: 4, training_plan: 'PN góra, WT dół, CZW góra, PT dół', habits,
+    year_goals: [
+      { id: 'y1', title: 'Zejść do 76 kg', kind: 'waga', target: 76, start: 81.2, unit: 'kg' }, { id: 'y2', title: 'Wycisnąć 80 kg', kind: 'ciężar', exercise: 'Wyciskanie sztangi', target: 80 },
+      { id: 'y3', title: '150 treningów', kind: 'treningi', target: 150, unit: 'treningów' }, { id: 'y4', title: 'Przeczytać 12 książek', kind: 'liczba', target: 12, current: 3, unit: 'książek' },
+    ],
+    challenge: { title: '3 litry wody codziennie', description: 'Nawodnienie = energia i lepsza skóra.', metric: 'woda', dailyTarget: 3000, targetDays: 6, start: mon, end: addDays(mon, 6) },
+    week_plan: { start: mon, end: addDays(mon, 6), note: 'Tydzień sesji: najpierw projekt z PO, potem reszta.', priorities: [
+      { text: 'Oddać projekt z Przetwarzania Obrazów', status: 'w trakcie' }, { text: '4 treningi mimo pracy', status: 'do zrobienia' },
+      { text: 'Wgrać wyciągi i ustawić limity na styczeń', status: 'zrobione' }, { text: 'Kupić prezent dla mamy', status: 'do zrobienia' },
+    ] },
+  });
+  let weight = 81.4, bench = 60;
+  const plan = { 1: 'Góra – klata, plecy', 2: 'Dół – nogi', 4: 'Góra – barki, ręce', 5: 'Dół + brzuch' };
+  for (let i = 160; i >= 0; i--) {
+    const date = addDays(today, -i);
+    if (i > 120 && rnd() < 0.5) continue;
+    const dow = new Date(date + 'T12:00:00').getDay();
+    const meals = [
+      { id: 'a' + i, name: 'Owsianka z odżywką i bananem', type: 'śniadanie', kcal: 520, protein: 38 },
+      { id: 'b' + i, name: 'Kurczak, ryż, brokuł', type: 'obiad', kcal: 700 + Math.round(rnd() * 150), protein: 52 },
+      { id: 'c' + i, name: rnd() < 0.3 ? 'Kebab w bułce' : 'Twarożek z pieczywem', type: 'kolacja', kcal: 450 + Math.round(rnd() * 450), protein: 30 },
+      { id: 'd' + i, name: 'Skyr + orzechy', type: 'przekąska', kcal: 280, protein: 22 },
+    ].slice(0, i === 0 ? 2 : 4);
+    const workouts = plan[dow] && rnd() < 0.85 && i !== 0 ? [{ id: 'w' + i, type: 'siłownia', title: plan[dow], durationMin: 60 + Math.round(rnd() * 25), exercises: dow === 1 ? [{ name: 'Wyciskanie sztangi', sets: 4, reps: 8, weightKg: Math.round((bench += 0.25 * rnd()) * 2) / 2 }, { name: 'Wiosłowanie', sets: 4, reps: 10, weightKg: 55 }] : dow === 2 ? [{ name: 'Przysiad', sets: 4, reps: 6, weightKg: 80 + Math.round((160 - i) / 10) }] : [] }] : [];
+    weight -= 0.03 + (rnd() - 0.5) * 0.22;
+    const sleepH = Math.round((6 + rnd() * 2.4) * 10) / 10;
+    const end = 6 * 60 + 30 + Math.round(rnd() * 60);
+    const st = end - Math.round(sleepH * 60) + 1440;
+    const hm = (m) => `${pad(Math.floor((m % 1440) / 60))}:${pad(m % 60)}`;
+    put('glowup_days', date, {
+      date, meals, workouts, notes: rnd() < 0.15 ? [{ id: 'n' + i, text: 'Dobry dzień, dużo energii na treningu.' }] : [],
+      waterMl: i === 0 ? 1250 : 1750 + Math.round((rnd() * 1500) / 250) * 250,
+      kcal: meals.reduce((s, m) => s + m.kcal, 0), protein: meals.reduce((s, m) => s + m.protein, 0), workoutMin: workouts[0]?.durationMin || 0,
+      ...(rnd() < 0.55 ? { weightKg: Math.round(weight * 10) / 10 } : {}),
+      sleepH, sleepStart: hm(st), sleepEnd: hm(end), sleepSource: 'iPhone', steps: 4000 + Math.round(rnd() * 8000), mood: 3 + Math.round(rnd() * 2),
+      habits: i === 0 ? { h1: true } : { h1: rnd() < 0.9, h2: rnd() < 0.75, h3: rnd() < 0.5, h4: rnd() < 0.7 },
+      ...(dow === 0 ? { measurements: { waistCm: Math.round((89 - (160 - i) / 30 + rnd() * 0.6) * 10) / 10 } } : {}),
+    });
+  }
+
+  // --- zadania ---
+  const task = (id, title, due, extra = {}) => put('glowup_tasks', id, { title, due, status: 'open', priority: 'średni', area: 'inne', steps: [], postponed: 0, createdDate: addDays(today, -4), ...extra });
+  task('k1', 'Oddać sprawozdanie z laborki PO', addDays(today, -1), { priority: 'wysoki', area: 'studia', postponed: 2, steps: [{ text: 'wyniki z MATLABa', done: true }, { text: 'wnioski', done: false }] });
+  task('k2', 'Zadzwonić do ortodonty w sprawie aparatu', today, { time: '12:00', area: 'zdrowie' });
+  task('k3', 'Kupić kreatynę', today, { area: 'zdrowie', priority: 'niski' });
+  task('k4', 'Prezent dla mamy na święta', addDays(today, 3), { area: 'dom', priority: 'wysoki' });
+  task('k5', 'Wgrać wyciąg z PKO za grudzień', addDays(today, 16), { area: 'finanse' });
+  task('k6', 'Przeczytać rozdział o filtrach Gabora', null, { area: 'studia', priority: 'niski' });
+  task('k7', 'Odnowić karnet na siłownię', addDays(today, -2), { status: 'done', doneDate: today });
+  task('k8', 'Wysłać grafik na KW 52', addDays(today, -1), { status: 'done', doneDate: addDays(today, -1) });
+
+  // --- grafik pracy (ten i sąsiednie tygodnie) ---
+  const isoWeek = (iso) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3); const y = d.getUTCFullYear(); return { y, w: Math.ceil(((d - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7) }; };
+  const patterns = [[[10, 20], [15, 20], [12, 20], [8, 14], null, null, 'x'], [[8, 16], null, [12, 20], [12, 20], [10, 18], null, 'x'], [[14, 20], [14, 20], null, [8, 14], [8, 16], 'x', 'x']];
+  [-2, -1, 0, 1].forEach((k, j) => {
+    const m = addDays(mon, k * 7);
+    const { y, w } = isoWeek(m);
+    const p = patterns[(j + 2) % 3];
+    const shifts = [], off = [];
+    p.forEach((s, i) => {
+      const date = addDays(m, i);
+      if (Array.isArray(s)) shifts.push({ date, start: `${pad(s[0])}:00`, end: `${pad(s[1])}:00`, hours: s[1] - s[0] });
+      else if (s === null) off.push(date);
+    });
+    put('glowup_work', `${y}-W${pad(w)}`, { year: y, week: w, monday: m, shifts, off, totalHours: shifts.reduce((s, x) => s + x.hours, 0), savedAt: m });
+  });
+}

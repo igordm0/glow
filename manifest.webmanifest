@@ -1,0 +1,21 @@
+{
+  "name": "Glow",
+  "short_name": "Glow",
+  "description": "Pieniądze, forma, praca i zadania w jednym miejscu.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7",
+  "lang": "pl",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pieniądze", "url": "./?tab=money" },
+    { "name": "Forma", "url": "./?tab=body" },
+    { "name": "Tydzień", "url": "./?tab=week" }
+  ]
+}

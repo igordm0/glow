@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Glow</title>
+  <meta name="description" content="Pieniądze, forma, praca i zadania w jednym miejscu.">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Glow">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css?v=100">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <div id="splash" class="splash"><img src="icon-192.png" alt="" class="splash-icon"></div>
+
+  <section id="login" class="login hidden">
+    <div class="login-glow" aria-hidden="true"></div>
+    <img src="icon-512.png" alt="" class="login-icon">
+    <h1>Glow</h1>
+    <p>Pieniądze, forma, praca i zadania.<br>Jeden ekran na cały dzień.</p>
+    <button id="btn-login" class="btn btn-google">
+      <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>
+      Zaloguj przez Google
+    </button>
+    <a class="login-demo" href="?demo">Zobacz wersję demo</a>
+    <p id="login-error" class="error hidden"></p>
+  </section>
+
+  <div id="app" class="app hidden">
+    <!-- Pasek boczny (komputer) -->
+    <aside class="sidebar">
+      <div class="side-brand"><img src="icon-192.png" alt=""><b>Glow</b></div>
+      <button class="side-add" id="side-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Dodaj</button>
+      <nav class="side-nav">
+        <button class="tab" data-tab="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><span>Dziś</span></button>
+        <button class="tab" data-tab="money"><svg viewBox="0 0 24 24"><rect x="2.8" y="6" width="18.4" height="13" rx="3"/><path d="M2.8 10h18.4"/><path d="M16 15h2"/></svg><span>Pieniądze</span></button>
+        <div class="side-subs">
+          <button class="side-sub" data-tab="money" data-money="overview" data-sub-label>Przegląd</button>
+          <button class="side-sub" data-tab="money" data-money="history">Historia</button>
+          <button class="side-sub" data-tab="money" data-money="plan">Plan</button>
+          <button class="side-sub" data-tab="money" data-money="summary">Raport</button>
+        </div>
+        <button class="tab" data-tab="body"><svg viewBox="0 0 24 24"><path d="M12 21c-4.4 0-7-2.8-7-6.6 0-3.9 3.2-5.6 3.9-9.4 2.4 1.4 3.3 3.6 3.3 5.4 1-.6 1.8-1.9 2-3.2 2.4 1.9 3.8 4.4 3.8 7.2 0 3.8-2.6 6.6-6 6.6z"/></svg><span>Forma</span></button>
+        <button class="tab" data-tab="week"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3.2"/><path d="M3 9.5h18M8 2.8v3.4M16 2.8v3.4"/><path d="m8.6 15 2.2 2.2 4.6-4.6"/></svg><span>Tydzień</span></button>
+        <button class="tab" data-tab="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg><span>Ustawienia</span></button>
+      </nav>
+    </aside>
+
+    <div class="main">
+      <header class="navbar"><span id="nav-title"></span></header>
+      <div class="demo-bar">Tryb demo – przykładowe dane, nic się nie zapisuje. <a href="./">Zaloguj się</a></div>
+      <main id="view" class="view"></main>
+    </div>
+
+    <!-- Dolny pasek zakładek (telefon) -->
+    <nav class="tabbar" aria-label="Nawigacja">
+      <button class="tab" data-tab="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><span>Dziś</span></button>
+      <button class="tab" data-tab="money"><svg viewBox="0 0 24 24"><rect x="2.8" y="6" width="18.4" height="13" rx="3"/><path d="M2.8 10h18.4"/><path d="M16 15h2"/></svg><span>Pieniądze</span></button>
+      <button class="fab" id="fab" aria-label="Dodaj"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="tab" data-tab="body"><svg viewBox="0 0 24 24"><path d="M12 21c-4.4 0-7-2.8-7-6.6 0-3.9 3.2-5.6 3.9-9.4 2.4 1.4 3.3 3.6 3.3 5.4 1-.6 1.8-1.9 2-3.2 2.4 1.9 3.8 4.4 3.8 7.2 0 3.8-2.6 6.6-6 6.6z"/></svg><span>Forma</span></button>
+      <button class="tab" data-tab="week"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3.2"/><path d="M3 9.5h18M8 2.8v3.4M16 2.8v3.4"/><path d="m8.6 15 2.2 2.2 4.6-4.6"/></svg><span>Tydzień</span></button>
+    </nav>
+  </div>
+
+  <div id="backdrop" class="backdrop"></div>
+
+  <!-- Szybkie dodawanie -->
+  <section id="add-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Dodaj">
+    <div class="grabber"></div>
+    <h3 class="sheet-title">Dodaj</h3>
+    <div class="water-row">
+      <span>💧 Woda</span>
+      <button data-addwater="250">250 ml</button><button data-addwater="500">500 ml</button><button data-addwater="750">750 ml</button>
+    </div>
+    <div class="act-grid">
+      <button data-act="expense"><span class="act-ic" style="--c:var(--red)">−</span>Wydatek</button>
+      <button data-act="income"><span class="act-ic" style="--c:var(--green)">+</span>Wpływ</button>
+      <button data-act="meal"><span class="act-ic" style="--c:var(--orange)">🍽️</span>Posiłek</button>
+      <button data-act="workout"><span class="act-ic" style="--c:var(--pink)">🏋️</span>Trening</button>
+      <button data-act="weight"><span class="act-ic" style="--c:var(--teal)">⚖️</span>Waga</button>
+      <button data-act="task"><span class="act-ic" style="--c:var(--blue)">✓</span>Zadanie</button>
+      <button data-act="note"><span class="act-ic" style="--c:var(--yellow)">✎</span>Notatka</button>
+      <button data-act="work"><span class="act-ic" style="--c:var(--indigo)">💼</span>Grafik</button>
+    </div>
+  </section>
+
+  <!-- Transakcja -->
+  <section id="tx-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="tx-cancel" class="bar-btn">Anuluj</button><div class="seg" id="tx-type"><button data-type="expense" class="active">Wydatek</button><button data-type="income">Wpływ</button></div><button id="tx-save" class="bar-btn strong">Zapisz</button></div>
+    <div class="amount-row"><input id="tx-amount" class="amount-input" inputmode="decimal" placeholder="0,00" autocomplete="off"><span class="currency">zł</span></div>
+    <div id="tx-merchant-hint" class="merchant-hint hidden"></div>
+    <div id="tx-cats" class="cat-grid"></div>
+    <div class="form-group">
+      <label class="form-row"><span>Data</span><input type="date" id="tx-date"></label>
+      <label class="form-row"><span>Notatka</span><input type="text" id="tx-note" placeholder="np. Biedronka" maxlength="120"></label>
+    </div>
+    <button id="tx-delete" class="btn btn-danger btn-block hidden">Usuń operację</button>
+  </section>
+
+  <!-- Kategoria -->
+  <section id="cat-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="cat-cancel" class="bar-btn">Anuluj</button><h3 id="cat-sheet-title">Nowa kategoria</h3><button id="cat-save" class="bar-btn strong">Zapisz</button></div>
+    <div class="seg seg-full" id="cat-type"><button data-type="expense" class="active">Wydatek</button><button data-type="income">Wpływ</button></div>
+    <div class="form-group">
+      <label class="form-row"><span>Ikona</span><input type="text" id="cat-emoji" maxlength="4" placeholder="🛒"></label>
+      <label class="form-row"><span>Nazwa</span><input type="text" id="cat-name" maxlength="40" placeholder="np. Siłownia"></label>
+    </div>
+    <div id="cat-colors" class="color-row"></div>
+    <button id="cat-delete" class="btn btn-danger btn-block hidden">Ukryj</button>
+  </section>
+
+  <!-- Majątek -->
+  <section id="asset-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="asset-cancel" class="bar-btn">Anuluj</button><h3 id="asset-title">Nowa pozycja</h3><button id="asset-save" class="bar-btn strong">Zapisz</button></div>
+    <div class="seg seg-full" id="asset-kind"><button data-kind="account">Konto / gotówka</button><button data-kind="investment" class="active">Inwestycja</button></div>
+    <div class="form-group">
+      <label class="form-row"><span>Ikona</span><input type="text" id="asset-emoji" maxlength="4" placeholder="📈"></label>
+      <label class="form-row"><span>Nazwa</span><input type="text" id="asset-name" maxlength="40" placeholder="np. XTB"></label>
+      <label class="form-row"><span id="asset-value-label">Wartość (zł)</span><input type="text" id="asset-value" inputmode="decimal" placeholder="0,00"></label>
+    </div>
+    <p id="asset-hint" class="form-hint"></p>
+    <button id="asset-delete" class="btn btn-danger btn-block hidden">Usuń</button>
+  </section>
+
+  <!-- Pozycja planu -->
+  <section id="rec-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="rec-cancel" class="bar-btn">Anuluj</button><h3 id="rec-title">Nowa pozycja</h3><button id="rec-save" class="bar-btn strong">Zapisz</button></div>
+    <div class="seg seg-full" id="rec-type"><button data-type="expense" class="active">Wydatek</button><button data-type="income">Wpływ</button></div>
+    <div class="form-group">
+      <label class="form-row"><span>Ikona</span><input type="text" id="rec-emoji" maxlength="4" placeholder="📺"></label>
+      <label class="form-row"><span>Nazwa</span><input type="text" id="rec-name" maxlength="50" placeholder="np. Netflix"></label>
+      <label class="form-row"><span>Kwota (zł)</span><input type="text" id="rec-amount" inputmode="decimal" placeholder="0,00"></label>
+    </div>
+    <div class="seg seg-full" id="rec-every"><button data-every="1" class="active">Co miesiąc</button><button data-every="12">Co rok</button><button data-every="0">Jednorazowo</button></div>
+    <div class="form-group">
+      <label class="form-row"><span id="rec-start-label">Od (opcjonalnie)</span><input type="month" id="rec-start"></label>
+      <label class="form-row" id="rec-ends-wrap"><span>Do (opcjonalnie)</span><input type="month" id="rec-ends"></label>
+    </div>
+    <button id="rec-delete" class="btn btn-danger btn-block hidden">Usuń</button>
+  </section>
+
+  <!-- Cel finansowy -->
+  <section id="goal-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="goal-cancel" class="bar-btn">Anuluj</button><h3 id="goal-title">Nowy cel</h3><button id="goal-save" class="bar-btn strong">Zapisz</button></div>
+    <div class="seg seg-full" id="goal-kind"><button data-kind="manual" class="active">Odkładam osobno</button><button data-kind="cash">Z gotówki na kontach</button></div>
+    <div class="form-group">
+      <label class="form-row"><span>Ikona</span><input type="text" id="goal-emoji" maxlength="4" placeholder="🚗"></label>
+      <label class="form-row"><span>Nazwa</span><input type="text" id="goal-name" maxlength="50" placeholder="np. Samochód"></label>
+      <label class="form-row"><span>Cel (zł)</span><input type="text" id="goal-target" inputmode="decimal" placeholder="20000"></label>
+      <label class="form-row" id="goal-saved-wrap"><span>Już odłożone</span><input type="text" id="goal-saved" inputmode="decimal" placeholder="0"></label>
+      <label class="form-row"><span>Do kiedy</span><input type="month" id="goal-deadline"></label>
+    </div>
+    <button id="goal-delete" class="btn btn-danger btn-block hidden">Usuń cel</button>
+  </section>
+
+  <!-- Zadanie -->
+  <section id="task-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="tk-cancel" class="bar-btn">Anuluj</button><h3 id="tk-title-h">Nowe zadanie</h3><button id="tk-save" class="bar-btn strong">Zapisz</button></div>
+    <input type="text" id="tk-title" class="big-input" placeholder="Co jest do zrobienia?" maxlength="140">
+    <div class="form-group">
+      <label class="form-row"><span>Termin</span><input type="date" id="tk-due"></label>
+      <label class="form-row"><span>Godzina</span><input type="time" id="tk-time"></label>
+      <label class="form-row"><span>Obszar</span><input type="text" id="tk-area" placeholder="studia, praca, dom…" list="areas" maxlength="30"></label>
+    </div>
+    <datalist id="areas"><option value="studia"><option value="praca"><option value="zdrowie"><option value="finanse"><option value="dom"><option value="glow up"></datalist>
+    <div class="seg seg-full" id="tk-prio"><button data-p="wysoki">Ważne</button><button data-p="średni" class="active">Normalne</button><button data-p="niski">Kiedyś</button></div>
+    <p class="form-label">Kroki</p>
+    <div id="tk-steps" class="steps"></div>
+    <input type="text" id="tk-step-add" class="step-input" placeholder="+ dodaj krok i Enter" maxlength="100">
+    <p id="tk-info" class="form-hint"></p>
+    <div class="sheet-actions"><button id="tk-delete" class="btn btn-danger hidden">Usuń</button><button id="tk-tomorrow" class="btn hidden">Na jutro</button></div>
+  </section>
+
+  <!-- Grafik pracy -->
+  <section id="work-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="ws-cancel" class="bar-btn">Anuluj</button><h3>Grafik DSC</h3><button id="ws-save" class="bar-btn strong" disabled>Zapisz</button></div>
+    <textarea id="ws-text" class="paste-area" rows="8" placeholder="KW 52&#10;Mo 10-20&#10;Tue 15-20&#10;Wed 12-20&#10;Th 8-14&#10;Fri off&#10;Sat off"></textarea>
+    <div id="ws-preview" class="ws-preview"></div>
+  </section>
+
+  <!-- Posiłek -->
+  <section id="meal-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="meal-cancel" class="bar-btn">Anuluj</button><h3>Posiłek</h3><button id="meal-save" class="bar-btn strong">Zapisz</button></div>
+    <input type="text" id="meal-name" class="big-input" placeholder="Co zjadłeś?" maxlength="120">
+    <div class="seg seg-full" id="meal-type"><button data-t="śniadanie">Śniadanie</button><button data-t="obiad" class="active">Obiad</button><button data-t="kolacja">Kolacja</button><button data-t="przekąska">Przekąska</button></div>
+    <div class="form-group">
+      <label class="form-row"><span>Kalorie</span><input type="text" id="meal-kcal" inputmode="numeric" placeholder="opcjonalnie"></label>
+      <label class="form-row"><span>Białko (g)</span><input type="text" id="meal-protein" inputmode="numeric" placeholder="opcjonalnie"></label>
+    </div>
+    <p class="form-hint">Nie znasz kalorii? Opisz posiłek botowi, a on je oszacuje.</p>
+  </section>
+
+  <!-- Trening -->
+  <section id="workout-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="wo-cancel" class="bar-btn">Anuluj</button><h3>Trening</h3><button id="wo-save" class="bar-btn strong">Zapisz</button></div>
+    <div class="seg seg-full" id="wo-type"><button data-t="siłownia" class="active">Siłownia</button><button data-t="bieganie">Bieganie</button><button data-t="cardio">Cardio</button><button data-t="inne">Inne</button></div>
+    <div class="form-group">
+      <label class="form-row"><span>Nazwa</span><input type="text" id="wo-title" placeholder="np. Góra – klata, plecy" maxlength="80"></label>
+      <label class="form-row"><span>Czas (min)</span><input type="text" id="wo-min" inputmode="numeric" placeholder="60"></label>
+    </div>
+    <textarea id="wo-ex" class="paste-area small" rows="4" placeholder="Ćwiczenia, każde w nowej linii:&#10;Wyciskanie sztangi 4x8 70&#10;Wiosłowanie 4x10 55"></textarea>
+  </section>
+
+  <!-- Waga -->
+  <section id="weight-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="weight-cancel" class="bar-btn">Anuluj</button><h3>Waga</h3><button id="weight-save" class="bar-btn strong">Zapisz</button></div>
+    <div class="amount-row"><input id="weight-val" class="amount-input" inputmode="decimal" placeholder="80,0" autocomplete="off"><span class="currency">kg</span></div>
+    <p id="weight-hint" class="form-hint center"></p>
+  </section>
+
+  <!-- Notatka -->
+  <section id="note-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="note-cancel" class="bar-btn">Anuluj</button><h3>Notatka dnia</h3><button id="note-save" class="bar-btn strong">Zapisz</button></div>
+    <textarea id="note-text" class="paste-area" rows="5" placeholder="Jak minął dzień? Co poszło dobrze?"></textarea>
+  </section>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script type="module" src="main.js?v=100"></script>
+</body>
+</html>
