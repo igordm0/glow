@@ -893,3 +893,122 @@ button, a { touch-action: manipulation; }
   .work-row { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
   .work-row .btn { grid-column: auto; align-self: center; }
 }
+.cut-input { display: inline-flex; align-items: center; gap: 4px; background: var(--fill2); border-radius: 9px; padding: 3px 8px; }
+.cut-input input { width: 74px; border: 0; background: transparent; font: 600 16px/1.3 var(--round); text-align: right; font-variant-numeric: tabular-nums; color: var(--label); padding: 2px 0; }
+.cut-input span { color: var(--label2); font-size: 14px; }
+.cut-foot { align-items: center; flex-wrap: wrap; }
+.cut-add { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0 4px; border-top: .5px solid var(--sep); font-size: 15px; }
+.cut-add .form-select { max-width: 60%; }
+.acc-role { font-style: normal; font-size: 11px; font-weight: 600; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); padding: 1px 6px; border-radius: 6px; margin-left: 6px; vertical-align: 2px; }
+.acc-row .tx-sub { white-space: normal; }
+.acc-due { color: var(--label2); }
+.acc-due.is-warn { color: var(--red); font-weight: 600; }
+.acc-note { margin: -4px 0 8px; }
+.cal2-ev { font-size: 9.5px; line-height: 1.2; color: var(--red); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
+.dot-ev { background: var(--red); }
+.dot-train { background: var(--pink); }
+.dot-task { background: var(--blue); }
+.ev-list { display: grid; }
+.ev-row { display: grid; grid-template-columns: 62px 4px minmax(0, 1fr); gap: 10px; align-items: stretch; text-align: left; padding: 8px 0; width: 100%; }
+.ev-row + .ev-row { border-top: .5px solid var(--sep); }
+.ev-time { font-size: 13px; color: var(--label2); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.ev-bar { border-radius: 2px; background: var(--red); }
+.ev-body b { display: block; font-size: 15px; font-weight: 600; }
+.ev-body small { display: block; font-size: 13px; color: var(--label2); margin-top: 2px; }
+.form-wide { width: 100%; text-align: left !important; }
+
+/* ======================================================================
+   1.3 – wygląd natywnej aplikacji iOS (jak Kalendarz, Notatki, Zdrowie)
+   systemowa czcionka SF, listy grupowane bez cieni, zaokrąglenia 12 pt,
+   pasek kart z materiałem, kalendarz jak w Kalendarzu iOS, bez gradientów
+   ====================================================================== */
+:root { --r: 12px; --r-sm: 10px; --shadow: none; --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+body { letter-spacing: -0.016em; font-size: 17px; }
+.card, .panel, .stile, .ds-tile, .ds-sec, .trend-facts div { box-shadow: none; }
+.card, .panel { border-radius: 12px; padding: 14px 16px; margin-bottom: 20px; }
+.card h2, .panel h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.stile { border-radius: 12px; }
+.large-title { font-size: 34px; font-weight: 700; letter-spacing: .011em; }
+.lh-sub { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+.group-h { font-size: 13px; text-transform: uppercase; color: var(--label2); font-weight: 400; letter-spacing: .02em; margin: 6px 16px 6px; }
+p.quiet { font-size: 15px; }
+
+/* Hero pieniędzy: jak kafel w Portfelu/Zdrowiu – biały, liczby czarne */
+.hero { background: var(--card); color: var(--label); box-shadow: none; border-radius: 12px; }
+.hero::before, .hero::after { display: none; }
+.hero-label { color: var(--label2); opacity: 1; font-size: 15px; }
+.hero-amount .dec, .hero-amount .cur { opacity: .55; }
+.hero-delta { background: var(--fill2); color: var(--label2); }
+.hero-stats { border-top: .5px solid var(--sep); }
+.hero-stats div + div { border-left: .5px solid var(--sep); }
+.hero-stats dt { color: var(--label2); opacity: 1; }
+.hero .is-in { color: var(--green) !important; }
+.hero .is-warn { color: var(--red) !important; }
+
+/* Pasek kart iOS: materiał, ikony, „Dodaj” jako zwykła karta z ikoną plus.circle.fill */
+.tabbar { background: color-mix(in srgb, var(--card) 82%, transparent); border-top: .5px solid var(--sep); height: calc(50px + var(--safe-b)); }
+.tabbar .tab { color: #999; font-size: 10px; font-weight: 500; gap: 2px; padding-top: 4px; }
+.tabbar .tab svg { width: 25px; height: 25px; }
+.fab { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; color: var(--blue); display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; margin: 0; font-size: 10px; font-weight: 500; }
+.fab::after { content: 'Dodaj'; }
+.fab svg { width: 28px; height: 28px; padding: 6px; border-radius: 50%; background: var(--blue); color: #fff; stroke: #fff; stroke-width: 3; margin-bottom: -1px; }
+.side-add { background: var(--blue); box-shadow: none; border-radius: 10px; }
+
+/* Przyciski i elementy jak w UIKit */
+.btn { border-radius: 10px; font-size: 17px; font-weight: 400; background: var(--card); }
+.btn-primary { background: var(--blue); color: #fff; font-weight: 600; }
+.panel .btn:not(.btn-primary), .card .btn:not(.btn-primary) { background: var(--fill2); }
+.btn-small { font-size: 15px; border-radius: 99px; }
+.btn-danger { background: var(--card); color: var(--red); }
+.btn-block { padding: 13px; }
+.seg { border-radius: 9px; }
+.seg button { font-size: 13px; }
+.seg button.active { box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04); }
+.text-btn { color: var(--blue); font-size: 17px; font-weight: 400; }
+
+/* Arkusze: pełny „sheet” iOS */
+.sheet { border-radius: 12px 12px 0 0; }
+.sheet-bar .bar-btn { font-size: 17px; }
+.form-group { border-radius: 10px; }
+.form-row { min-height: 44px; }
+.form-row span { font-size: 17px; }
+.form-row input { font-size: 17px; }
+.ios-switch { -webkit-appearance: none; appearance: none; justify-self: end; width: 51px; height: 31px; border-radius: 99px; background: var(--fill); position: relative; transition: background .2s; cursor: pointer; padding: 0 !important; flex: none; }
+.ios-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .15), 0 3px 1px rgba(0, 0, 0, .06); transition: transform .2s; }
+.ios-switch:checked { background: var(--green); }
+.ios-switch:checked::after { transform: translateX(20px); }
+
+/* Kalendarz jak w Kalendarzu iOS: bez kafelków, linie między tygodniami, czerwone kółko dla dziś */
+.cal2 { padding: 10px 8px 14px; }
+.cal2 .cal-nav { padding: 0 8px; }
+.cal2 .cal-nav b { font-size: 20px; font-weight: 700; color: var(--label); }
+.cal2-grid { gap: 0; }
+.cal2 .cal-wd { font-size: 11px; font-weight: 600; color: var(--label2); text-align: center; padding-bottom: 6px; text-transform: uppercase; }
+.cal2-cell { background: none; border-radius: 0; border-top: .5px solid var(--sep); min-height: 74px; padding: 4px 1px; }
+.cal2-cell:active { transform: none; background: var(--fill2); }
+.cal2-cell.has-shift { background: none; }
+.cal2-cell.out { opacity: 1; }
+.cal2-cell.out .cal2-d { color: var(--label3); }
+.cal2-cell.out .cal2-shift, .cal2-cell.out .cal2-spent, .cal2-cell.out .cal2-ev { opacity: .4; }
+.cal2-d { font-size: 18px; font-weight: 400; width: 30px; height: 30px; line-height: 30px; min-width: 0; }
+.cal2-cell.today .cal2-d { background: var(--red); color: #fff; font-weight: 600; border-radius: 50%; padding: 0; }
+.cal2-cell.future .cal2-d { color: var(--label); }
+.cal2-cell:nth-child(7n+6) .cal2-d, .cal2-cell:nth-child(7n) .cal2-d { color: var(--label2); }
+.cal2-cell.today:nth-child(7n+6) .cal2-d, .cal2-cell.today:nth-child(7n) .cal2-d { color: #fff; }
+.cal2-shift { font-weight: 500; }
+.cal2-ev { color: #fff; background: var(--red); border-radius: 3px; font-size: 9.5px; padding: 0 3px; margin: 1px 1px 0; }
+.lg-shift { background: var(--indigo); width: 8px; height: 8px; border-radius: 50%; }
+.work-row div { border-radius: 10px; }
+
+/* Widok dnia: grupowane listy */
+.ds-tile, .ds-sec { border-radius: 12px; }
+.ds-h h4 { font-size: 17px; font-weight: 600; }
+
+@media (min-width: 900px) {
+  .cal2-cell { min-height: 96px; }
+  .cal2-ev { font-size: 11px; }
+}
+.widget::after { display: none; }
+.water-line { display: none !important; }
+.pay-chev svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; width: 14px; height: 14px; }
+.widget { box-shadow: none; border-radius: 12px; }

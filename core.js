@@ -2,9 +2,9 @@
 import {
   DEMO, db, collection, doc, setDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
 } from './fs.js';
-import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain } from './cattree.js';
+import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, REMOVED } from './cattree.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -23,7 +23,7 @@ export const S = {
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
   // tydzień
-  tasks: [], work: [], trips: [], context: [], weekOffset: 0, calMonth: { y: now.getFullYear(), m: now.getMonth() }, taskFilter: 'open',
+  tasks: [], events: [], work: [], trips: [], context: [], weekOffset: 0, calMonth: { y: now.getFullYear(), m: now.getMonth() }, taskFilter: 'open',
   ready: { cats: false, days: false, profile: false },
 };
 export { DEMO };
@@ -129,7 +129,7 @@ export function hideSheets() {
 // ---------- Widoki ----------
 const VIEWS = {};
 export function registerView(tab, def) { VIEWS[tab] = def; }
-const TITLES = { today: 'Dziś', money: 'Pieniądze', body: 'Forma', week: 'Tydzień', more: 'Ustawienia' };
+const TITLES = { today: 'Dziś', money: 'Pieniądze', body: 'Forma', week: 'Kalendarz', more: 'Ustawienia' };
 
 let renderQueued = false;
 export function render() {
@@ -245,7 +245,67 @@ async function ensureTree() {
   for (const r of INCOME_TREE) if (!find(r.name, 'income')) add({ type: 'income', name: r.name, emoji: r.emoji, color: r.color });
   batch.set(userDoc('meta', 'settings'), { catTree: TREE_VERSION }, { merge: true });
   await batch.commit();
+  await migrateTree(cats);
 }
+
+// v3: usunięte kategorie (Prawo jazdy, Zdrowie/Dentysta i ortodonta) → nowe miejsca, „Inne” rozpisane od nowa wg słownika,
+// fryzjer 100 zł/mies. w stałych opłatach
+async function migrateTree(cats) {
+  const byPath = (path) => {
+    const [r, sub] = path.split('/');
+    const root = cats.find((c) => !c.parentId && (c.type || 'expense') === 'expense' && plain(c.name) === plain(r));
+    if (!root || !sub) return root || null;
+    return cats.find((c) => c.parentId === root.id && plain(c.name) === plain(sub)) || null;
+  };
+  const ops = [];
+  const moveFrom = new Map(); // id kategorii → id docelowej (null = zgadnij wg słownika)
+  for (const [from, to] of REMOVED) {
+    const c = byPath(from); if (!c) continue;
+    const t = byPath(to);
+    moveFrom.set(c.id, t?.id || null);
+    subsOfList(cats, c.id).forEach((x) => moveFrom.set(x.id, t?.id || null));
+  }
+  const inne = byPath('Inne');
+  const inneIds = inne ? [inne.id, ...subsOfList(cats, inne.id).map((x) => x.id)] : [];
+  const ids = [...moveFrom.keys(), ...inneIds];
+  for (let i = 0; i < ids.length; i += 30) {
+    const snap = await getDocs(query(userCol('transactions'), where('categoryId', 'in', ids.slice(i, i + 30))));
+    snap.docs.forEach((d) => {
+      const t = d.data();
+      const guess = guessPath(`${t.merchant || ''} ${t.note || ''}`, t.type || 'expense');
+      const g = guess && !guess.startsWith('Inne') ? byPath(guess) : null;
+      let target;
+      if (moveFrom.has(t.categoryId)) {
+        // Prawo jazdy i dentysta: najpierw słownik (aparat/ortodonta → Aparat), inaczej wskazane miejsce
+        target = (g && !moveFrom.has(g.id) && g.id) || moveFrom.get(t.categoryId);
+      } else target = g && g.id !== t.categoryId ? g.id : null; // z „Inne” tylko gdy słownik zna sklep
+      if (target && target !== t.categoryId) ops.push(['update', d.ref, { categoryId: target, updatedAt: serverTimestamp() }]);
+    });
+  }
+  const rules = await getDocs(userCol('rules'));
+  rules.docs.forEach((d) => { const cid = d.data().categoryId; if (moveFrom.has(cid)) ops.push(moveFrom.get(cid) ? ['update', d.ref, { categoryId: moveFrom.get(cid) }] : ['delete', d.ref]); });
+  moveFrom.forEach((_, id) => ops.push(['delete', doc(userCol('categories'), id)]));
+  const recs = await getDocs(userCol('recurring'));
+  if (!recs.docs.some((d) => plain(d.data().name).startsWith('fryzjer'))) {
+    const fr = byPath('Higiena i kosmetyki/Fryzjer');
+    ops.push(['set', doc(userCol('recurring')), { name: 'Fryzjer', emoji: '💈', amount: 10000, every: 1, type: 'expense', match: 'fryz', categoryId: fr?.id || null, approx: false, startsOn: null, endsOn: null, order: recs.size }]);
+  }
+  for (let i = 0; i < ops.length; i += 400) {
+    const b = writeBatch(db);
+    ops.slice(i, i + 400).forEach(([op, ref, data]) => (op === 'update' ? b.update(ref, data) : op === 'set' ? b.set(ref, data) : b.delete(ref)));
+    await b.commit();
+  }
+  if (moveFrom.size) {
+    const m = await getDoc(userDoc('meta', 'settings'));
+    const targets = m.data()?.plan?.targets;
+    if (targets && [...moveFrom.keys()].some((id) => targets[id] != null)) {
+      const t = {}; moveFrom.forEach((_, id) => { if (id in targets) t[id] = null; });
+      await setDoc(userDoc('meta', 'settings'), { plan: { targets: t } }, { merge: true });
+    }
+  }
+  if (ops.length) console.info(`Glow: migracja kategorii v3 – ${ops.length} zmian`);
+}
+const subsOfList = (cats, id) => cats.filter((c) => c.parentId === id);
 function applySettings(m) {
   S.ownName = m.ownName || S.user.displayName || '';
   if (m.plan) S.plan = { targets: {}, cancel: [], ...m.plan };
@@ -266,6 +326,7 @@ function subscribeAll() {
   live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); S.ready.days = true; }, true);
   live(userDoc('glowup_meta', 'profile'), (s) => { S.profile = s.exists() ? s.data() : {}; S.ready.profile = true; }, true);
   live(userCol('glowup_tasks'), (s) => { S.tasks = list(s); }, true);
+  live(query(userCol('glowup_events'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.events = list(s).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''))); }, true);
   live(userCol('trips'), (s) => { S.trips = list(s).sort((a, b) => (a.from < b.from ? 1 : -1)); }, true);
   live(query(userCol('glowup_context'), where('date', '>=', addDays(todayISO(), -120))), (s) => { S.context = list(s).sort((a, b) => (a.date < b.date ? 1 : -1)); }, true);
   // bieżący miesiąc na żywo (dla ekranu Dziś), niezależnie od oglądanego w Pieniądzach

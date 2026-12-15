@@ -1,6 +1,6 @@
 // ===== Glow – Tydzień: plan tygodnia, zadania, grafik pracy w DSC =====
 import {
-  S, $, esc, todayISO, addDays, dayDiff, pad, fmt, moneyNum, pageHead, registerView, render, renderNow, userCol, userDoc, toast, handleDbError,
+  S, $, $$, esc, todayISO, addDays, dayDiff, pad, fmt, moneyNum, pageHead, registerView, render, renderNow, userCol, userDoc, toast, handleDbError,
   showSheet, hideSheets, haptic, ICON, MONTH_NOM, MONTH_GEN, WD_SHORT, WD_LONG, plural, norm, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, score, toMin,
   bodyGoals, freshAll, fmt1, catById,
 } from './core.js';
@@ -178,17 +178,19 @@ function calendarHTML() {
     const spent = d <= today ? daySpent(d) : 0;
     const tr = dd?.workouts?.length || dd?.gymVisits?.length;
     const tasks = S.tasks.filter((t) => t.due === d && t.status === 'open').length;
+    const evs = S.events.filter((e) => e.date === d);
     cells += `<button class="cal2-cell ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${s ? 'has-shift' : ''} ${off ? 'off' : ''} ${d > today ? 'future' : ''}" data-day="${d}" aria-label="${d}">
       <span class="cal2-d">${+d.slice(8)}</span>
       <span class="cal2-shift">${s ? `${s.start.replace(':00', '')}–${s.end.replace(':00', '')}` : off ? 'wolne' : ''}</span>
       <span class="cal2-spent">${spent ? kz(spent) + ' zł' : ''}</span>
-      <span class="cal2-dots">${tr ? '<i class="dot-train"></i>' : ''}${tasks ? '<i class="dot-task"></i>' : ''}</span>
+      ${evs.length ? `<span class="cal2-ev">${esc(evs[0].emoji ? evs[0].emoji + ' ' : '')}${esc(evs[0].title)}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : ''}
+      <span class="cal2-dots">${evs.length ? '<i class="dot-ev"></i>' : ''}${tr ? '<i class="dot-train"></i>' : ''}${tasks ? '<i class="dot-task"></i>' : ''}</span>
     </button>`;
   }
   return `<section class="card cal2">
     <div class="cal-nav"><button class="ms-btn" data-cal="-1" aria-label="Poprzedni miesiąc">${ICON.chevL}</button><b>${MONTH_NOM[m]} ${y}</b><button class="ms-btn" data-cal="1" aria-label="Następny miesiąc">${ICON.chevR}</button></div>
     <div class="cal2-grid"><div class="cal-wd">pn</div><div class="cal-wd">wt</div><div class="cal-wd">śr</div><div class="cal-wd">cz</div><div class="cal-wd">pt</div><div class="cal-wd">sb</div><div class="cal-wd">nd</div>${cells}</div>
-    <p class="cal2-legend"><span><i class="lg-shift"></i>praca</span><span><b>zł</b> wydatki dnia</span><span><i class="dot-train"></i>trening</span><span><i class="dot-task"></i>zadania</span><span class="quiet">Kliknij dzień, żeby zobaczyć wszystko</span></p>
+    <p class="cal2-legend"><span><i class="lg-shift"></i>praca</span><span><b>zł</b> wydatki dnia</span><span><i class="dot-ev"></i>wydarzenia</span><span><i class="dot-train"></i>trening</span><span><i class="dot-task"></i>zadania</span><span class="quiet">Kliknij dzień, żeby zobaczyć wszystko</span></p>
     <div class="work-row">
       <div><small>Godziny</small><b>${shifts.length ? hFmt(H) : '—'}</b></div>
       <div><small>Przepracowane</small><b>${shifts.length ? hFmt(done) : '—'}</b></div>
@@ -220,6 +222,8 @@ function dayDetailHTML(d) {
     ${tile('Praca', s ? hFmt(s.hours) : off ? 'wolne' : '—', s ? `${s.start}–${s.end}` : '', 't-indigo')}
     ${tile('Kalorie', dd.kcal ? fmt(dd.kcal) : '—', dd.protein ? `białko ${fmt(dd.protein)}${g.protein ? `/${g.protein}` : ''} g` : '', 't-orange')}
   </div>`);
+  const evs = S.events.filter((e) => e.date === d);
+  out.push(sec('📅', 'Wydarzenia', evs.length ? `<div class="ev-list">${evs.map((e) => `<button class="ev-row" data-ev="${e.id}"><span class="ev-time">${e.allDay || !e.start ? 'cały dzień' : `${e.start}${e.end ? `<br>${e.end}` : ''}`}</span><span class="ev-bar"></span><span class="ev-body"><b>${esc(e.emoji ? e.emoji + ' ' : '')}${esc(e.title)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span></button>`).join('')}</div>` : '<p class="quiet small">Nic nie zaplanowane.</p>', `<button class="text-btn" data-newev="${d}">Dodaj</button>`));
   if (s) out.push(sec('💼', 'Praca w DSC', `<p class="ds-p"><b>${s.start}–${s.end}</b> · ${hFmt(s.hours)} · ok. ${moneyNum(Math.round(s.hours * rateZl() * 100))} zł${shiftStatus(s) ? ` · ${shiftStatus(s)}` : ''}</p>`));
   if (past || tx.length) out.push(sec('💸', 'Pieniądze', tx.length ? `<div class="tx-list">${tx.map(txRow).join('')}</div>${inc.length ? `<p class="ds-p is-in">Wpływy: +${moneyNum(inc.reduce((a, t) => a + t.amount, 0))} zł</p>` : ''}` : '<p class="quiet small">Brak wydatków tego dnia.</p>', `<b class="ds-r">${moneyNum(spent)} zł</b>`));
   if (meals.length || dd.kcal) out.push(sec('🍽️', 'Jedzenie', `<div class="ds-macros">
@@ -243,9 +247,55 @@ export function openDaySheet(d) {
   box.innerHTML = dayDetailHTML(d);
   box.querySelectorAll('[data-tx]').forEach((b) => b.addEventListener('click', () => openTxSheet({ tx: dayTx(d).find((t) => t.id === b.dataset.tx) })));
   bindTasks(box);
+  box.querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => openEventSheet(S.events.find((e) => e.id === b.dataset.ev))));
+  box.querySelector('[data-newev]')?.addEventListener('click', () => openEventSheet(null, d));
   showSheet($('#day-sheet'));
 }
 $('#ds-close').addEventListener('click', hideSheets);
+
+// ---------- Wydarzenia (glowup_events: date, title, emoji, allDay, start, end, note) ----------
+const EV = { editing: null };
+const syncAllDay = () => $$('.ev-time').forEach((r) => r.classList.toggle('hidden', $('#ev-allday').checked));
+$('#ev-allday').addEventListener('change', syncAllDay);
+export function openEventSheet(ev, date) {
+  EV.editing = ev || null;
+  $('#ev-title-h').textContent = ev ? 'Wydarzenie' : 'Nowe wydarzenie';
+  $('#ev-save').textContent = ev ? 'Gotowe' : 'Dodaj';
+  $('#ev-title').value = ev?.title || '';
+  $('#ev-emoji').value = ev?.emoji || '';
+  $('#ev-date').value = ev?.date || date || todayISO();
+  $('#ev-allday').checked = ev ? !!ev.allDay || !ev.start : false;
+  $('#ev-start').value = ev?.start || '';
+  $('#ev-end').value = ev?.end || '';
+  $('#ev-note').value = ev?.note || '';
+  $('#ev-delete').classList.toggle('hidden', !ev);
+  syncAllDay();
+  showSheet($('#ev-sheet'));
+  if (!ev) setTimeout(() => $('#ev-title').focus(), 60);
+}
+$('#ev-cancel').addEventListener('click', hideSheets);
+$('#ev-start').addEventListener('change', () => {
+  const st = $('#ev-start').value;
+  if (st && (!$('#ev-end').value || $('#ev-end').value <= st)) { const m = toMin(st) + 60; $('#ev-end').value = `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`; }
+});
+$('#ev-save').addEventListener('click', async () => {
+  const title = $('#ev-title').value.trim();
+  if (!title) { toast('Wpisz tytuł'); return; }
+  const allDay = $('#ev-allday').checked || !$('#ev-start').value;
+  const data = { title, emoji: $('#ev-emoji').value.trim() || null, date: $('#ev-date').value || todayISO(), allDay,
+    start: allDay ? null : $('#ev-start').value, end: allDay ? null : ($('#ev-end').value || null), note: $('#ev-note').value.trim() || null, updatedAt: serverTimestamp() };
+  hideSheets();
+  try {
+    if (EV.editing) await updateDoc(userDoc('glowup_events', EV.editing.id), data);
+    else await addDoc(userCol('glowup_events'), { ...data, source: 'web', createdAt: serverTimestamp() });
+    toast(EV.editing ? 'Zapisano' : `Dodano: ${title}`);
+  } catch (e) { handleDbError(e); }
+});
+$('#ev-delete').addEventListener('click', async () => {
+  if (!EV.editing || !confirm(`Usunąć „${EV.editing.title}”?`)) return;
+  hideSheets();
+  try { await deleteDoc(userDoc('glowup_events', EV.editing.id)); toast('Usunięto'); } catch (e) { handleDbError(e); }
+});
 $('#ds-prev').addEventListener('click', () => openDaySheet(addDays($('#ds-body').dataset.day, -1)));
 $('#ds-next').addEventListener('click', () => openDaySheet(addDays($('#ds-body').dataset.day, 1)));
 
@@ -306,7 +356,7 @@ export function openPasteSheet() { $('#ws-text').value = ''; previewSchedule(); 
 
 // ---------- Widok ----------
 registerView('week', {
-  title: () => 'Tydzień',
+  title: () => 'Kalendarz',
   render() {
     const today = todayISO();
     const mon = addDays(mondayOf(today), S.weekOffset * 7);
@@ -337,7 +387,7 @@ registerView('week', {
     const doneList = S.tasks.filter((t) => t.status === 'done').sort((a, b) => ((a.doneDate || '') < (b.doneDate || '') ? 1 : -1)).slice(0, 30);
 
     return `<div class="page page-week">
-      ${pageHead('Tydzień', { sub: `KW ${wk.week} · ${rangeLabel(mon)}` })}
+      ${pageHead('Kalendarz', { sub: `KW ${wk.week} · ${rangeLabel(mon)}` })}
       ${calendarHTML()}
 
       <p class="group-h">Ten tydzień · ${rangeLabel(mon)}</p>

@@ -3,7 +3,7 @@ import { S, $, $$, todayISO, parseAmount, toast, handleDbError, showSheet, hideS
 import { setDoc } from './fs.js';
 import { openTxSheet } from './money.js';
 import { addWater, mutateDay, newId, dayOf } from './body.js';
-import { openTaskSheet, openPasteSheet } from './week.js';
+import { openTaskSheet, openPasteSheet, openEventSheet } from './week.js';
 
 const ACTIONS = {
   expense: () => openTxSheet({ prefill: { type: 'expense' } }),
@@ -13,6 +13,7 @@ const ACTIONS = {
   weight: () => openWeight(),
   task: () => openTaskSheet(null, { due: todayISO() }),
   note: () => openNote(),
+  event: () => openEventSheet(null, todayISO()),
   work: () => openPasteSheet(),
 };
 export function quick(kind) { haptic(); hideSheets(); setTimeout(() => ACTIONS[kind]?.(), 120); }

@@ -3,7 +3,12 @@
 // keys – słowa kluczowe ze sklepu/tytułu przelewu, po których import i bot same dobierają kategorię.
 // fixed – kategoria stałych opłat: nie liczy się do limitów codziennych wydatków.
 
-export const TREE_VERSION = 2;
+export const TREE_VERSION = 3;
+/** Kategorie usunięte z drzewa: [ścieżka, dokąd przenieść operacje]. Migracja w core.js (strona). */
+export const REMOVED = [
+  ['Prawo jazdy', 'Kursy i nauka'],
+  ['Zdrowie/Dentysta i ortodonta', 'Zęby (aparat i dentysta)/Dentysta'],
+];
 export const TRIP = 'Wyjazd';
 
 export const TREE = [
@@ -49,7 +54,6 @@ export const TREE = [
   ] },
   { name: 'Zdrowie', emoji: '💊', color: '#ff3b30', subs: [
     ['Apteka', '💊', ['apteka', 'doz', 'gemini', 'ziko']],
-    ['Dentysta i ortodonta', '🦷', ['dent', 'stomatolog', 'orto', 'ostap']],
     ['Lekarz', '🩺', ['lux med', 'luxmed', 'medicover', 'enel', 'przychodn', 'lekarz']],
     ['Siłownia i suplementy', '🏋️', ['fabryka cial', 'silown', 'gym', 'fitness', 'kfd', 'sfd', 'myprotein', 'olimp', 'allnutrition']],
   ] },
@@ -60,7 +64,12 @@ export const TREE = [
   { name: 'Elektronika', emoji: '💻', color: '#8e8e93', subs: [], keys: ['xkom', 'mediaexpert', 'rtv euro', 'euro net', 'morele', 'komputronik', 'mediamarkt', 'istore', 'cortland'] },
   { name: 'Znajomi', emoji: '🍻', color: '#a2845e', subs: [] },
   { name: 'Prezenty', emoji: '🎁', color: '#ff2d55', subs: [], keys: ['prezent', 'voucher', 'siepomaga', 'zrzutka', 'kwiaciarni'] },
-  { name: 'Prawo jazdy', emoji: '🚘', color: '#007aff', subs: [], keys: ['osk ', 'szkola jazdy', 'word '] },
+  { name: 'Zęby (aparat i dentysta)', emoji: '🦷', color: '#64d2ff', subs: [
+    ['Aparat', '😁', ['orto', 'aparat']],
+    ['Dentysta', '🪥', ['dent', 'stomatolog', 'ostap']],
+  ] },
+  { name: 'Amazon', emoji: '📦', color: '#ff9f0a', subs: [], keys: ['amazon', 'amzn'] },
+  { name: 'Kursy i nauka', emoji: '📖', color: '#5e5ce6', subs: [], keys: ['kurs', 'szkolen', 'udemy', 'coursera', 'osk ', 'szkola jazdy', 'word '] },
   { name: TRIP, emoji: '✈️', color: '#32ade6', subs: [
     ['Nocleg', '🏨', ['booking', 'airbnb', 'hotel', 'hostel', 'apartament', 'nocleg']],
     ['Jedzenie na wyjeździe', '🍽️', []],
@@ -70,7 +79,7 @@ export const TREE = [
     ['Inne na wyjeździe', '📦', []],
   ] },
   { name: 'Inne', emoji: '📦', color: '#8e8e93', subs: [
-    ['Paczki i zakupy online', '📦', ['allegro', 'amazon', 'inpost', 'aliexpress', 'temu', 'shein', 'olx']],
+    ['Paczki i zakupy online', '🛍️', ['allegro', 'inpost', 'aliexpress', 'temu', 'shein', 'olx']],
     ['Opłaty bankowe', '🏦', ['oplata', 'prowizja', 'odsetki']],
     ['Różne', '❔', []],
   ] },

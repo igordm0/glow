@@ -72,7 +72,7 @@ export function seedDemo() {
   ];
   rec.forEach(([id, type, emoji, name, amount, every, extra], i) => put('recurring', id, { type, emoji, name, amount, every, order: i, startsOn: null, endsOn: null, ...extra }));
   const accs = [['acc_pko', 'PKO •3485', '🏦', 310646, 'PKO BP', true], ['acc_pko2', 'PKO •8064', '🏦', 30645, 'PKO BP', true], ['acc_rev', 'Revolut', '💳', 959, 'Revolut', true], ['acc_ca', 'Credit Agricole', '🏦', 86498, '', false]];
-  accs.forEach(([id, name, emoji, value, bank, auto], i) => put('assets', id, { kind: 'account', name, emoji, value, bank, auto, asOf: addDays(today, -3), order: i }));
+  accs.forEach(([id, name, emoji, value, bank, auto], i) => put('assets', id, { kind: 'account', name, emoji, value, bank, auto, asOf: addDays(today, -3), order: i, role: id === 'acc_pko' ? 'main' : id === 'acc_pko2' ? 'subs' : null }));
   put('assets', 'xtb', { kind: 'investment', name: 'XTB – ETF S&P 500', emoji: '📈', value: 782000, baseValue: 761000, baseDate: '2026-12-14', asOf: today, order: 5 });
   put('assets', 'steam', { kind: 'investment', name: 'Skiny Steam', emoji: '🎮', value: 388000, baseValue: 393100, baseDate: '2026-12-14', asOf: today, order: 6 });
   put('goals', 'g1', { name: 'Poduszka bezpieczeństwa', emoji: '🛟', kind: 'cash', target: 1000000, deadline: '2027-06', order: 0 });
