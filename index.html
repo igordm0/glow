@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icon-192.png">
-  <link rel="stylesheet" href="app.css?v=130">
+  <link rel="stylesheet" href="app.css?v=131">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
@@ -140,6 +140,7 @@
       <label class="form-row"><span>Ikona</span><input type="text" id="cat-emoji" maxlength="4" placeholder="🛒"></label>
       <label class="form-row"><span>Nazwa</span><input type="text" id="cat-name" maxlength="40" placeholder="np. Siłownia"></label>
       <label class="form-row"><span>Nadrzędna</span><select id="cat-parent" class="form-select"></select></label>
+      <label class="form-row" id="cat-limit-row"><span>Limit (zł/mies.)</span><input type="text" id="cat-limit" inputmode="decimal" placeholder="bez limitu"></label>
     </div>
     <div id="cat-colors" class="color-row"></div>
     <button id="cat-delete" class="btn btn-block hidden">Ukryj</button>
@@ -288,6 +289,6 @@
   </section>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script type="module" src="main.js?v=130"></script>
+  <script type="module" src="main.js?v=131"></script>
 </body>
 </html>

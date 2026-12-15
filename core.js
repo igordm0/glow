@@ -4,7 +4,7 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, REMOVED } from './cattree.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.1';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -267,7 +267,11 @@ async function migrateTree(cats) {
   }
   const inne = byPath('Inne');
   const inneIds = inne ? [inne.id, ...subsOfList(cats, inne.id).map((x) => x.id)] : [];
-  const ids = [...moveFrom.keys(), ...inneIds];
+  // kategorie główne z podkategoriami: operacje wpisane „na korzeń” rozpisz do podkategorii, gdy słownik zna sklep
+  const rootIds = cats.filter((c) => !c.parentId && (c.type || 'expense') === 'expense' && c.name !== 'Inne' && subsOfList(cats, c.id).length).map((c) => c.id);
+  const NEW_ROOTS = ['Sport', 'Zęby (aparat i dentysta)', 'Amazon', 'Kursy i nauka'];
+  const healthEtc = cats.filter((c) => !c.parentId && ['Zdrowie', 'Higiena i kosmetyki', 'Studia', 'Elektronika'].includes(c.name)).map((c) => c.id);
+  const ids = [...new Set([...moveFrom.keys(), ...inneIds, ...rootIds, ...healthEtc])];
   for (let i = 0; i < ids.length; i += 30) {
     const snap = await getDocs(query(userCol('transactions'), where('categoryId', 'in', ids.slice(i, i + 30))));
     snap.docs.forEach((d) => {
@@ -278,7 +282,12 @@ async function migrateTree(cats) {
       if (moveFrom.has(t.categoryId)) {
         // Prawo jazdy i dentysta: najpierw słownik (aparat/ortodonta → Aparat), inaczej wskazane miejsce
         target = (g && !moveFrom.has(g.id) && g.id) || moveFrom.get(t.categoryId);
-      } else target = g && g.id !== t.categoryId ? g.id : null; // z „Inne” tylko gdy słownik zna sklep
+      } else if (rootIds.includes(t.categoryId) || cats.some((c) => c.id === t.categoryId && !c.parentId)) {
+        // z kategorii głównej: do jej podkategorii albo do nowych kategorii (Sport, Zęby, Amazon, Kursy i nauka)
+        const gRoot = g && (g.parentId ? cats.find((c) => c.id === g.parentId) : g);
+        target = g && (g.parentId === t.categoryId || NEW_ROOTS.includes(gRoot?.name)) ? g.id : null;
+      }
+      else target = g && g.id !== t.categoryId ? g.id : null; // z „Inne” tylko gdy słownik zna sklep
       if (target && target !== t.categoryId) ops.push(['update', d.ref, { categoryId: target, updatedAt: serverTimestamp() }]);
     });
   }

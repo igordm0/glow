@@ -3,11 +3,12 @@
 // keys – słowa kluczowe ze sklepu/tytułu przelewu, po których import i bot same dobierają kategorię.
 // fixed – kategoria stałych opłat: nie liczy się do limitów codziennych wydatków.
 
-export const TREE_VERSION = 3;
+export const TREE_VERSION = 4;
 /** Kategorie usunięte z drzewa: [ścieżka, dokąd przenieść operacje]. Migracja w core.js (strona). */
 export const REMOVED = [
   ['Prawo jazdy', 'Kursy i nauka'],
   ['Zdrowie/Dentysta i ortodonta', 'Zęby (aparat i dentysta)/Dentysta'],
+  ['Zdrowie/Siłownia i suplementy', 'Sport/Siłownia'],
 ];
 export const TRIP = 'Wyjazd';
 
@@ -35,8 +36,19 @@ export const TREE = [
     ['Dom i chemia', '🧽', ['ikea', 'jysk', 'castorama', 'leroy', 'obi ', 'pepco', 'action', 'tedi', 'kik']],
     ['Media i internet', '💡', ['orange', 'play ', 't mobile', 'plus ', 'upc', 'netia', 'vectra', 'pge', 'tauron', 'enea']],
   ] },
-  { name: 'Telefon i raty', emoji: '📱', color: '#5856d6', subs: [] },
-  { name: 'Subskrypcje', emoji: '🔄', color: '#af52de', fixed: true, subs: [], keys: ['apple', 'netflix', 'spotify', 'youtube', 'uber one', 'glovo prime', 'disney', 'hbo', 'max ', 'chatgpt', 'openai', 'icloud', 'anthropic', 'claude', 'google', 'xbox game pass', 'ps plus', 'amazon prime', 'canal'] },
+  { name: 'Telefon i raty', emoji: '📱', color: '#5856d6', subs: [
+    ['Rata za telefon', '📱', ['rata', 'raty']],
+    ['Abonament', '📶', ['abonament', 'doladowanie']],
+  ] },
+  { name: 'Subskrypcje', emoji: '🔄', color: '#af52de', fixed: true, subs: [
+    ['Filmy i seriale', '🎬', ['netflix', 'disney', 'hbo', 'max ', 'canal', 'skyshowtime', 'prime video', 'player pl']],
+    ['Muzyka', '🎧', ['spotify', 'tidal', 'apple music']],
+    ['YouTube', '▶️', ['youtube']],
+    ['AI i narzędzia', '🤖', ['claude', 'anthropic', 'chatgpt', 'openai', 'notion', 'github', 'canva', 'adobe', 'microsoft 365']],
+    ['Apple i chmura', '☁️', ['icloud', 'apple', 'google one', 'google', 'dropbox']],
+    ['Gry online', '🎮', ['ps plus', 'playstation plus', 'xbox game pass', 'game pass', 'nintendo online']],
+    ['Dostawy i premium', '⭐', ['uber one', 'glovo prime', 'amazon prime', 'allegro smart', 'wolt plus']],
+  ] },
   { name: 'Gry i rozrywka', emoji: '🎮', color: '#ff2d55', subs: [
     ['Gry', '🕹️', ['steam', 'playstation', 'riot', 'epic games', 'instant gaming', 'eneba', 'g2a', 'xbox', 'nintendo', 'xsolla', 'goodgame', 'battle net']],
     ['Skiny', '🔫', ['csfloat', 'csgofloat', 'cs money', 'tradeit', 'skinport', 'casehug', 'skinbaron', 'buff']],
@@ -52,24 +64,42 @@ export const TREE = [
     ['Drogeria', '🧴', ['rossmann', 'hebe', 'douglas', 'notino', 'sephora', 'super pharm']],
     ['Fryzjer', '💈', ['barber', 'fryz']],
   ] },
+  { name: 'Sport', emoji: '🏋️', color: '#ff6482', subs: [
+    ['Siłownia', '🏋️', ['fabryka cial', 'silown', 'gym', 'fitness', 'zdrofit', 'calypso', 'multisport']],
+    ['Suplementy', '💪', ['kfd', 'sfd', 'myprotein', 'olimp', 'allnutrition', 'suplement', 'kreatyn']],
+    ['Sprzęt sportowy', '👟', ['decathlon', 'martes', 'go sport', 'intersport']],
+  ] },
   { name: 'Zdrowie', emoji: '💊', color: '#ff3b30', subs: [
     ['Apteka', '💊', ['apteka', 'doz', 'gemini', 'ziko']],
     ['Lekarz', '🩺', ['lux med', 'luxmed', 'medicover', 'enel', 'przychodn', 'lekarz']],
-    ['Siłownia i suplementy', '🏋️', ['fabryka cial', 'silown', 'gym', 'fitness', 'kfd', 'sfd', 'myprotein', 'olimp', 'allnutrition']],
   ] },
   { name: 'Studia', emoji: '🎓', color: '#5856d6', subs: [
     ['Materiały', '📚', ['ksiegarn', 'empik', 'ksero', 'drukarn']],
     ['Opłaty za studia', '🏛️', ['akademia', 'uczelni', 'uniwersytet', 'politechnik']],
   ] },
-  { name: 'Elektronika', emoji: '💻', color: '#8e8e93', subs: [], keys: ['xkom', 'mediaexpert', 'rtv euro', 'euro net', 'morele', 'komputronik', 'mediamarkt', 'istore', 'cortland'] },
-  { name: 'Znajomi', emoji: '🍻', color: '#a2845e', subs: [] },
-  { name: 'Prezenty', emoji: '🎁', color: '#ff2d55', subs: [], keys: ['prezent', 'voucher', 'siepomaga', 'zrzutka', 'kwiaciarni'] },
+  { name: 'Elektronika', emoji: '💻', color: '#8e8e93', subs: [
+    ['Sprzęt', '🖥️', ['xkom', 'x kom', 'x-kom', 'mediaexpert', 'rtv euro', 'euro net', 'morele', 'komputronik', 'mediamarkt', 'istore', 'cortland']],
+    ['Akcesoria', '🔌', ['kabel', 'ladowark', 'etui', 'sluchawk']],
+    ['Naprawy', '🛠️', ['serwis gsm', 'naprawa']],
+  ] },
+  { name: 'Znajomi', emoji: '🍻', color: '#a2845e', subs: [
+    ['Wyjścia', '🍻', []],
+    ['Zrzutki i oddane', '🤝', ['zrzutka']],
+  ] },
+  { name: 'Prezenty', emoji: '🎁', color: '#ff2d55', subs: [
+    ['Dla rodziny', '👪', []],
+    ['Dla znajomych', '🎉', []],
+    ['Kwiaty', '💐', ['kwiaciarni', 'kwiaty']],
+  ], keys: ['prezent', 'voucher', 'siepomaga'] },
   { name: 'Zęby (aparat i dentysta)', emoji: '🦷', color: '#64d2ff', subs: [
     ['Aparat', '😁', ['orto', 'aparat']],
     ['Dentysta', '🪥', ['dent', 'stomatolog', 'ostap']],
   ] },
   { name: 'Amazon', emoji: '📦', color: '#ff9f0a', subs: [], keys: ['amazon', 'amzn'] },
-  { name: 'Kursy i nauka', emoji: '📖', color: '#5e5ce6', subs: [], keys: ['kurs', 'szkolen', 'udemy', 'coursera', 'osk ', 'szkola jazdy', 'word '] },
+  { name: 'Kursy i nauka', emoji: '📖', color: '#5e5ce6', subs: [
+    ['Kursy online', '💻', ['udemy', 'coursera', 'skillshare']],
+    ['Kursy i szkolenia', '🧑‍🏫', ['kurs', 'szkolen', 'osk ', 'szkola jazdy', 'word ']],
+  ] },
   { name: TRIP, emoji: '✈️', color: '#32ade6', subs: [
     ['Nocleg', '🏨', ['booking', 'airbnb', 'hotel', 'hostel', 'apartament', 'nocleg']],
     ['Jedzenie na wyjeździe', '🍽️', []],
@@ -97,7 +127,7 @@ const TRIP_MAP = {
   'Zakupy spożywcze': 'Jedzenie na wyjeździe', 'Jedzenie na mieście': 'Jedzenie na wyjeździe',
   'Transport i paliwo': 'Transport na wyjeździe', 'Gry i rozrywka': 'Atrakcje', 'Znajomi': 'Inne na wyjeździe',
   'Ubrania': 'Zakupy na wyjeździe', 'Higiena i kosmetyki': 'Zakupy na wyjeździe', 'Prezenty': 'Zakupy na wyjeździe',
-  'Inne': 'Inne na wyjeździe', 'Elektronika': 'Zakupy na wyjeździe',
+  'Inne': 'Inne na wyjeździe', 'Elektronika': 'Zakupy na wyjeździe', 'Amazon': 'Zakupy na wyjeździe', 'Sport': 'Atrakcje',
 };
 export const tripSubName = (rootName) => (rootName in TRIP_MAP ? TRIP_MAP[rootName] : null);
 

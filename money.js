@@ -10,7 +10,7 @@ import {
   db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, serverTimestamp, writeBatch, signOutUser,
 } from './fs.js';
 import { parseBankFile, guessCategory, merchantKey, cleanNote } from './importer.js';
-import { TRIP } from './cattree.js';
+import { TRIP, guessPath as guessPathTree } from './cattree.js';
 
 export { merchantKey };
 const signOut = () => signOutUser();
@@ -479,6 +479,7 @@ function renderColors() {
 function setCatType(type) {
   CAT.type = type;
   document.querySelectorAll('#cat-type button').forEach((b) => b.classList.toggle('active', b.dataset.type === type));
+  if ($('#cat-limit-row')) syncCatLimit();
 }
 document.querySelectorAll('#cat-type button').forEach((b) => b.addEventListener('click', () => setCatType(b.dataset.type)));
 
@@ -497,8 +498,13 @@ function openCatSheet(cat, type = 'expense') {
   del.classList.toggle('hidden', !cat);
   del.textContent = cat?.hidden ? 'Przywróć' : 'Ukryj (dane zostają)';
   $('#cat-remove').classList.toggle('hidden', !cat || cat.name === 'Inne');
+  const lim = cat ? S.plan.targets?.[cat.id] : null;
+  $('#cat-limit').value = lim != null && !(S.plan.off || []).includes(cat?.id) ? moneyNum(lim).replace(/\s/g, '') : '';
+  syncCatLimit();
   showSheet($('#cat-sheet'));
 }
+const syncCatLimit = () => $('#cat-limit-row').classList.toggle('hidden', CAT.type !== 'expense' || !!$('#cat-parent').value || !!CAT.editing?.fixed);
+$('#cat-parent').addEventListener('change', syncCatLimit);
 $('#cat-cancel').addEventListener('click', hideSheets);
 $('#cat-save').addEventListener('click', async () => {
   const name = $('#cat-name').value.trim();
@@ -507,8 +513,18 @@ $('#cat-save').addEventListener('click', async () => {
   const data = { name, emoji: $('#cat-emoji').value.trim() || '🏷️', color: CAT.color, type: CAT.type, parentId };
   hideSheets();
   try {
-    if (CAT.editing) await updateDoc(userDoc('categories', CAT.editing.id), data);
-    else await addDoc(userCol('categories'), { ...data, order: S.cats.length, hidden: false });
+    let id = CAT.editing?.id;
+    if (CAT.editing) await updateDoc(userDoc('categories', id), data);
+    else id = (await addDoc(userCol('categories'), { ...data, order: S.cats.length, hidden: false })).id;
+    // limit z formularza (tylko kategoria główna wydatków); puste pole = bez limitu
+    if (CAT.type === 'expense' && !parentId && !CAT.editing?.fixed) {
+      const raw = $('#cat-limit').value.trim();
+      const g = raw ? parseAmount(raw) : null;
+      S.plan.targets = { ...(S.plan.targets || {}), [id]: g };
+      S.plan.off = (S.plan.off || []).filter((x) => x !== id);
+      if (g == null && CAT.editing) S.plan.off.push(id);
+      await savePlan();
+    }
     toast('Zapisano kategorię ✓');
   } catch (e) { handleDbError(e); }
 });
@@ -727,6 +743,18 @@ const monthsLeft = (endsOn) => {
 const recMonthly = (r) => Math.round(r.amount / (r.every || 1));
 const recActive = (r, m) => (r.every || 0) > 0 && (!r.startsOn || m >= r.startsOn) && (!r.endsOn || m <= r.endsOn);
 const isIncome = (r) => r.type === 'income';
+const limitOff = () => new Set(S.plan.off || []);
+/** Subskrypcje pogrupowane wg podkategorii Subskrypcji (Filmy i seriale, Muzyka, AI i narzędzia…) – po nazwie, słownikiem. */
+function subGroups(list) {
+  const map = new Map();
+  for (const r of list) {
+    const path = guessPathTree(r.name, 'expense') || '';
+    const g = path.startsWith('Subskrypcje/') ? path.slice(12) : path ? path.split('/')[0] : 'Inne opłaty';
+    if (!map.has(g)) map.set(g, []);
+    map.get(g).push(r);
+  }
+  return [...map.entries()].sort((a, b) => b[1].reduce((s, r) => s + recMonthly(r), 0) - a[1].reduce((s, r) => s + recMonthly(r), 0));
+}
 const ESSENTIAL_CATS = ['Zakupy spożywcze', 'Transport i paliwo', 'Zdrowie', 'Studia', 'Zęby (aparat i dentysta)', 'Kursy i nauka', 'Dom i opłaty', 'Telefon i raty'];
 const ESSENTIAL_REC = (r) => r.debt || /^rachunki|ortodont/i.test(r.name);
 const cashNow = () => liveAccounts().total;
@@ -845,33 +873,36 @@ function renderPlan() {
     </section>
 
     <section class="panel">
-      <div class="panel-head"><h2>Limity na kategorie</h2>${(S.plan.cancel?.length || Object.values(S.plan.targets || {}).filter((x) => x != null).length) ? '<button class="text-btn" data-planreset>Wyczyść zmiany</button>' : '<button class="text-btn" data-plansuggest>Ustaw proponowane</button>'}</div>
-      <p class="quiet">Wpisz kwotę albo przesuń suwak – w górę i w dół, bez ograniczeń. „Średnio” to Twoje wydatki z ostatnich 6 miesięcy (bez stałych opłat i zakupów powyżej 1000 zł).</p>
-      <div class="cuts">${v.rows.map((r) => {
+      <div class="panel-head"><h2>Limity na kategorie</h2><button class="text-btn" data-newcat>Nowa kategoria</button></div>
+      <p class="quiet">Wpisz kwotę albo przesuń suwak – bez ograniczeń. Kliknij nazwę, żeby zmienić kategorię, ikonę albo ją usunąć. „Średnio” to Twoje wydatki z ostatnich 6 miesięcy (bez stałych opłat i zakupów powyżej 1000 zł).</p>
+      <div class="cuts">${v.rows.filter((r) => !limitOff().has(r.id)).map((r) => {
         const own = S.plan.targets?.[r.id];
         const t = own ?? r.avg;
         const max = Math.max(r.avg * 2, t * 1.5, 30000);
         const diff = r.avg - t;
         return `<div class="cut ${r.essential ? 'is-essential' : ''}">
-          <div class="cut-head"><span class="cut-name">${r.cat.emoji} ${esc(r.cat.name)}</span>
+          <div class="cut-head"><button class="cut-name" data-editcat="${r.id}">${r.cat.emoji} ${esc(r.cat.name)}${subsOf(r.id).length ? `<small>${subsOf(r.id).length} podkat.</small>` : ''}</button>
             <label class="cut-input"><input type="text" inputmode="decimal" value="${moneyNum(t).replace(/\s/g, '')}" data-cutin="${r.id}" aria-label="Limit: ${esc(r.cat.name)}"><span>zł</span></label></div>
           <input type="range" min="0" max="${max}" step="500" value="${t}" data-cut="${r.id}" aria-label="Limit: ${esc(r.cat.name)}" style="--c:${r.cat.color}">
           <div class="cut-foot"><span class="quiet small">średnio ${moneyNum(r.avg)} zł${r.top.length ? ' · ' + esc(r.top.join(', ')) : ''}</span>
-            <span class="small ${diff > 0 ? 'is-in' : diff < 0 ? 'is-warn' : 'quiet'}" data-cutsave="${r.id}">${diff > 0 ? `oszczędzasz ${moneyNum(diff)}` : diff < 0 ? `+${moneyNum(-diff)} ponad średnią` : 'jak średnio'}</span>${own != null ? `<button class="text-btn small" data-cutreset="${r.id}">Przywróć średnią</button>` : ''}</div>
+            <span class="small ${diff > 0 ? 'is-in' : diff < 0 ? 'is-warn' : 'quiet'}" data-cutsave="${r.id}">${diff > 0 ? `oszczędzasz ${moneyNum(diff)}` : diff < 0 ? `+${moneyNum(-diff)} ponad średnią` : 'jak średnio'}</span>
+            <span class="cut-acts">${own != null && r.avg ? `<button class="text-btn small" data-cutreset="${r.id}">Średnia</button>` : ''}<button class="text-btn small is-warn" data-cutoff="${r.id}">Bez limitu</button></span></div>
         </div>`;
       }).join('')}</div>
       ${(() => {
-        const free = S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP && !v.rows.some((r) => r.id === c.id));
+        const off = limitOff();
+        const free = S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP && (off.has(c.id) || !v.rows.some((r) => r.id === c.id)));
         return free.length ? `<label class="cut-add"><span>Dodaj limit dla kategorii</span><select class="form-select" data-cutadd><option value="">wybierz…</option>${free.map((c) => `<option value="${c.id}">${c.emoji} ${esc(c.name)}</option>`).join('')}</select></label>` : '';
       })()}
 
-      <h3 class="sub-h">Subskrypcje i opłaty</h3>
-      <div class="subs">${subs.map((r) => `<label class="sub-row ${cancelled.has(r.id) ? 'is-off' : ''}">
-        <input type="checkbox" data-cancel="${r.id}" ${cancelled.has(r.id) ? 'checked' : ''}>
+      ${(S.plan.cancel?.length || Object.values(S.plan.targets || {}).filter((x) => x != null).length || S.plan.off?.length) ? '<p class="plan-reset"><button class="text-btn small" data-planreset>Wyczyść wszystkie zmiany w planie</button></p>' : '<p class="plan-reset"><button class="text-btn small" data-plansuggest>Ustaw proponowane limity</button></p>'}
+      <div class="sub-h-row"><h3 class="sub-h">Subskrypcje i stałe opłaty</h3><button class="text-btn" data-newrec>Dodaj</button></div>
+      ${subGroups(subs).map(([g, list]) => `<p class="sub-group">${esc(g)}</p><div class="subs">${list.map((r) => `<div class="sub-row ${cancelled.has(r.id) ? 'is-off' : ''}">
+        <label class="sub-check"><input type="checkbox" data-cancel="${r.id}" ${cancelled.has(r.id) ? 'checked' : ''} aria-label="Rezygnuję: ${esc(r.name)}"></label>
         <span class="asset-ic">${r.emoji || '📌'}</span>
-        <span class="tx-body"><span class="tx-title">${esc(r.name)}</span><span class="tx-sub">${cancelled.has(r.id) ? `rezygnuję: +${moneyNum(recMonthly(r) * 12)} zł rocznie` : r.name.startsWith('Claude') ? 'decyzja: do końca studiów' : `${moneyNum(recMonthly(r) * 12)} zł rocznie`}</span></span>
-        <span class="num strong">${moneyNum(recMonthly(r))}</span></label>`).join('')}</div>
-      <p class="quiet small">Zaznacz, z czego rezygnujesz. Rata za telefon, rachunki dla mamy i ortodonta są obowiązkowe, więc ich tu nie ma.</p>
+        <button class="tx-body" data-editrec="${r.id}"><span class="tx-title">${esc(r.name)}</span><span class="tx-sub">${cancelled.has(r.id) ? `rezygnuję: +${moneyNum(recMonthly(r) * 12)} zł rocznie` : `${moneyNum(recMonthly(r) * 12)} zł rocznie · zmień / usuń`}</span></button>
+        <span class="num strong">${moneyNum(recMonthly(r))}</span></div>`).join('')}</div>`).join('')}
+      <p class="quiet small">Zaznacz kwadracik, żeby sprawdzić, ile zaoszczędzisz po rezygnacji. Kliknij nazwę, żeby zmienić kwotę albo usunąć opłatę na stałe. Rata za telefon, rachunki dla mamy i ortodonta są obowiązkowe, więc ich tu nie ma.</p>
     </section>
 
     <section class="panel">
@@ -944,7 +975,22 @@ function bindPlan(v) {
     el.addEventListener('change', () => { const g = parseAmount(el.value); if (g == null || g < 0) { toast('Wpisz kwotę, np. 400'); return; } setLimit(el.dataset.cutin, g); });
   });
   v.querySelectorAll('[data-cutreset]').forEach((b) => b.addEventListener('click', () => setLimit(b.dataset.cutreset, null)));
-  v.querySelector('[data-cutadd]')?.addEventListener('change', (e) => { if (e.target.value) setLimit(e.target.value, 20000); });
+  v.querySelectorAll('[data-cutoff]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.cutoff;
+    S.plan.off = [...new Set([...(S.plan.off || []), id])];
+    S.plan.targets = { ...(S.plan.targets || {}), [id]: null };
+    const y = window.scrollY; renderNow(); window.scrollTo({ top: y }); savePlan();
+    toast(`${catById(id).name}: bez limitu`);
+  }));
+  v.querySelector('[data-cutadd]')?.addEventListener('change', (e) => {
+    const id = e.target.value; if (!id) return;
+    S.plan.off = (S.plan.off || []).filter((x) => x !== id);
+    const avg = variableAverages().rows.find((r) => r.id === id)?.avg;
+    setLimit(id, avg || 20000);
+  });
+  v.querySelectorAll('[data-editcat]').forEach((b) => b.addEventListener('click', () => openCatSheet(catById(b.dataset.editcat))));
+  v.querySelector('[data-newcat]')?.addEventListener('click', () => openCatSheet(null, 'expense'));
+  v.querySelectorAll('[data-editrec]').forEach((b) => b.addEventListener('click', () => openRecSheet(S.recurring.find((r) => r.id === b.dataset.editrec))));
   v.querySelectorAll('[data-cancel]').forEach((el) => el.addEventListener('change', () => {
     const set = new Set(S.plan.cancel || []);
     el.checked ? set.add(el.dataset.cancel) : set.delete(el.dataset.cancel);
@@ -953,7 +999,7 @@ function bindPlan(v) {
   }));
   v.querySelector('[data-planreset]')?.addEventListener('click', () => {
     const targets = Object.fromEntries(Object.keys(S.plan.targets || {}).map((k) => [k, null])); // null = usuń (merge nie kasuje kluczy)
-    S.plan = { targets, cancel: [] }; render(); savePlan();
+    S.plan = { targets, cancel: [], off: [] }; render(); savePlan();
   });
   v.querySelector('[data-plansuggest]')?.addEventListener('click', () => {
     const t = {};
@@ -1051,7 +1097,8 @@ function limitsHTML() {
   const pace = day / dim;
   const spentBy = new Map();
   S.tx.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isFixedCat(t.categoryId) && !isTripCat(t.categoryId)).forEach((t) => { const r = rootId(t.categoryId); spentBy.set(r, (spentBy.get(r) || 0) + t.amount); });
-  const rows = v.rows.map((r) => {
+  const off = limitOff();
+  const rows = v.rows.filter((r) => !off.has(r.id)).map((r) => {
     const limit = S.plan.targets?.[r.id] ?? r.avg;
     const spent = spentBy.get(r.id) || 0;
     return { ...r, limit, spent, ratio: limit ? spent / limit : 0, custom: S.plan.targets?.[r.id] != null };
@@ -1113,7 +1160,8 @@ function upcomingHTML() {
   const sumAll = items.reduce((s, x) => s + (x.paid ? x.paidTx.amount : x.amount), 0);
   const today = isCurrentMonth() ? new Date().getDate() : 99;
   return `<section class="panel panel-upcoming">
-    <div class="panel-head"><h2>Stałe opłaty i subskrypcje<small class="h-note">obowiązkowe, co miesiąc · ${moneyNum(sumAll)} zł</small></h2><span class="quiet small">${toPay.length ? `do zapłaty ${moneyNum(sumLeft)} zł` : 'wszystko zapłacone ✓'}</span></div>
+    <div class="panel-head"><h2>Stałe opłaty i subskrypcje<small class="h-note">obowiązkowe, co miesiąc · ${moneyNum(sumAll)} zł</small></h2><button class="text-btn" data-newrec>Dodaj</button></div>
+    <p class="quiet small up-left">${toPay.length ? `Do zapłaty jeszcze ${moneyNum(sumLeft)} zł` : 'Wszystko zapłacone ✓'}</p>
     <div class="up-list">${items.map((x) => `<div class="up-row ${x.paid ? 'is-paid' : x.day && x.day < today ? 'is-late' : ''}" data-rec="${x.r.id}" role="button" tabindex="0">
       <span class="up-day">${x.day ? `<b>${x.day}</b><i>${MONTH_SHORT[S.month.m]}</i>` : '<b>—</b>'}</span>
       <span class="tx-body"><span class="tx-title">${x.r.emoji || '📌'} ${esc(x.r.name)}</span><span class="tx-sub">${x.paid ? `zapłacone ${fmtDay(x.paidTx.date)}` : x.day && x.day < today ? 'zwykle już po terminie, sprawdź' : x.day ? 'spodziewane' : 'termin nieznany'}${x.r.approx ? ', kwota orientacyjna' : ''}</span></span>

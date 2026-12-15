@@ -1012,3 +1012,15 @@ p.quiet { font-size: 15px; }
 .water-line { display: none !important; }
 .pay-chev svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; width: 14px; height: 14px; }
 .widget { box-shadow: none; border-radius: 12px; }
+.cut-name { font-weight: 500; font-size: 16px; text-align: left; color: var(--label); }
+.cut-name small { display: block; font-size: 12px; color: var(--label2); font-weight: 400; }
+.cut-acts { display: inline-flex; gap: 12px; margin-left: auto; }
+.cut-acts .text-btn { font-size: 14px !important; }
+.plan-reset { margin: 4px 0 14px; text-align: right; }
+.sub-h-row { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
+.sub-h-row .sub-h { margin: 0; }
+.sub-group { font-size: 13px; text-transform: uppercase; color: var(--label2); letter-spacing: .02em; margin: 14px 0 4px; }
+.sub-row { display: grid; grid-template-columns: 28px 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: .5px solid var(--sep); }
+.sub-row .tx-body { text-align: left; min-width: 0; }
+.sub-check input { width: 20px; height: 20px; accent-color: var(--blue); }
+.up-left { margin: -6px 0 8px !important; }
