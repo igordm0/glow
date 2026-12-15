@@ -219,7 +219,7 @@ async function ensureSeed() {
   const metaRef = userDoc('meta', 'settings');
   const meta = await getDoc(metaRef);
   applySettings(meta.exists() ? meta.data() : {});
-  if (meta.exists() && meta.data().seeded) { if ((meta.data().catTree || 0) < TREE_VERSION) await ensureTree(); return; }
+  if (meta.exists() && meta.data().seeded) { if ((meta.data().catTree || 0) < TREE_VERSION) await ensureTree(); await ensureRoles(meta.data()); return; }
   const existing = await getDocs(userCol('categories'));
   const batch = writeBatch(db);
   if (existing.empty) DEFAULT_CATS.forEach(([type, emoji, name], i) => batch.set(doc(userCol('categories')), { type, emoji, name, color: PALETTE[i % PALETTE.length], order: i, hidden: false }));
@@ -306,6 +306,19 @@ async function migrateTree(cats) {
   if (ops.length) console.info(`Glow: migracja kategorii v3 – ${ops.length} zmian`);
 }
 const subsOfList = (cats, id) => cats.filter((c) => c.parentId === id);
+// Role kont (wybrane przez Igora 15.12): PKO •3485 = główne, PKO •8064 = subskrypcje. Raz, tylko gdy żadne konto nie ma roli.
+async function ensureRoles(meta) {
+  if (meta.rolesSet || DEMO) return;
+  const assets = await getDocs(userCol('assets'));
+  const b = writeBatch(db);
+  if (!assets.docs.some((d) => d.data().role)) assets.docs.forEach((d) => {
+    const n = d.data().name || '';
+    if (/3485/.test(n)) b.update(d.ref, { role: 'main' });
+    else if (/8064/.test(n)) b.update(d.ref, { role: 'subs' });
+  });
+  b.set(userDoc('meta', 'settings'), { rolesSet: true }, { merge: true });
+  await b.commit();
+}
 function applySettings(m) {
   S.ownName = m.ownName || S.user.displayName || '';
   if (m.plan) S.plan = { targets: {}, cancel: [], ...m.plan };
