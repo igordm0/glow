@@ -82,7 +82,7 @@ function initMemory() {
     let docs = [...colOf(ref.path).entries()].map(([id, d]) => ({ id, d }));
     for (const c of q.cons || []) {
       if (c.t === 'where') {
-        const ops = { '>=': (a, b) => a >= b, '<=': (a, b) => a <= b, '==': (a, b) => a === b, '>': (a, b) => a > b, '<': (a, b) => a < b };
+        const ops = { 'in': (a, b) => b.includes(a), '>=': (a, b) => a >= b, '<=': (a, b) => a <= b, '==': (a, b) => a === b, '>': (a, b) => a > b, '<': (a, b) => a < b };
         docs = docs.filter(({ d }) => ops[c.op](d[c.f], c.v));
       } else if (c.t === 'order') docs.sort((a, b) => (a.d[c.f] < b.d[c.f] ? -1 : 1) * (c.dir === 'desc' ? -1 : 1));
     }

@@ -1,10 +1,11 @@
 // ===== Glow – Tydzień: plan tygodnia, zadania, grafik pracy w DSC =====
 import {
   S, $, esc, todayISO, addDays, dayDiff, pad, fmt, moneyNum, pageHead, registerView, render, renderNow, userCol, userDoc, toast, handleDbError,
-  showSheet, hideSheets, haptic, ICON, MONTH_NOM, MONTH_GEN, WD_SHORT, plural, norm, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, score, toMin,
+  showSheet, hideSheets, haptic, ICON, MONTH_NOM, MONTH_GEN, WD_SHORT, WD_LONG, plural, norm, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, score, toMin,
+  bodyGoals, freshAll, fmt1, catById,
 } from './core.js';
 import { addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from './fs.js';
-import { segmented } from './money.js';
+import { segmented, txRow, openTxSheet } from './money.js';
 
 // ---------- Daty tygodnia ----------
 export const mondayOf = (iso) => addDays(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7));
@@ -157,6 +158,10 @@ export function shiftStatus(s, n = new Date()) {
   if (t < en) return `trwa · jeszcze ${fm(en - t)}`;
   return 'zakończona';
 }
+const dayTx = (d) => (S.all || S.txCur || []).filter((t) => t.date === d && t.type !== 'transfer');
+const daySpent = (d) => dayTx(d).filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+const kz = (g) => (g >= 100000 ? `${(g / 100000).toFixed(1).replace('.', ',')}k` : `${Math.round(g / 100)}`);
+
 function calendarHTML() {
   const { y, m } = S.calMonth;
   const first = `${y}-${pad(m + 1)}-01`;
@@ -169,22 +174,80 @@ function calendarHTML() {
     const d = addDays(start, i);
     if (i >= 35 && d.slice(5, 7) !== first.slice(5, 7)) break;
     const inM = d.slice(5, 7) === first.slice(5, 7);
-    const s = shiftOn(d), off = isOffDay(d);
-    cells += `<div class="cal-cell ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${s ? 'has-shift' : ''} ${off ? 'off' : ''}">
-      <span class="cal-d">${+d.slice(8)}</span>${s ? `<span class="cal-shift">${s.start.replace(':00', '')}–${s.end.replace(':00', '')}</span>` : off ? '<span class="cal-off">wolne</span>' : ''}</div>`;
+    const s = shiftOn(d), off = isOffDay(d), dd = S.days[d];
+    const spent = d <= today ? daySpent(d) : 0;
+    const tr = dd?.workouts?.length || dd?.gymVisits?.length;
+    const tasks = S.tasks.filter((t) => t.due === d && t.status === 'open').length;
+    cells += `<button class="cal2-cell ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${s ? 'has-shift' : ''} ${off ? 'off' : ''} ${d > today ? 'future' : ''}" data-day="${d}" aria-label="${d}">
+      <span class="cal2-d">${+d.slice(8)}</span>
+      <span class="cal2-shift">${s ? `${s.start.replace(':00', '')}–${s.end.replace(':00', '')}` : off ? 'wolne' : ''}</span>
+      <span class="cal2-spent">${spent ? kz(spent) + ' zł' : ''}</span>
+      <span class="cal2-dots">${tr ? '<i class="dot-train"></i>' : ''}${tasks ? '<i class="dot-task"></i>' : ''}</span>
+    </button>`;
   }
-  return `<section class="card work-cal">
-    <div class="card-head"><h2>💼 Praca w DSC</h2><button class="text-btn" data-paste>Wklej grafik</button></div>
+  return `<section class="card cal2">
     <div class="cal-nav"><button class="ms-btn" data-cal="-1" aria-label="Poprzedni miesiąc">${ICON.chevL}</button><b>${MONTH_NOM[m]} ${y}</b><button class="ms-btn" data-cal="1" aria-label="Następny miesiąc">${ICON.chevR}</button></div>
-    <div class="cal-grid"><div class="cal-wd">pn</div><div class="cal-wd">wt</div><div class="cal-wd">śr</div><div class="cal-wd">cz</div><div class="cal-wd">pt</div><div class="cal-wd">sb</div><div class="cal-wd">nd</div>${cells}</div>
-    ${shifts.length ? `<div class="work-stats">
-      <div><small>Godziny</small><b>${hFmt(H)}</b></div>
-      <div><small>Przepracowane</small><b>${hFmt(done)}</b></div>
-      <div><small>Wypłata (szac.)</small><b class="green">${moneyNum(Math.round(H * rateZl() * 100))} zł</b></div>
-    </div>` : '<p class="quiet small">Brak grafiku w tym miesiącu. Wklej go tutaj albo wyślij botowi (format „KW 51 / Mo 10-20 / … / Sat off”).</p>'}
-    <p class="quiet small">Stawka ${fmt(rateZl(), 2)} zł/h, wspólna z aplikacją finansową i botem.</p>
+    <div class="cal2-grid"><div class="cal-wd">pn</div><div class="cal-wd">wt</div><div class="cal-wd">śr</div><div class="cal-wd">cz</div><div class="cal-wd">pt</div><div class="cal-wd">sb</div><div class="cal-wd">nd</div>${cells}</div>
+    <p class="cal2-legend"><span><i class="lg-shift"></i>praca</span><span><b>zł</b> wydatki dnia</span><span><i class="dot-train"></i>trening</span><span><i class="dot-task"></i>zadania</span><span class="quiet">Kliknij dzień, żeby zobaczyć wszystko</span></p>
+    <div class="work-row">
+      <div><small>Godziny</small><b>${shifts.length ? hFmt(H) : '—'}</b></div>
+      <div><small>Przepracowane</small><b>${shifts.length ? hFmt(done) : '—'}</b></div>
+      <div><small>Wypłata (szac.)</small><b class="green">${shifts.length ? moneyNum(Math.round(H * rateZl() * 100)) + ' zł' : '—'}</b></div>
+      <button class="btn btn-small" data-paste>Wklej grafik</button>
+    </div>
   </section>`;
 }
+const MONTH_LOC_W = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
+
+// ---------- Pełny widok dnia (klik w kalendarzu) ----------
+function dayDetailHTML(d) {
+  const today = todayISO();
+  const dd = S.days[d] || {}, g = bodyGoals(), sc = score(S.days[d]);
+  const s = shiftOn(d), off = isOffDay(d);
+  const tx = dayTx(d).sort((a, b) => b.amount - a.amount);
+  const exp = tx.filter((t) => t.type === 'expense'), inc = tx.filter((t) => t.type === 'income');
+  const spent = exp.reduce((a, t) => a + t.amount, 0);
+  const tasks = S.tasks.filter((t) => t.due === d || (t.status === 'done' && t.doneDate === d)).filter((t, i, arr) => arr.indexOf(t) === i);
+  const habits = S.profile.habits || [];
+  const meals = dd.meals || [], works = dd.workouts || [], gym = dd.gymVisits || [];
+  const past = d <= today;
+  const sec = (ic, title, body, right = '') => `<section class="ds-sec"><div class="ds-h"><h4>${ic} ${title}</h4>${right}</div>${body}</section>`;
+  const tile = (label, val, sub = '', cls = '') => `<div class="ds-tile ${cls}"><small>${label}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  const out = [];
+  out.push(`<div class="ds-tiles">
+    ${tile('Wynik dnia', past && S.days[d] ? `${sc.total}<i>/100</i>` : '—', '', 't-pink')}
+    ${tile('Wydatki', past ? `${moneyNum(spent)}<i> zł</i>` : '—', exp.length ? `${exp.length} ${plural(exp.length, 'płatność', 'płatności', 'płatności')}` : '', 't-green')}
+    ${tile('Praca', s ? hFmt(s.hours) : off ? 'wolne' : '—', s ? `${s.start}–${s.end}` : '', 't-indigo')}
+    ${tile('Kalorie', dd.kcal ? fmt(dd.kcal) : '—', dd.protein ? `białko ${fmt(dd.protein)}${g.protein ? `/${g.protein}` : ''} g` : '', 't-orange')}
+  </div>`);
+  if (s) out.push(sec('💼', 'Praca w DSC', `<p class="ds-p"><b>${s.start}–${s.end}</b> · ${hFmt(s.hours)} · ok. ${moneyNum(Math.round(s.hours * rateZl() * 100))} zł${shiftStatus(s) ? ` · ${shiftStatus(s)}` : ''}</p>`));
+  if (past || tx.length) out.push(sec('💸', 'Pieniądze', tx.length ? `<div class="tx-list">${tx.map(txRow).join('')}</div>${inc.length ? `<p class="ds-p is-in">Wpływy: +${moneyNum(inc.reduce((a, t) => a + t.amount, 0))} zł</p>` : ''}` : '<p class="quiet small">Brak wydatków tego dnia.</p>', `<b class="ds-r">${moneyNum(spent)} zł</b>`));
+  if (meals.length || dd.kcal) out.push(sec('🍽️', 'Jedzenie', `<div class="ds-macros">
+      <span><small>kcal</small><b>${fmt(dd.kcal || 0)}${g.kcal ? `<i>/${fmt(g.kcal)}</i>` : ''}</b></span><span><small>białko</small><b>${fmt(dd.protein || 0)}<i> g</i></b></span><span><small>węgle</small><b>${fmt(dd.carbs || 0)}<i> g</i></b></span><span><small>tłuszcz</small><b>${fmt(dd.fat || 0)}<i> g</i></b></span></div>
+    ${meals.length ? `<div class="list">${meals.map((x) => `<div class="row"><div class="row-main"><b>${esc(x.name)}</b><small>${esc(x.type || '')}</small></div><div class="row-end"><b>${fmt(x.kcal)}</b><small>${fmt(x.protein)} g B</small></div></div>`).join('')}</div>` : ''}`));
+  if (works.length || gym.length || dd.steps) out.push(sec('🏋️', 'Ruch', `${works.map((w) => `<p class="ds-p"><b>${esc(w.title)}</b>${w.durationMin ? ` · ${w.durationMin} min` : ''}${w.exercises?.length ? `<br><small class="quiet">${w.exercises.map((e) => `${esc(e.name)}${e.sets ? ` ${e.sets}×${e.reps ?? '?'}` : ''}${e.weightKg ? ` ${fmt1(e.weightKg)} kg` : ''}`).join(' · ')}</small>` : ''}</p>`).join('')}
+    ${!works.length && gym.length ? `<p class="ds-p">Siłownia ${gym.map((v) => `${v.start}–${v.end}`).join(', ')}</p>` : ''}${dd.steps ? `<p class="ds-p">👟 ${fmt(dd.steps)} kroków</p>` : ''}`));
+  const body = [dd.sleepH ? `😴 Sen <b>${fmt1(dd.sleepH)} h</b>${dd.sleepStart ? ` (${dd.sleepStart}–${dd.sleepEnd})` : ''}` : '', dd.weightKg ? `⚖️ Waga <b>${fmt1(dd.weightKg)} kg</b>` : '', dd.mood != null ? `🙂 Nastrój <b>${dd.mood}/5</b>` : '', dd.energy != null ? `⚡ Energia <b>${dd.energy}/5</b>` : ''].filter(Boolean);
+  if (body.length) out.push(sec('🌙', 'Sen i samopoczucie', `<p class="ds-p ds-inline">${body.join('<span class="sep">·</span>')}</p>`));
+  out.push(sec('✅', 'Zadania', tasks.length ? `<div class="tasks">${tasks.map((t) => taskRow(t, { compact: true })).join('')}</div>` : '<p class="quiet small">Brak zadań na ten dzień.</p>', `<button class="text-btn" data-newtask="${d}">Dodaj</button>`));
+  if (habits.length && past) out.push(sec('🔁', 'Nawyki', `<div class="ds-habits">${habits.map((h) => `<span class="${dd.habits?.[h.id] ? 'on' : ''}">${dd.habits?.[h.id] ? '✓' : '○'} ${esc(h.emoji || '')} ${esc(h.name)}</span>`).join('')}</div>`));
+  if ((dd.notes || []).length) out.push(sec('📝', 'Notatki', dd.notes.map((n) => `<p class="ds-p">${esc(n.text)}</p>`).join('')));
+  return out.join('');
+}
+export function openDaySheet(d) {
+  freshAll();
+  const dt = new Date(d + 'T12:00:00');
+  $('#ds-title').textContent = `${WD_LONG[dt.getDay()]}, ${dt.getDate()} ${MONTH_GEN[dt.getMonth()]}`;
+  const box = $('#ds-body');
+  box.dataset.day = d;
+  box.innerHTML = dayDetailHTML(d);
+  box.querySelectorAll('[data-tx]').forEach((b) => b.addEventListener('click', () => openTxSheet({ tx: dayTx(d).find((t) => t.id === b.dataset.tx) })));
+  bindTasks(box);
+  showSheet($('#day-sheet'));
+}
+$('#ds-close').addEventListener('click', hideSheets);
+$('#ds-prev').addEventListener('click', () => openDaySheet(addDays($('#ds-body').dataset.day, -1)));
+$('#ds-next').addEventListener('click', () => openDaySheet(addDays($('#ds-body').dataset.day, 1)));
 
 // --- Wklejanie grafiku (ten sam format co w bocie) ---
 const DAYMAP = { mo: 0, mon: 0, pn: 0, pon: 0, tu: 1, tue: 1, tues: 1, wt: 1, wto: 1, we: 2, wed: 2, sr: 2, 'śr': 2, sro: 2, 'śro': 2, th: 3, thu: 3, thur: 3, thurs: 3, cz: 3, czw: 3, fr: 4, fri: 4, pt: 4, pia: 4, 'pią': 4, sa: 5, sat: 5, so: 5, sob: 5, su: 6, sun: 6, nd: 6, nie: 6, ndz: 6 };
@@ -275,26 +338,9 @@ registerView('week', {
 
     return `<div class="page page-week">
       ${pageHead('Tydzień', { sub: `KW ${wk.week} · ${rangeLabel(mon)}` })}
-      <div class="week-nav">
-        <button class="ms-btn" data-wk="-1" aria-label="Poprzedni tydzień">${ICON.chevL}</button>
-        <button class="ms-label" data-wk="0">${S.weekOffset === 0 ? 'Ten tydzień' : S.weekOffset === 1 ? 'Następny tydzień' : S.weekOffset === -1 ? 'Poprzedni tydzień' : `KW ${wk.week}`}</button>
-        <button class="ms-btn" data-wk="1" aria-label="Następny tydzień">${ICON.chevR}</button>
-      </div>
-      <div class="week-strip">${days.map((d) => {
-        const s = shiftOn(d), n = S.tasks.filter((t) => t.due === d && t.status === 'open').length, tr = S.days[d]?.workouts?.length || S.days[d]?.gymVisits?.length;
-        return `<button class="wday ${d === today ? 'is-today' : ''} ${d === sel ? 'is-sel' : ''} ${isOffDay(d) ? 'is-off' : ''}" data-wday="${d}">
-          <span class="wday-n">${WD_SHORT[new Date(d + 'T12:00:00').getDay()]}</span><span class="wday-d">${+d.slice(8)}</span>
-          <span class="wday-shift">${s ? `${s.start.replace(':00', '')}–${s.end.replace(':00', '')}` : isOffDay(d) ? 'wolne' : ''}</span>
-          <span class="wday-dots">${n ? '<i class="dot-task"></i>' : ''}${tr ? '<i class="dot-train"></i>' : ''}</span></button>`;
-      }).join('')}</div>
+      ${calendarHTML()}
 
-      <section class="card day-detail">
-        <div class="card-head"><h2>${sel === today ? 'Dziś' : new Date(sel + 'T12:00:00').toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}</h2><button class="text-btn" data-newtask="${sel}">Dodaj zadanie</button></div>
-        ${selShift ? `<div class="shift-line"><span class="shift-ic">💼</span><div><b>Praca ${selShift.start}–${selShift.end}</b><small>${hFmt(selShift.hours)} · ok. ${moneyNum(Math.round(selShift.hours * rateZl() * 100))} zł${shiftStatus(selShift) ? ' · ' + shiftStatus(selShift) : ''}</small></div></div>` : isOffDay(sel) ? '<div class="shift-line"><span class="shift-ic">🌿</span><div><b>Wolne od pracy</b><small>dobry dzień na dłuższy trening</small></div></div>' : ''}
-        ${sd && (sd.workouts?.length || sd.gymVisits?.length) ? `<div class="shift-line"><span class="shift-ic">🏋️</span><div><b>${esc(sd.workouts?.[0]?.title || 'Siłownia')}</b><small>${sd.workoutMin ? sd.workoutMin + ' min' : (sd.gymVisits || []).map((v) => `${v.start}–${v.end}`).join(', ')}</small></div></div>` : ''}
-        ${selTasks.length ? `<div class="tasks">${selTasks.map((t) => taskRow(t, { compact: true })).join('')}</div>` : `<p class="quiet small">${selShift || isOffDay(sel) ? '' : 'Nic zaplanowanego. '}Brak zadań na ten dzień.</p>`}
-      </section>
-
+      <p class="group-h">Ten tydzień · ${rangeLabel(mon)}</p>
       <div class="stat-tiles">
         <div class="stile t-indigo"><small>Praca</small><b>${hFmt(H)}</b><span>${moneyNum(Math.round(H * rateZl() * 100))} zł</span></div>
         <div class="stile t-blue"><small>Zadania</small><b>${done}<i>/${Math.max(due, done)}</i></b><span>zrobione</span></div>
@@ -312,12 +358,10 @@ registerView('week', {
             : (doneList.length ? `<div class="tasks">${doneList.map((t) => taskRow(t)).join('')}</div>` : '<p class="quiet">Jeszcze nic nie odhaczyłeś.</p>')}
         </section>
       </div>
-      ${calendarHTML()}
     </div>`;
   },
   bind(v) {
-    v.querySelectorAll('[data-wk]').forEach((b) => b.addEventListener('click', () => { S.weekOffset = +b.dataset.wk === 0 ? 0 : S.weekOffset + +b.dataset.wk; S.weekDay = null; renderNow(); }));
-    v.querySelectorAll('[data-wday]').forEach((b) => b.addEventListener('click', () => { haptic(); S.weekDay = b.dataset.wday; renderNow(); }));
+    v.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => { haptic(); openDaySheet(b.dataset.day); }));
     v.querySelectorAll('[data-tf]').forEach((b) => b.addEventListener('click', () => { S.taskFilter = b.dataset.tf; const y = scrollY; renderNow(); scrollTo({ top: y }); }));
     v.querySelectorAll('[data-cal]').forEach((b) => b.addEventListener('click', () => { const d = new Date(S.calMonth.y, S.calMonth.m + +b.dataset.cal, 1); S.calMonth = { y: d.getFullYear(), m: d.getMonth() }; const y = scrollY; renderNow(); scrollTo({ top: y }); }));
     v.querySelectorAll('[data-paste]').forEach((b) => b.addEventListener('click', openPasteSheet));

@@ -4,7 +4,7 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain } from './cattree.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -346,14 +346,14 @@ export function bodyGoals() {
 export function score(d) {
   if (!d) return { total: 0, parts: [] };
   const g = bodyGoals();
-  const water = Math.min(1, (d.waterMl || 0) / g.water) * 30;
-  const protein = g.protein ? Math.min(1, (d.protein || 0) / g.protein) * 25 : (d.protein ? 25 * Math.min(1, d.protein / 120) : 0);
+  // woda nie liczy się do wyniku (Igor pije regularnie i jej nie zapisuje)
+  const protein = g.protein ? Math.min(1, (d.protein || 0) / g.protein) * 35 : (d.protein ? 35 * Math.min(1, d.protein / 120) : 0);
   let kcal = 0;
-  if (d.kcal > 0) kcal = g.kcal ? Math.max(0, 1 - Math.abs(d.kcal - g.kcal) / (g.kcal * 0.25)) * 20 : 20;
-  const train = (d.workouts?.length || d.gymVisits?.length ? 15 : 0);
-  const sleep = d.sleepH ? Math.min(1, d.sleepH / 7.5) * 10 : 0;
-  const parts = [['💧', 'Woda', water, 30], ['🥩', 'Białko', protein, 25], ['🍽️', 'Kalorie', kcal, 20], ['🏋️', 'Trening', train, 15], ['😴', 'Sen', sleep, 10]];
-  return { total: Math.round(water + protein + kcal + train + sleep), parts };
+  if (d.kcal > 0) kcal = g.kcal ? Math.max(0, 1 - Math.abs(d.kcal - g.kcal) / (g.kcal * 0.25)) * 25 : 25;
+  const train = (d.workouts?.length || d.gymVisits?.length ? 25 : 0);
+  const sleep = d.sleepH ? Math.min(1, d.sleepH / (g.sleep || 7.5)) * 15 : 0;
+  const parts = [['🥩', 'Białko', protein, 35], ['🍽️', 'Kalorie', kcal, 25], ['🏋️', 'Trening', train, 25], ['😴', 'Sen', sleep, 15]];
+  return { total: Math.round(protein + kcal + train + sleep), parts };
 }
 
 // ---------- Praca ----------

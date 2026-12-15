@@ -41,11 +41,8 @@ function insights({ b, d, g, shift, overdue, upcoming }) {
   const n = new Date(), h = n.getHours() + n.getMinutes() / 60, today = todayISO();
   if (shift && shift.date === today) {
     const st = toMin(shift.start) / 60;
-    if (h < st && st - h <= 3 && (d.kcal || 0) < 700) out.push(['🍽️', `Zmiana o ${shift.start}. Zjedz coś konkretnego przed pracą i weź wodę.`]);
+    if (h < st && st - h <= 3 && (d.kcal || 0) < 700) out.push(['🍽️', `Zmiana o ${shift.start}. Zjedz coś konkretnego przed pracą.`]);
   }
-  const expected = g.water * Math.max(0, Math.min(1, (h - 8) / 13));
-  const behind = expected - (d.waterMl || 0);
-  if (behind >= 1000 && h >= 14) out.push(['💧', `Jesteś ${fmt1(behind / 1000)} l za tempem wody. Wypij szklankę teraz.`, '<button class="chip-btn" data-water="250">+250 ml</button>']);
   if (overdue.length) out.push(['⏰', `${overdue.length} ${plural(overdue.length, 'zadanie jest', 'zadania są', 'zadań jest')} po terminie: ${esc(overdue[0].title)}${overdue.length > 1 ? ' i inne' : ''}.`, '<button class="chip-btn" data-go="week">Zobacz</button>']);
   if (b && b.perDay === 0 && b.monthLeft < 0) out.push(['💸', `Limit codziennych wydatków na ten miesiąc jest przekroczony o ${moneyShort(-b.monthLeft)} zł. Do końca miesiąca tylko konieczne zakupy.`, '<button class="chip-btn" data-go="money">Limity</button>']);
   else if (b && b.left < 0) out.push(['💸', `Dziś już ${moneyShort(-b.left)} zł ponad dzienny budżet. Jutro limit spadnie do ok. ${moneyShort(Math.max(0, Math.round(b.monthLeft / Math.max(1, b.daysLeft - 1))))} zł.`]);
@@ -144,10 +141,22 @@ registerView('today', {
 
       <div class="grid-2">
         ${habits.length ? weekPlanHTML(true) : ''}
-        ${upcoming.some((x) => !x.paid) ? `<section class="card">
-          <div class="card-head"><h2>Płatności w tym miesiącu</h2><button class="text-btn" data-go="money">Wszystkie</button></div>
-          <div class="list">${upcoming.filter((x) => !x.paid).slice(0, 4).map((x) => `<div class="row"><div class="row-main"><b>${x.r.emoji || '📌'} ${esc(x.r.name)}</b><small>${x.day ? (x.day < n.getDate() ? 'zwykle już po terminie' : x.day === n.getDate() ? 'zwykle dziś' : `ok. ${x.day}.`) : 'termin nieznany'}</small></div><div class="row-end"><b>${moneyNum(x.amount)}</b></div></div>`).join('')}</div>
-        </section>` : ''}
+        ${(() => {
+          const due = upcoming.filter((x) => !x.paid), paid = upcoming.filter((x) => x.paid);
+          if (!upcoming.length) return '';
+          const left = due.reduce((a, x) => a + x.amount, 0), paidSum = paid.reduce((a, x) => a + (x.paidTx?.amount || x.amount), 0);
+          const next = due.find((x) => x.day && x.day >= n.getDate()) || due[0];
+          const when = (x) => (x.day ? (x.day < n.getDate() ? 'zwykle już po terminie' : x.day === n.getDate() ? 'zwykle dziś' : `ok. ${x.day}.`) : 'termin nieznany');
+          return `<section class="card pay-card"><details>
+            <summary>
+              <span class="pay-main"><b>Stałe płatności</b><small>${due.length ? `${due.length} do zapłaty${next ? ` · najbliższa ${esc(next.r.name)} ${when(next)}` : ''}` : 'wszystko zapłacone ✓'}${paid.length ? ` · zapłacone ${moneyNum(paidSum)} zł` : ''}</small></span>
+              <span class="pay-sum"><b>${moneyNum(left)}</b><small>do zapłaty</small></span>
+              <span class="pay-chev">${ICON.chevR}</span>
+            </summary>
+            <div class="list">${[...due, ...paid].map((x) => `<div class="row ${x.paid ? 'is-paid' : ''}"><div class="row-main"><b>${x.r.emoji || '📌'} ${esc(x.r.name)}</b><small>${x.paid ? `zapłacone ${+x.paidTx.date.slice(8, 10)}.${x.paidTx.date.slice(5, 7)}` : when(x)}</small></div><div class="row-end"><b>${moneyNum(x.paid ? x.paidTx.amount : x.amount)}</b>${x.paid ? '<small class="is-in">✓</small>' : ''}</div></div>`).join('')}</div>
+            <button class="link-row" data-go="money">Zarządzaj stałymi opłatami ${ICON.chevR}</button>
+          </details></section>`;
+        })()}
       </div>
 
       <section class="card">
