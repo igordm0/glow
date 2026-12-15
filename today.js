@@ -32,7 +32,7 @@ function withCurrentMonth(fn) {
 
 function greeting() {
   const h = new Date().getHours();
-  const name = (S.user.displayName || '').split(' ')[0] || '';
+  const name = (S.ownName || S.user.displayName || '').split(' ')[0] || '';
   return `${h < 5 ? 'Dobranoc' : h < 12 ? 'Dzień dobry' : h < 18 ? 'Cześć' : 'Dobry wieczór'}${name ? ', ' + name : ''}`;
 }
 
@@ -47,7 +47,8 @@ function insights({ b, d, g, shift, overdue, upcoming }) {
   const behind = expected - (d.waterMl || 0);
   if (behind >= 500) out.push(['💧', `Jesteś ${fmt1(behind / 1000)} l za tempem wody. Wypij szklankę teraz.`, '<button class="chip-btn" data-water="250">+250 ml</button>']);
   if (overdue.length) out.push(['⏰', `${overdue.length} ${plural(overdue.length, 'zadanie jest', 'zadania są', 'zadań jest')} po terminie: ${esc(overdue[0].title)}${overdue.length > 1 ? ' i inne' : ''}.`, '<button class="chip-btn" data-go="week">Zobacz</button>']);
-  if (b && b.left < 0) out.push(['💸', `Dziś już ${moneyShort(-b.left)} zł ponad dzienny budżet. Jutro limit spadnie do ok. ${moneyShort(Math.max(0, Math.round(b.monthLeft / Math.max(1, b.daysLeft - 1))))} zł.`]);
+  if (b && b.perDay === 0 && b.monthLeft < 0) out.push(['💸', `Limit codziennych wydatków na ten miesiąc jest przekroczony o ${moneyShort(-b.monthLeft)} zł. Do końca miesiąca tylko konieczne zakupy.`, '<button class="chip-btn" data-go="money">Limity</button>']);
+  else if (b && b.left < 0) out.push(['💸', `Dziś już ${moneyShort(-b.left)} zł ponad dzienny budżet. Jutro limit spadnie do ok. ${moneyShort(Math.max(0, Math.round(b.monthLeft / Math.max(1, b.daysLeft - 1))))} zł.`]);
   if (d.sleepH && d.sleepH < 6.5) out.push(['😴', `Spałeś ${fmt1(d.sleepH)} h. Dziś bez kawy po 15:00 i do łóżka wcześniej.`]);
   const weekTrain = Array.from({ length: 7 }, (_, i) => S.days[addDays(mondayOf(today), i)]).filter((x) => x?.workouts?.length || x?.gymVisits?.length).length;
   if (isOffDay(today) && !d.workouts?.length && weekTrain < g.perWeek && h < 20) out.push(['🏋️', `Wolne od pracy, a w tym tygodniu ${weekTrain}/${g.perWeek} treningów. Dobry dzień na siłownię.`]);
@@ -101,7 +102,10 @@ registerView('today', {
       <div class="widgets">
         <button class="widget w-green" data-go="money">
           <span class="w-label">Na dziś możesz wydać</span>
-          ${b ? `<span class="w-big ${b.left < 0 ? 'red' : ''}">${b.left < 0 ? '−' : ''}${moneyShort(Math.abs(b.left))}<small> zł</small></span>
+          ${b && b.monthLeft < 0 && b.perDay === 0 ? `<span class="w-big red">−${moneyShort(-b.monthLeft)}<small> zł</small></span>
+            <span class="bar thin"><i style="width:100%;background:var(--red)"></i></span>
+            <span class="w-sub">tyle ponad miesięczny limit codziennych wydatków${b.todaySpent ? ` · dziś ${moneyShort(b.todaySpent)} zł` : ''}</span>`
+          : b ? `<span class="w-big ${b.left < 0 ? 'red' : ''}">${b.left < 0 ? '−' : ''}${moneyShort(Math.abs(b.left))}<small> zł</small></span>
             <span class="bar thin"><i style="width:${Math.min(100, (b.todaySpent / (b.perDay || 1)) * 100)}%"></i></span>
             <span class="w-sub">wydane dziś ${moneyShort(b.todaySpent)} z ${moneyShort(b.perDay)} zł</span>`
             : `<span class="w-big">—</span><span class="w-sub">${S.all ? 'Ustaw limity w Planie' : 'Liczę…'}</span>`}
