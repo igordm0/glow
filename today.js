@@ -1,7 +1,7 @@
 // ===== Glow – Dziś: jeden ekran na cały dzień =====
 import {
   S, esc, todayISO, addDays, daysInMonth, moneyNum, moneyShort, fmt, fmt1, pageHead, registerView, ICON, plural, WD_LONG, MONTH_GEN, WD_SHORT,
-  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById,
+  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById, tripOn,
 } from './core.js';
 import { ring, rings3, addWater, toggleHabit, phaseBadge, habitStreak, dayOf, streak } from './body.js';
 import { taskRow, tasksForDay, openTasks, bindTasks, weekPlanHTML, bindWeekPlan, shiftStatus, mondayOf } from './week.js';
@@ -45,7 +45,7 @@ function insights({ b, d, g, shift, overdue, upcoming }) {
   }
   const expected = g.water * Math.max(0, Math.min(1, (h - 8) / 13));
   const behind = expected - (d.waterMl || 0);
-  if (behind >= 500) out.push(['💧', `Jesteś ${fmt1(behind / 1000)} l za tempem wody. Wypij szklankę teraz.`, '<button class="chip-btn" data-water="250">+250 ml</button>']);
+  if (behind >= 1000 && h >= 14) out.push(['💧', `Jesteś ${fmt1(behind / 1000)} l za tempem wody. Wypij szklankę teraz.`, '<button class="chip-btn" data-water="250">+250 ml</button>']);
   if (overdue.length) out.push(['⏰', `${overdue.length} ${plural(overdue.length, 'zadanie jest', 'zadania są', 'zadań jest')} po terminie: ${esc(overdue[0].title)}${overdue.length > 1 ? ' i inne' : ''}.`, '<button class="chip-btn" data-go="week">Zobacz</button>']);
   if (b && b.perDay === 0 && b.monthLeft < 0) out.push(['💸', `Limit codziennych wydatków na ten miesiąc jest przekroczony o ${moneyShort(-b.monthLeft)} zł. Do końca miesiąca tylko konieczne zakupy.`, '<button class="chip-btn" data-go="money">Limity</button>']);
   else if (b && b.left < 0) out.push(['💸', `Dziś już ${moneyShort(-b.left)} zł ponad dzienny budżet. Jutro limit spadnie do ok. ${moneyShort(Math.max(0, Math.round(b.monthLeft / Math.max(1, b.daysLeft - 1))))} zł.`]);
@@ -79,23 +79,26 @@ registerView('today', {
 
     const ringRows = [
       ['r-pink', 'Forma', `${sc.total}`, '/100', sc.total / 100],
-      ['r-cyan', 'Woda', fmt1((d.waterMl || 0) / 1000), `/${fmt1(g.water / 1000)} l`, (d.waterMl || 0) / g.water],
       ['r-green', 'Zadania', `${doneToday}`, `/${taskTotal || 0}`, taskTotal ? doneToday / taskTotal : 0],
     ];
+    const trip = tripOn(today);
+    const review = S.txCur.filter((x) => x.needsReview && !x.importId).length;
 
     return `<div class="page page-today">
       ${pageHead(greeting(), { sub: `${WD_LONG[n.getDay()][0].toUpperCase() + WD_LONG[n.getDay()].slice(1)}, ${n.getDate()} ${MONTH_GEN[n.getMonth()]} ${phaseBadge()}` })}
 
       <div class="today-top">
       <section class="card rings-card">
-        <div class="rings-wrap">${rings3(ringRows.map(([cls, , , , p]) => [p, `var(--${cls.slice(2)})`, `var(--${cls.slice(2)}-track)`]), 156)}</div>
+        <div class="rings-wrap">${rings3(ringRows.map(([cls, , , , p]) => [p, `var(--${cls.slice(2)})`, `var(--${cls.slice(2)}-track)`]), 132)}</div>
         <div class="rings-legend">
           ${ringRows.map(([cls, name, val, of]) => `<div class="rl ${cls}"><small>${name}</small><b>${val}<i>${of}</i></b></div>`).join('')}
-          <div class="water-quick"><button class="chip-btn cyan" data-water="250">+250 ml</button><button class="chip-btn cyan" data-water="500">+500</button></div>
+          <button class="water-line" data-water="250" aria-label="Dodaj 250 ml wody"><span>💧 ${fmt1((d.waterMl || 0) / 1000)} / ${fmt1(g.water / 1000)} l</span><i style="--p:${Math.min(100, ((d.waterMl || 0) / g.water) * 100)}%"></i><b>+250</b></button>
         </div>
         ${st ? `<p class="rings-streak">🔥 ${st} ${plural(st, 'dzień', 'dni', 'dni')} z rzędu z wynikiem 60+</p>` : ''}
       </section>
 
+      ${trip ? `<button class="trip-banner" data-go="money"><span class="trip-ic">✈️</span><div><b>Tryb wyjazdu: ${esc(trip.name || 'Wyjazd')}</b><small>do ${trip.to ? new Date(trip.to + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : 'odwołania'} · wydatki idą do kategorii Wyjazd</small></div></button>` : ''}
+      ${review ? `<button class="review-banner" data-go="money"><span>❓</span><div><b>${review} ${plural(review, 'płatność', 'płatności', 'płatności')} do potwierdzenia</b><small>wyglądają jak duplikat wpisu z banku</small></div></button>` : ''}
       ${tips.length ? `<section class="card insights"><div class="card-head"><h2>Na teraz</h2></div>${tips.map(([e, t, a]) => `<div class="insight"><span class="insight-e">${e}</span><p>${t}</p>${a || ''}</div>`).join('')}</section>` : ''}
       </div>
 

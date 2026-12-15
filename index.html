@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Glow</title>
   <meta name="description" content="Pieniądze, forma, praca i zadania w jednym miejscu.">
   <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=100">
+  <link rel="stylesheet" href="app.css?v=110">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 </head>
 <body>
@@ -100,11 +100,14 @@
     <div class="sheet-bar"><button id="tx-cancel" class="bar-btn">Anuluj</button><div class="seg" id="tx-type"><button data-type="expense" class="active">Wydatek</button><button data-type="income">Wpływ</button></div><button id="tx-save" class="bar-btn strong">Zapisz</button></div>
     <div class="amount-row"><input id="tx-amount" class="amount-input" inputmode="decimal" placeholder="0,00" autocomplete="off"><span class="currency">zł</span></div>
     <div id="tx-merchant-hint" class="merchant-hint hidden"></div>
+    <div id="tx-trip" class="trip-hint hidden"></div>
     <div id="tx-cats" class="cat-grid"></div>
+    <div id="tx-subs" class="sub-row hidden"></div>
     <div class="form-group">
       <label class="form-row"><span>Data</span><input type="date" id="tx-date"></label>
       <label class="form-row"><span>Notatka</span><input type="text" id="tx-note" placeholder="np. Biedronka" maxlength="120"></label>
     </div>
+    <button id="tx-save2" class="btn btn-primary btn-block btn-big">Zapisz</button>
     <button id="tx-delete" class="btn btn-danger btn-block hidden">Usuń operację</button>
   </section>
 
@@ -116,6 +119,7 @@
     <div class="form-group">
       <label class="form-row"><span>Ikona</span><input type="text" id="cat-emoji" maxlength="4" placeholder="🛒"></label>
       <label class="form-row"><span>Nazwa</span><input type="text" id="cat-name" maxlength="40" placeholder="np. Siłownia"></label>
+      <label class="form-row"><span>Nadrzędna</span><select id="cat-parent" class="form-select"></select></label>
     </div>
     <div id="cat-colors" class="color-row"></div>
     <button id="cat-delete" class="btn btn-danger btn-block hidden">Ukryj</button>
@@ -235,7 +239,32 @@
     <textarea id="note-text" class="paste-area" rows="5" placeholder="Jak minął dzień? Co poszło dobrze?"></textarea>
   </section>
 
+  <!-- Wyjazd -->
+  <section id="trip-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="trip-cancel" class="bar-btn">Anuluj</button><h3>Wyjazd</h3><button id="trip-save" class="bar-btn strong">Zapisz</button></div>
+    <input type="text" id="trip-name" class="big-input" placeholder="Dokąd? np. Kraków" maxlength="60">
+    <div class="form-group">
+      <label class="form-row"><span>Od</span><input type="date" id="trip-from"></label>
+      <label class="form-row"><span>Do</span><input type="date" id="trip-to"></label>
+    </div>
+    <p class="form-hint">Wydatki z tych dni (też z importu banku) trafią do kategorii Wyjazd. Najszybciej: napisz botowi „jadę do Krakowa od piątku do niedzieli”.</p>
+    <button id="trip-delete" class="btn btn-danger btn-block hidden">Usuń wyjazd i przywróć kategorie</button>
+  </section>
+
+  <!-- Dziennik / kontekst -->
+  <section id="ctx-sheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="grabber"></div>
+    <div class="sheet-bar"><button id="ctx-cancel" class="bar-btn">Anuluj</button><h3>Dziennik</h3><button id="ctx-save" class="bar-btn strong">Zapisz</button></div>
+    <textarea id="ctx-text" class="paste-area" rows="4" placeholder="Co się dzieje? np. sesja egzaminacyjna, nowy projekt, choroba, wyjazd"></textarea>
+    <div class="form-group">
+      <label class="form-row"><span>Od</span><input type="date" id="ctx-from"></label>
+      <label class="form-row"><span>Do (opcjonalnie)</span><input type="date" id="ctx-to"></label>
+    </div>
+    <p class="form-hint">Bot bierze te wpisy pod uwagę przy wydatkach, radach i pytaniach o przeszłość.</p>
+  </section>
+
   <div id="toast" class="toast hidden" role="status"></div>
-  <script type="module" src="main.js?v=100"></script>
+  <script type="module" src="main.js?v=110"></script>
 </body>
 </html>

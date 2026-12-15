@@ -4,6 +4,7 @@ import {
   MONTH_LOC, MONTH_SHORT, MONTH_GEN, MONTH_NOM, catById, userCol, userDoc, toast, handleDbError, showSheet, hideSheets,
   registerView, render, renderNow, go, pageHead, onCommon, hook, setMonth, changeMonth, loadAll, freshAll, totals, byCategory,
   workShifts, hrs, hFmt, COLORS, APP_VERSION, haptic, ICON,
+  rootId, rootCat, subsOf, catLabel, isFixedCat, isTripCat, tripOn, tripCategoryFor, dayDiff as dayDiffCore,
 } from './core.js';
 import {
   db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, serverTimestamp, writeBatch, signOutUser,
@@ -77,17 +78,21 @@ function txRow(t) {
       <span class="tx-amt">${t.amountSign === '+' ? '+' : '−'}${moneyNum(t.amount)}</span>
     </button>`;
   }
-  const c = catById(t.categoryId);
+  const c = rootCat(t.categoryId);
+  const sc = catById(t.categoryId);
   const title = t.merchant || t.note || c.name;
   const note = t.source === 'import' ? cleanNote(t.note) : t.note;
-  const sub = t.merchant && note && note !== t.merchant ? `${c.name} — ${prettyName(note)}` : c.name;
-  const tag = t.source === 'applepay' ? 'Apple Pay' : t.source === 'bot' ? 'Bot' : (t.account || '');
+  const cl = catLabel(t.categoryId);
+  const sub = t.merchant && note && note !== t.merchant ? `${cl} — ${prettyName(note)}` : cl;
+  const src = t.source === 'applepay' ? 'Apple Pay' : t.source === 'bot' ? 'Bot' : t.source === 'manual' ? 'Ręcznie' : (t.account || 'Bank');
+  const tag = t.needsReview ? '❓ sprawdź' : t.importId ? `✓ ${t.account || 'bank'}` : `◌ ${src}`;
+  const tagCls = t.needsReview ? 'is-review' : t.importId ? 'is-ok' : 'is-quick';
   const NEC = { 5: ['🟢', 'konieczny'], 4: ['🟢', 'potrzebny'], 3: ['🟡', 'w porządku'], 2: ['🟠', 'zachcianka'], 1: ['🔴', 'zbędny'] };
   const nec = t.type === 'expense' && NEC[t.necessity] ? `<span class="tx-nec" title="${esc(NEC[t.necessity][1] + (t.necessityNote ? ' – ' + t.necessityNote : ''))}">${NEC[t.necessity][0]}</span>` : '';
   return `<button class="tx" data-tx="${t.id}">
-    <span class="tx-ic" style="--c:${c.color}">${c.emoji}</span>
-    <span class="tx-body"><span class="tx-title">${nec}${esc(prettyName(title))}</span><span class="tx-sub">${esc(t.necessityNote && t.necessity <= 2 ? `${NEC[t.necessity][1]} · ${t.necessityNote}` : sub)}</span></span>
-    <span class="tx-amt ${t.type === 'income' ? 'is-in' : ''}">${t.type === 'income' ? '+' : '−'}${moneyNum(t.amount)}${tag ? `<span class="tx-tag">${esc(tag)}</span>` : ''}</span>
+    <span class="tx-ic" style="--c:${c.color}">${sc.emoji || c.emoji}</span>
+    <span class="tx-body"><span class="tx-title">${t.tripId ? '✈️ ' : ''}${nec}${esc(prettyName(title))}</span><span class="tx-sub">${esc(t.necessityNote && t.necessity <= 2 ? `${NEC[t.necessity][1]} · ${t.necessityNote}` : sub)}</span></span>
+    <span class="tx-amt ${t.type === 'income' ? 'is-in' : ''}">${t.type === 'income' ? '+' : '−'}${moneyNum(t.amount)}<span class="tx-tag ${tagCls}" title="${t.needsReview ? 'Możliwy duplikat – potwierdź' : t.importId ? 'Potwierdzone wyciągiem z banku' : 'Wpis szybki – potwierdzi go wyciąg z banku'}">${esc(tag)}</span></span>
   </button>`;
 }
 
@@ -115,6 +120,47 @@ function trendHTML() {
     <span class="trend-avg" title="Średnia: ${money(avg)}"></span>
   </div>
   <p class="quiet">Średnio ${money(Math.round(avg))} miesięcznie. Kliknij słupek, żeby przejść do miesiąca.</p>`;
+}
+
+// ---------- Do potwierdzenia (możliwe duplikaty) i tryb wyjazdu ----------
+function reviewHTML() {
+  const list = [...S.txCur, ...S.tx].filter((t, i, a) => t.needsReview && !t.importId && a.findIndex((x) => x.id === t.id) === i);
+  if (!list.length) return '';
+  const pool = [...S.txCur, ...S.tx, ...(S.all || [])];
+  return `<section class="panel panel-review">
+    <div class="panel-head"><h2>❓ Do potwierdzenia<small class="h-note">czy to ta sama płatność co z banku?</small></h2></div>
+    ${list.slice(0, 5).map((q) => { const b = pool.find((x) => x.id === q.reviewWith); return `<div class="rv-row">
+      <div class="rv-pair"><span><small>Twój wpis</small><b>${moneyNum(q.amount)} zł</b> ${esc(prettyName(q.merchant || q.note || catLabel(q.categoryId)))} · ${fmtDay(q.date)}</span>
+      ${b ? `<span><small>Z banku</small><b>${moneyNum(b.amount)} zł</b> ${esc(prettyName(b.merchant || b.note || ''))} · ${fmtDay(b.date)}</span>` : ''}</div>
+      <div class="rv-actions"><button class="btn btn-small btn-primary" data-rvsame="${q.id}">Ta sama</button><button class="btn btn-small" data-rvsep="${q.id}">Osobne</button></div>
+    </div>`; }).join('')}
+  </section>`;
+}
+async function resolveReview(id, same) {
+  const pool = [...S.txCur, ...S.tx, ...(S.all || [])];
+  const q = pool.find((x) => x.id === id); if (!q) return;
+  const b = pool.find((x) => x.id === q.reviewWith);
+  try {
+    if (same && b) {
+      const bank = b.importId ? b : q, other = b.importId ? q : b;
+      await updateDoc(userDoc('transactions', bank.id), { categoryId: other.categoryId || bank.categoryId, ...(other.necessity ? { necessity: other.necessity, necessityNote: other.necessityNote || '' } : {}), note: bank.note || other.note || '', needsReview: false, reviewWith: null, mergedFrom: other.id, status: 'confirmed' });
+      await deleteDoc(userDoc('transactions', other.id));
+      toast('Scalone – zostaje wpis z banku ✓');
+    } else {
+      await updateDoc(userDoc('transactions', q.id), { needsReview: false, reviewWith: null, reviewDone: true });
+      if (b) await updateDoc(userDoc('transactions', b.id), { needsReview: false, reviewWith: null });
+      toast('Zostają dwie osobne płatności');
+    }
+    S.allLoadedAt = 0; freshAll();
+  } catch (e) { handleDbError(e); }
+}
+function tripBannerHTML() {
+  const t = tripOn(todayISO()) || S.trips.find((x) => x.from > todayISO() && dayDiffCore(todayISO(), x.from) <= 7);
+  if (!t) return '';
+  const now = t.from <= todayISO();
+  const spent = [...S.txCur, ...S.tx].filter((x, i, a) => x.tripId === t.id && a.findIndex((y) => y.id === x.id) === i).reduce((s, x) => s + x.amount, 0);
+  return `<section class="trip-banner"><span class="trip-ic">✈️</span><div><b>${now ? 'Tryb wyjazdu' : 'Wkrótce wyjazd'}: ${esc(t.name || 'Wyjazd')}</b>
+    <small>${fmtDay(t.from)} – ${t.to ? fmtDay(t.to) : 'do odwołania'}${now ? ` · na wyjeździe ${moneyNum(spent)} zł · wydatki z tych dni idą do kategorii Wyjazd` : ''}</small></div></section>`;
 }
 
 function renderHome() {
@@ -154,7 +200,10 @@ function renderHome() {
         <div><dt>Średnio dziennie</dt><dd>${moneyNum(Math.round(exp / days))}</dd></div>
       </dl>
     </section>
+    ${reviewHTML()}
+    ${tripBannerHTML()}
     ${limitsHTML()}
+    ${upcomingHTML()}
     <section class="panel panel-cats">
       <h2>Na co poszło</h2>
       ${cats.length ? `<div class="strip">${strip}</div><div class="cat-rows">${catRows}</div>`
@@ -167,7 +216,6 @@ function renderHome() {
     </section>
     </div><div class="home-col">
     ${assetsHTML()}
-    ${upcomingHTML()}
     ${detectedSubsHTML()}
     <section class="panel panel-trend">
       <h2>Ostatnie 12 miesięcy</h2>
@@ -177,7 +225,7 @@ function renderHome() {
 }
 
 function renderHistory() {
-  const ids = [...new Set(S.tx.filter((t) => t.type !== 'transfer').map((t) => t.categoryId))];
+  const ids = [...new Set(S.tx.filter((t) => t.type !== 'transfer').map((t) => rootId(t.categoryId)))];
   const usedCats = ids.map(catById);
   return `<div class="page">
     <input class="search" id="h-search" type="search" placeholder="Szukaj sklepu, notatki, kategorii" value="${esc(S.filter.q)}">
@@ -198,8 +246,8 @@ function renderHistoryList() {
   const q = merchantKey(S.filter.q);
   const list = S.tx.filter((t) =>
     (S.filter.type === 'all' || t.type === S.filter.type) &&
-    (!S.filter.cat || t.categoryId === S.filter.cat) &&
-    (!q || merchantKey(`${t.note || ''} ${t.merchant || ''} ${catById(t.categoryId).name}`).includes(q)));
+    (!S.filter.cat || t.categoryId === S.filter.cat || rootId(t.categoryId) === S.filter.cat) &&
+    (!q || merchantKey(`${t.note || ''} ${t.merchant || ''} ${catLabel(t.categoryId)}`).includes(q)));
   if (!list.length) {
     box.innerHTML = '<p class="quiet">Nic nie pasuje do filtrów. Zmień miesiąc albo wyczyść wyszukiwanie.</p>';
     return;
@@ -223,20 +271,21 @@ function renderHistoryList() {
 
 function renderCategories() {
   const sums = new Map();
-  S.tx.forEach((t) => sums.set(t.categoryId, (sums.get(t.categoryId) || 0) + t.amount));
+  S.tx.forEach((t) => { sums.set(t.categoryId, (sums.get(t.categoryId) || 0) + t.amount); const r = rootId(t.categoryId); if (r !== t.categoryId) sums.set(r, (sums.get(r) || 0) + t.amount); });
   const block = (type, title) => {
-    const list = S.cats.filter((c) => c.type === type && !c.hidden);
+    const roots = S.cats.filter((c) => c.type === type && !c.hidden && !c.parentId);
+    const list = roots.flatMap((r) => [r, ...subsOf(r.id).map((s) => ({ ...s, isSub: true }))]);
     return `<section class="panel">
-      <div class="panel-head"><h2>${title}</h2><button class="text-btn" data-newcat="${type}">Dodaj kategorię</button></div>
+      <div class="panel-head"><h2>${title}</h2><button class="text-btn" data-newcat="${type}">Dodaj</button></div>
       <div class="cat-list">${list.map((c) => `
-        <button class="cat-item" data-cat="${c.id}">
+        <button class="cat-item ${c.isSub ? 'is-sub' : ''}" data-cat="${c.id}">
           <span class="tx-ic" style="--c:${c.color}">${c.emoji}</span>
-          <span class="cat-item-name">${esc(c.name)}</span>
+          <span class="cat-item-name">${esc(c.name)}${c.fixed ? ' <small class="quiet">· stałe, poza limitami</small>' : ''}</span>
           <span class="cat-item-sum">${sums.get(c.id) ? moneyNum(sums.get(c.id)) : ''}</span>
         </button>`).join('')}</div></section>`;
   };
   const hidden = S.cats.filter((c) => c.hidden);
-  return `<div class="page"><p class="quiet">Kwoty dotyczą miesiąca: ${MONTH_NOM[S.month.m].toLowerCase()} ${S.month.y}. Kliknij kategorię, żeby zmienić nazwę, ikonę lub kolor.</p>
+  return `<div class="page"><p class="quiet">Kwoty dotyczą miesiąca: ${MONTH_NOM[S.month.m].toLowerCase()} ${S.month.y}. Kliknij kategorię, żeby zmienić nazwę, ikonę, kolor albo kategorię nadrzędną. Podkategorie są wcięte.</p>
     <div class="two-col">${block('expense', 'Wydatki')}${block('income', 'Wpływy')}</div>
     ${hidden.length ? `<section class="panel"><h2>Ukryte</h2><div class="cat-list">${hidden.map((c) => `
       <button class="cat-item is-hidden" data-cat="${c.id}">
@@ -273,6 +322,10 @@ function bindViewEvents(v) {
   if (S.tab === 'more' && S.more === 'import') bindImport(v);
   if (S.tab === 'money' && S.money === 'plan') bindPlan(v);
   bindExtras(v);
+  v.querySelectorAll('[data-rvsame]').forEach((b) => b.addEventListener('click', () => resolveReview(b.dataset.rvsame, true)));
+  v.querySelectorAll('[data-rvsep]').forEach((b) => b.addEventListener('click', () => resolveReview(b.dataset.rvsep, false)));
+  v.querySelector('#sum-from')?.addEventListener('change', (e) => { S.sumRange = { ...(S.sumRange || {}), from: e.target.value }; render(); });
+  v.querySelector('#sum-to')?.addEventListener('change', (e) => { S.sumRange = { ...(S.sumRange || {}), to: e.target.value }; render(); });
   v.querySelectorAll('[data-gosum]').forEach((b) => b.addEventListener('click', () => goMoney('summary')));
   v.querySelectorAll('[data-asset]').forEach((b) => b.addEventListener('click', () => openAssetSheet(S.assets.find((a) => a.id === b.dataset.asset))));
   v.querySelectorAll('[data-rec]').forEach((b) => b.addEventListener('click', () => openRecSheet(S.recurring.find((r) => r.id === b.dataset.rec))));
@@ -286,17 +339,30 @@ function bindViewEvents(v) {
 // --- Transakcja ---
 const TX = { editing: null, type: 'expense', cat: null, merchant: '' };
 
+const LAST_CAT = 'glow.lastCat.';
 function renderTxCats() {
   const usage = new Map();
-  S.tx.forEach((t) => usage.set(t.categoryId, (usage.get(t.categoryId) || 0) + 1));
-  const list = S.cats.filter((c) => c.type === TX.type && (!c.hidden || c.id === TX.cat))
+  [...S.tx, ...S.txCur].forEach((t) => { const r = rootId(t.categoryId); usage.set(r, (usage.get(r) || 0) + 1); });
+  const curRoot = TX.cat ? rootId(TX.cat) : null;
+  const list = S.cats.filter((c) => c.type === TX.type && !c.parentId && (!c.hidden || c.id === curRoot) && (!c.fixed || c.id === curRoot || TX.editing))
     .sort((a, b) => (usage.get(b.id) || 0) - (usage.get(a.id) || 0) || (a.order ?? 0) - (b.order ?? 0));
   $('#tx-cats').innerHTML = list.map((c) =>
-    `<button class="cat-btn ${c.id === TX.cat ? 'active' : ''}" data-id="${c.id}"><span class="e">${c.emoji}</span>${esc(c.name)}</button>`).join('');
+    `<button class="cat-btn ${c.id === curRoot ? 'active' : ''}" data-id="${c.id}"><span class="e">${c.emoji}</span>${esc(c.name)}</button>`).join('');
   $('#tx-cats').querySelectorAll('.cat-btn').forEach((b) => b.addEventListener('click', () => {
+    haptic();
     TX.cat = b.dataset.id;
     renderTxCats();
   }));
+  const subs = curRoot ? subsOf(curRoot) : [];
+  $('#tx-subs').innerHTML = subs.length ? `<button class="sub-chip ${TX.cat === curRoot ? 'active' : ''}" data-sid="${curRoot}">Ogólnie</button>` + subs.map((s) =>
+    `<button class="sub-chip ${s.id === TX.cat ? 'active' : ''}" data-sid="${s.id}">${s.emoji} ${esc(s.name)}</button>`).join('') : '';
+  $('#tx-subs').classList.toggle('hidden', !subs.length);
+  $('#tx-subs').querySelectorAll('[data-sid]').forEach((b) => b.addEventListener('click', () => { haptic(); TX.cat = b.dataset.sid; renderTxCats(); }));
+  const date = $('#tx-date').value || todayISO();
+  const trip = TX.type === 'expense' && tripOn(date);
+  const tripTo = trip && TX.cat && !isTripCat(TX.cat) ? tripCategoryFor(TX.cat) : null;
+  $('#tx-trip').textContent = trip ? `✈️ ${trip.name || 'Wyjazd'}: ${tripTo ? `zapiszę jako ${catLabel(tripTo)}` : 'wydatki z tych dni trafiają do kategorii Wyjazd'}` : '';
+  $('#tx-trip').classList.toggle('hidden', !trip);
 }
 function setTxType(type) {
   TX.type = type;
@@ -311,6 +377,8 @@ function openTxSheet({ tx = null, prefill = null }) {
   TX.merchant = tx?.merchant || prefill?.merchant || '';
   TX.cat = tx?.categoryId || prefill?.cat || null;
   if (!tx && TX.merchant) TX.cat = S.rules[merchantKey(TX.merchant)]?.categoryId || null;
+  // nowy wpis: ostatnio użyta kategoria w tej sesji (wygodne przy kilku wydatkach pod rząd)
+  if (!tx && !TX.cat) { try { const last = sessionStorage.getItem(LAST_CAT + (prefill?.type || 'expense')); if (last && S.cats.some((c) => c.id === last && !c.hidden)) TX.cat = last; } catch { /* brak */ } }
   $('#tx-amount').value = tx ? (tx.amount / 100).toFixed(2).replace('.', ',')
     : prefill?.amount ? (parseAmount(prefill.amount) / 100).toFixed(2).replace('.', ',') : '';
   $('#tx-date').value = tx?.date || todayISO();
@@ -328,6 +396,8 @@ function openTxSheet({ tx = null, prefill = null }) {
 
 $('#tx-cancel').addEventListener('click', hideSheets);
 $('#tx-save').addEventListener('click', saveTx);
+$('#tx-save2').addEventListener('click', saveTx);
+$('#tx-date').addEventListener('change', () => renderTxCats());
 $('#tx-amount').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveTx(); });
 const sizeAmount = () => { const el = $('#tx-amount'); el.style.width = `${Math.max(4, (el.value || el.placeholder).length + 0.5)}ch`; };
 $('#tx-amount').addEventListener('input', sizeAmount);
@@ -337,10 +407,16 @@ async function saveTx() {
   if (!amount) { toast('Wpisz kwotę'); $('#tx-amount').focus(); return; }
   if (!TX.cat) { toast('Wybierz kategorię'); return; }
   const date = $('#tx-date').value || todayISO();
+  try { sessionStorage.setItem(LAST_CAT + TX.type, TX.cat); } catch { /* brak */ }
+  // tryb wyjazdu: wydatek z dni wyjazdu idzie do kategorii „Wyjazd”
+  let categoryId = TX.cat, tripExtra = {};
+  const trip = TX.type === 'expense' && tripOn(date);
+  if (trip && !isTripCat(TX.cat)) { const to = tripCategoryFor(TX.cat); if (to) { tripExtra = { origCategoryId: TX.cat, tripId: trip.id }; categoryId = to; } }
   const data = {
     type: TX.type,
     amount,
-    categoryId: TX.cat,
+    categoryId,
+    ...tripExtra,
     date,
     note: $('#tx-note').value.trim(),
     merchant: TX.merchant || '',
@@ -354,12 +430,12 @@ async function saveTx() {
       toast('Zaktualizowano ✓');
     } else {
       // zapis bez czekania na serwer (działa też offline)
-      addDoc(userCol('transactions'), { ...data, source: TX.merchant ? 'applepay' : 'manual', createdAt: serverTimestamp() }).catch(handleDbError);
+      addDoc(userCol('transactions'), { ...data, source: TX.merchant ? 'applepay' : 'manual', status: 'quick', createdAt: serverTimestamp() }).catch(handleDbError);
       toast(`Dodano ${TX.type === 'income' ? '+' : '−'}${money(amount)} ✓`);
     }
     if (TX.merchant) {
       const key = merchantKey(TX.merchant);
-      if (key) setDoc(userDoc('rules', key), { merchant: TX.merchant, categoryId: TX.cat }).catch(() => {});
+      if (key && !tripExtra.tripId) setDoc(userDoc('rules', key), { merchant: TX.merchant, categoryId: TX.cat }).catch(() => {});
     }
     // przeskocz do miesiąca transakcji, jeśli jest inny niż oglądany
     const [ty, tm] = date.split('-').map(Number);
@@ -395,6 +471,9 @@ function openCatSheet(cat, type = 'expense') {
   $('#cat-name').value = cat?.name || '';
   setCatType(cat?.type || type);
   renderColors();
+  const roots = S.cats.filter((c) => !c.parentId && c.id !== cat?.id && !c.hidden);
+  $('#cat-parent').innerHTML = `<option value="">— brak (kategoria główna) —</option>` + roots.filter((c) => c.type === (cat?.type || type)).map((c) => `<option value="${c.id}" ${cat?.parentId === c.id ? 'selected' : ''}>${c.emoji} ${esc(c.name)}</option>`).join('');
+  $('#cat-parent').disabled = !!(cat && subsOf(cat.id).length);
   const del = $('#cat-delete');
   del.classList.toggle('hidden', !cat);
   del.textContent = cat?.hidden ? 'Przywróć' : 'Ukryj';
@@ -404,7 +483,8 @@ $('#cat-cancel').addEventListener('click', hideSheets);
 $('#cat-save').addEventListener('click', async () => {
   const name = $('#cat-name').value.trim();
   if (!name) { toast('Podaj nazwę'); return; }
-  const data = { name, emoji: $('#cat-emoji').value.trim() || '🏷️', color: CAT.color, type: CAT.type };
+  const parentId = $('#cat-parent').value || null;
+  const data = { name, emoji: $('#cat-emoji').value.trim() || '🏷️', color: CAT.color, type: CAT.type, parentId };
   hideSheets();
   try {
     if (CAT.editing) await updateDoc(userDoc('categories', CAT.editing.id), data);
@@ -554,14 +634,15 @@ function variableAverages() {
   const set = new Set(months);
   const matches = S.recurring.map((r) => r.match).filter(Boolean);
   const isFixed = (t) => matches.some((m) => merchantKey(t.merchant || '').includes(m));
-  const exp = (S.all || []).filter((t) => t.type === 'expense' && set.has(t.date.slice(0, 7)) && !isFixed(t) && t.amount <= 100000);
+  const exp = (S.all || []).filter((t) => t.type === 'expense' && set.has(t.date.slice(0, 7)) && !isFixed(t) && !isFixedCat(t.categoryId) && !isTripCat(t.categoryId) && t.amount <= 100000);
   const byCat = new Map();
   exp.forEach((t) => {
-    const c = byCat.get(t.categoryId) || { sum: 0, merch: new Map() };
+    const rid = rootId(t.categoryId);
+    const c = byCat.get(rid) || { sum: 0, merch: new Map() };
     c.sum += t.amount;
     const k = prettyName((t.merchant || t.note || '').replace(/^(https?:\/\/)?(www\.)?/i, '').replace(/\/.*$/, '').replace(/\s+[A-Z]?\d[\w.]*$/, '').replace(/\*.*$/, '').replace(/\s+(S\.?A\.?|Sp\..*|GmbH|Payments.*)$/i, '').trim());
     if (k) c.merch.set(k, (c.merch.get(k) || 0) + t.amount);
-    byCat.set(t.categoryId, c);
+    byCat.set(rid, c);
   });
   const rows = [...byCat.entries()].map(([id, c]) => {
     const cat = catById(id);
@@ -845,7 +926,7 @@ function limitsHTML() {
   const day = cur ? n.getDate() : dim;
   const pace = day / dim;
   const spentBy = new Map();
-  S.tx.filter((t) => t.type === 'expense' && !isFixedTx(t)).forEach((t) => spentBy.set(t.categoryId, (spentBy.get(t.categoryId) || 0) + t.amount));
+  S.tx.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isFixedCat(t.categoryId) && !isTripCat(t.categoryId)).forEach((t) => { const r = rootId(t.categoryId); spentBy.set(r, (spentBy.get(r) || 0) + t.amount); });
   const rows = v.rows.map((r) => {
     const limit = Math.min(S.plan.targets?.[r.id] ?? r.avg, r.avg) || r.avg;
     const spent = spentBy.get(r.id) || 0;
@@ -859,7 +940,7 @@ function limitsHTML() {
   const shown = rows.filter((r) => r.spent > 0 || r.custom).sort((a, b) => b.ratio - a.ratio).slice(0, 7);
   const hasPlan = Object.keys(S.plan.targets || {}).length > 0;
   return `<section class="panel panel-limits">
-    <div class="panel-head"><h2>Limity ${cur ? 'w tym miesiącu' : `w ${MONTH_LOC[S.month.m]}`}</h2><button class="text-btn" data-goto="plan">${hasPlan ? 'Zmień limity' : 'Ustaw limity'}</button></div>
+    <div class="panel-head"><h2>Limity ${cur ? 'w tym miesiącu' : `w ${MONTH_LOC[S.month.m]}`}<small class="h-note">codzienne wydatki, bez subskrypcji i wyjazdów</small></h2><button class="text-btn" data-goto="plan">${hasPlan ? 'Zmień limity' : 'Ustaw limity'}</button></div>
     <div class="limit-total ${status(totalLimit ? totalSpent / totalLimit : 0)}">
       <div class="limit-total-top">
         <p class="limit-big">${left >= 0 ? splitMoney(left) : '−' + splitMoney(-left)}<span class="cur">zł</span></p>
@@ -901,14 +982,14 @@ function upcomingList() {
   return items.sort((a, b) => (a.paid - b.paid) || (a.day ?? 99) - (b.day ?? 99));
 }
 function upcomingHTML() {
-  if (!isCurrentMonth()) return '';
   const items = upcomingList();
   if (!items.length) return '';
   const toPay = items.filter((x) => !x.paid);
   const sumLeft = toPay.reduce((s, x) => s + x.amount, 0);
-  const today = new Date().getDate();
+  const sumAll = items.reduce((s, x) => s + (x.paid ? x.paidTx.amount : x.amount), 0);
+  const today = isCurrentMonth() ? new Date().getDate() : 99;
   return `<section class="panel panel-upcoming">
-    <div class="panel-head"><h2>Płatności w tym miesiącu</h2><span class="quiet small">do zapłaty ${moneyNum(sumLeft)} zł</span></div>
+    <div class="panel-head"><h2>Stałe opłaty i subskrypcje<small class="h-note">obowiązkowe, co miesiąc · ${moneyNum(sumAll)} zł</small></h2><span class="quiet small">${toPay.length ? `do zapłaty ${moneyNum(sumLeft)} zł` : 'wszystko zapłacone ✓'}</span></div>
     <div class="up-list">${items.map((x) => `<div class="up-row ${x.paid ? 'is-paid' : x.day && x.day < today ? 'is-late' : ''}">
       <span class="up-day">${x.day ? `<b>${x.day}</b><i>${MONTH_SHORT[S.month.m]}</i>` : '<b>—</b>'}</span>
       <span class="tx-body"><span class="tx-title">${x.r.emoji || '📌'} ${esc(x.r.name)}</span><span class="tx-sub">${x.paid ? `zapłacone ${fmtDay(x.paidTx.date)}` : x.day && x.day < today ? 'zwykle już po terminie, sprawdź' : x.day ? 'spodziewane' : 'termin nieznany'}${x.r.approx ? ', kwota orientacyjna' : ''}</span></span>
@@ -1135,7 +1216,7 @@ function workSummaryHTML(months, income) {
 function summaryPeriods() {
   const months = [...new Set((S.all || []).filter((t) => t.type !== 'transfer').map((t) => t.date.slice(0, 7)))].sort();
   const years = [...new Set(months.map((m) => m.slice(0, 4)))];
-  const n = new Date();
+  const n = new Date(), today = todayISO();
   const curMonth = `${n.getFullYear()}-${pad(n.getMonth() + 1)}`;
   const full = months.filter((m) => m < curMonth);
   // pomiń miesiące sprzed momentu, od którego mamy dane ze wszystkich kont (np. wyciąg zaczęty w połowie miesiąca)
@@ -1147,20 +1228,32 @@ function summaryPeriods() {
     while (full.length && full[0] < startM) full.shift();
   }
   const last12 = full.slice(-12);
-  const opts = [{ key: 'last12', label: `Ostatnie ${last12.length} pełnych mies.`, months: last12 }];
-  years.forEach((y) => opts.push({ key: y, label: y, months: months.filter((m) => m.startsWith(y)) }));
-  return opts;
+  const pm = isoDate(new Date(n.getFullYear(), n.getMonth() - 1, 1)).slice(0, 7);
+  const end = (ym) => `${ym}-${pad(daysInMonth(+ym.slice(0, 4), +ym.slice(5, 7) - 1))}`;
+  const opts = [
+    { key: 'thisMonth', label: 'Ten miesiąc', from: curMonth + '-01', to: today },
+    { key: 'lastMonth', label: 'Poprzedni miesiąc', from: pm + '-01', to: end(pm) },
+    { key: 'last30', label: 'Ostatnie 30 dni', from: addDays(today, -29), to: today },
+    { key: 'last90', label: 'Ostatnie 90 dni', from: addDays(today, -89), to: today },
+  ];
+  if (last12.length) opts.push({ key: 'last12', label: `Ostatnie ${last12.length} pełnych mies.`, from: last12[0] + '-01', to: end(last12.at(-1)), byMonth: true });
+  years.forEach((y) => opts.push({ key: y, label: `Rok ${y}`, from: `${y}-01-01`, to: y === String(n.getFullYear()) ? today : `${y}-12-31`, byMonth: true }));
+  const r = S.sumRange || {};
+  opts.push({ key: 'custom', label: 'Własny zakres', from: r.from || curMonth + '-01', to: r.to || today });
+  return opts.map((o) => ({ ...o, months: [...new Set(months.filter((m) => m >= o.from.slice(0, 7) && m <= o.to.slice(0, 7)))] }));
 }
 
 function renderSummary() {
   freshAll();
   if (!S.all) return '<div class="page"><p class="quiet">Liczę…</p></div>';
   const periods = summaryPeriods();
-  const per = periods.find((p) => p.key === S.sumPeriod) || periods[0];
-  if (!per || !per.months.length) return '<div class="page"><p class="quiet">Za mało danych. Zaimportuj wyciągi z co najmniej jednego pełnego miesiąca.</p></div>';
-  const M = Math.max(1, per.months.length);
-  const set = new Set(per.months);
-  const W = S.all.filter((t) => set.has(t.date.slice(0, 7)));
+  const per = periods.find((p) => p.key === S.sumPeriod) || periods.find((p) => p.key === 'last12') || periods[0];
+  const chips = `<div class="chips">${periods.map((p) => `<button class="chip ${p.key === per.key ? 'is-on' : ''}" data-period="${p.key}">${p.label}</button>`).join('')}</div>
+    ${per.key === 'custom' ? `<div class="range-row"><label>Od <input type="date" id="sum-from" value="${per.from}"></label><label>Do <input type="date" id="sum-to" value="${per.to}"></label></div>` : ''}`;
+  if (!per || !per.months.length) return `<div class="page">${chips}<p class="quiet">Brak operacji w tym okresie.</p></div>`;
+  const W = S.all.filter((t) => t.date >= per.from && t.date <= per.to);
+  const periodDays = dayDiff(per.from, per.to) + 1;
+  const M = per.byMonth ? Math.max(1, per.months.length) : Math.max(periodDays / 30.44, 1 / 30.44);
   const exp = W.filter((t) => t.type === 'expense');
   const inc = W.filter((t) => t.type === 'income');
   const sum = (a) => a.reduce((s, t) => s + t.amount, 0);
@@ -1168,14 +1261,16 @@ function renderSummary() {
   const saved = I - E;
   const BIG = 100000; // jednorazowe > 1000 zł
   const regular = sum(exp.filter((t) => t.amount <= BIG));
-  const days = per.months.reduce((s, m) => s + daysInMonth(+m.slice(0, 4), +m.slice(5, 7) - 1), 0);
+  const days = periodDays;
 
   // kategorie
   const cats = new Map();
   for (const t of exp) {
-    const c = cats.get(t.categoryId) || { sum: 0, n: 0, months: {} };
+    const rid = rootId(t.categoryId);
+    const c = cats.get(rid) || { sum: 0, n: 0, months: {}, subs: new Map() };
     c.sum += t.amount; c.n++; const mo = t.date.slice(0, 7); c.months[mo] = (c.months[mo] || 0) + t.amount;
-    cats.set(t.categoryId, c);
+    if (rid !== t.categoryId) c.subs.set(t.categoryId, (c.subs.get(t.categoryId) || 0) + t.amount);
+    cats.set(rid, c);
   }
   const catList = [...cats.entries()].map(([id, c]) => ({ cat: catById(id), id, ...c, top: Object.entries(c.months).sort((a, b) => b[1] - a[1])[0], active: Object.keys(c.months).length })).sort((a, b) => b.sum - a.sum);
   const maxCat = catList[0]?.sum || 1;
@@ -1204,17 +1299,18 @@ function renderSummary() {
   const byWd = [0, 0, 0, 0, 0, 0, 0];
   exp.filter((t) => t.amount <= BIG).forEach((t) => { byWd[(new Date(t.date + 'T12:00:00').getDay() + 6) % 7] += t.amount; });
   const topWd = byWd.indexOf(Math.max(...byWd));
-  const subs = catList.find((c) => c.cat.name === 'Subskrypcje');
+  const subs = catList.find((c) => c.cat.fixed || c.cat.name === 'Subskrypcje');
   const food = catList.filter((c) => /jedzenie|spożywcze/i.test(c.cat.name)).reduce((s, c) => s + c.sum, 0);
   const incCats = new Map();
   inc.forEach((t) => incCats.set(t.categoryId, (incCats.get(t.categoryId) || 0) + t.amount));
 
   return `<div class="page page-wide">
-    <div class="chips">${periods.map((p) => `<button class="chip ${p.key === per.key ? 'is-on' : ''}" data-period="${p.key}">${p.label}</button>`).join('')}</div>
-    <p class="quiet">Okres: ${mName(per.months[0])} ${per.months[0].slice(0, 4)} – ${mName(per.months[M - 1])} ${per.months[M - 1].slice(0, 4)} (${M} mies.). Przelewy własne, doładowania i przewalutowania nie są liczone.</p>
+    ${chips}
+    <p class="quiet">Okres: ${fmtDay(per.from)} ${per.from.slice(0, 4)} – ${fmtDay(per.to)} ${per.to.slice(0, 4)} (${periodDays} dni). Przelewy własne, doładowania i przewalutowania nie są liczone.</p>
 
     <section class="sum-hero">
-      <div class="sum-big"><p class="hero-label">Średnio wydajesz miesięcznie</p><p class="hero-amount">${splitMoney(Math.round(E / M))}<span class="cur">zł</span></p>
+      <div class="sum-big"><p class="hero-label">${per.byMonth ? 'Średnio wydajesz miesięcznie' : `Wydane w okresie (${periodDays} dni)`}</p><p class="hero-amount">${splitMoney(per.byMonth ? Math.round(E / M) : E)}<span class="cur">zł</span></p>
+        ${(() => { const fx = sum(exp.filter((t) => isFixedCat(t.categoryId))), tr = sum(exp.filter((t) => isTripCat(t.categoryId))); return `<p class="quiet">Codzienne <b class="paper">${money(E - fx - tr)}</b> · stałe opłaty <b class="paper">${money(fx)}</b>${tr ? ` · wyjazdy <b class="paper">${money(tr)}</b>` : ''}</p>`; })()}
         <p class="quiet">Bez jednorazowych zakupów powyżej 1000 zł: <b class="paper">${money(Math.round(regular / M))}</b> miesięcznie, czyli ${money(Math.round(regular / days))} dziennie.</p></div>
       <dl class="hero-stats sum-stats">
         <div><dt>Wydatki w okresie</dt><dd>${moneyNum(E)}</dd></div>
@@ -1234,13 +1330,13 @@ function renderSummary() {
           <span class="num">${moneyNum(c.sum)}</span>
           <span class="num quiet hide-s">${Math.max(1, Math.round((c.sum / E) * 100))}%</span>
           <span class="quiet hide-s">${mName(c.top[0])} (${moneyNum(c.top[1])})</span>
-        </button>`).join('')}
+        </button>${c.subs.size ? `<div class="sum-subs">${[...c.subs.entries()].sort((a, b) => b[1] - a[1]).map(([id, v]) => `<span>${catById(id).emoji} ${esc(catById(id).name)} <b>${moneyNum(v)}</b></span>`).join('')}</div>` : ''}`).join('')}
       </div>
     </section>
 
     <div class="two-col">
       <section class="panel">
-        <h2>Miesiąc po miesiącu</h2>
+        <h2>${per.months.length > 1 ? 'Miesiąc po miesiącu' : 'Miesiąc'}</h2>
         <div class="mm">${months.map((x) => `<button class="mm-row" data-month="${+x.m.slice(0, 4)}-${+x.m.slice(5, 7) - 1}">
           <span class="mm-name">${mName(x.m).slice(0, 3)}</span>
           <span class="mm-bars"><i class="mm-e" style="width:${(x.e / maxM) * 100}%"></i><i class="mm-i" style="width:${(x.i / maxM) * 100}%"></i></span>
@@ -1315,6 +1411,9 @@ async function startImport(files) {
       const m = manual.filter((t) => !used.has(t.id) && t.type === r.type && t.amount === r.amount && dayDiff(t.date, r.date) <= 2)
         .sort((a, b) => dayDiff(a.date, r.date) - dayDiff(b.date, r.date))[0];
       if (m) { used.add(m.id); plan.matched.push({ row: r, tx: m }); continue; }
+      // niepewne: ta sama kwota, ale 3–5 dni różnicy, albo prawie ta sama kwota (napiwek, przewalutowanie) – import z prośbą o potwierdzenie
+      const near = manual.find((t) => !used.has(t.id) && t.type === r.type && ((t.amount === r.amount && dayDiff(t.date, r.date) <= 5) || (Math.abs(t.amount - r.amount) <= Math.max(100, t.amount * 0.05) && dayDiff(t.date, r.date) <= 2)));
+      if (near) { used.add(near.id); r.review = near.id; }
       const gk = r.type + ':' + r.key;
       let g = plan.groups.get(gk);
       if (!g) {
@@ -1340,8 +1439,8 @@ function renderImport() {
   if (!p) return '';
   const nNew = p.groupList.reduce((s, g) => s + g.rows.length, 0);
   const missing = p.groupList.filter((g) => g.include && !g.cat).length;
-  const opts = (type, sel) => `<option value="">— wybierz kategorię —</option>` + S.cats.filter((c) => c.type === type && !c.hidden)
-    .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.emoji} ${esc(c.name)}</option>`).join('');
+  const opts = (type, sel) => `<option value="">— wybierz kategorię —</option>` + S.cats.filter((c) => c.type === type && !c.hidden && !c.parentId)
+    .flatMap((r) => [r, ...subsOf(r.id)]).map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.parentId ? '\u00a0\u00a0\u00a0↳ ' : ''}${c.emoji} ${esc(c.name)}</option>`).join('');
   const fmtD = (d) => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL');
   const sumOf = (rows) => rows.reduce((s, r) => s + r.amount, 0);
   const total = p.groupList.filter((g) => g.include).reduce((s, g) => s + g.rows.length, 0) + p.transfers.length + p.matched.length;
@@ -1404,7 +1503,13 @@ async function runImport() {
   const base = (r) => ({ amount: r.amount, date: r.date, merchant: r.merchant, note: r.title || '', account: r.account, bank: r.bank, importId: r.importId, bankType: r.bankType, source: 'import', createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   for (const g of p.groupList) {
     if (!g.include) continue;
-    g.rows.forEach((r) => ops.push(['set', userDoc('transactions', r.importId), { ...base(r), type: r.type, categoryId: g.cat }]));
+    g.rows.forEach((r) => {
+      let categoryId = g.cat, extra = {};
+      const trip = r.type === 'expense' && tripOn(r.date);
+      if (trip && !isTripCat(g.cat)) { const to = tripCategoryFor(g.cat); if (to) { extra = { origCategoryId: g.cat, tripId: trip.id }; categoryId = to; } }
+      if (r.review) { extra.needsReview = true; extra.reviewWith = r.review; ops.push(['update', userDoc('transactions', r.review), { needsReview: true, reviewWith: r.importId }]); }
+      ops.push(['set', userDoc('transactions', r.importId), { ...base(r), type: r.type, categoryId, status: 'confirmed', ...extra }]);
+    });
     if (g.key) ops.push(['set', userDoc('rules', g.key), { merchant: g.name, categoryId: g.cat }]);
   }
   p.transfers.forEach((r) => ops.push(['set', userDoc('transactions', r.importId), { ...base(r), type: 'transfer', kind: r.kind, categoryId: null, amountSign: r.type === 'income' ? '+' : '-' }]));
@@ -1414,7 +1519,7 @@ async function runImport() {
     if (ex && (ex.asOf || '') > b.asOf) continue;
     ops.push(['set', userDoc('assets', id), { name: b.account, emoji: b.bank === 'Revolut' ? '💳' : '🏦', kind: 'account', value: b.amount, asOf: b.asOf, bank: b.bank, auto: true, order: ex?.order ?? 0 }]);
   }
-  p.matched.forEach(({ row, tx }) => ops.push(['update', userDoc('transactions', tx.id), { importId: row.importId, account: row.account, bank: row.bank, bankMerchant: row.merchant }]));
+  p.matched.forEach(({ row, tx }) => ops.push(['update', userDoc('transactions', tx.id), { importId: row.importId, account: row.account, bank: row.bank, bankMerchant: row.merchant, status: 'confirmed', confirmedAt: serverTimestamp() }]));
   try {
     const btn = document.querySelector('#imp-go');
     if (btn) { btn.disabled = true; btn.textContent = 'Importuję…'; }

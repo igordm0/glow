@@ -18,7 +18,15 @@ export function seedDemo() {
     ['salary', 'income', '💼', 'Wypłata', '#34c759'], ['inc2', 'income', '💸', 'Inne wpływy', '#00c7be'],
   ];
   cats.forEach(([id, type, emoji, name, color], i) => put('categories', id, { type, emoji, name, color, order: i, hidden: false }));
-  put('meta', 'settings', { seeded: true, palette: 2, payRate: 3150, ownName: 'Igor Dmitrowicz', plan: { targets: { food: 45000, fun: 20000 }, cancel: [] } });
+  // podkategorie i wyjazd (jak po migracji drzewa)
+  const subs = [['groc', 'Supermarket', '🏬'], ['groc', 'Żabka i drobne', '🏪'], ['food', 'Dostawa', '🛵'], ['food', 'Fast food', '🍟'], ['food', 'Restauracje', '🍽️'], ['trans', 'Paliwo', '⛽'], ['trans', 'Taxi', '🚕'], ['fun', 'Gry', '🕹️'], ['fun', 'Skiny', '🔫']];
+  subs.forEach(([p, name, emoji], i) => put('categories', `${p}_${i}`, { type: 'expense', name, emoji, color: '#8e8e93', parentId: p, order: i, hidden: false }));
+  put('categories', 'subs', { type: 'expense', emoji: '🔄', name: 'Subskrypcje', color: '#af52de', order: 5, hidden: false, fixed: true });
+  put('categories', 'trip', { type: 'expense', emoji: '✈️', name: 'Wyjazd', color: '#32ade6', order: 20, hidden: false });
+  [['Nocleg', '🏨'], ['Jedzenie na wyjeździe', '🍽️'], ['Transport na wyjeździe', '🚆'], ['Atrakcje', '🎟️'], ['Inne na wyjeździe', '📦']].forEach(([name, emoji], i) => put('categories', 'trip_' + i, { type: 'expense', name, emoji, color: '#32ade6', parentId: 'trip', order: i, hidden: false }));
+  put('trips', 'tr1', { name: 'Kraków', from: addDays(today, 5), to: addDays(today, 7) });
+  put('glowup_context', 'c1', { date: addDays(today, -3), to: addDays(today, 10), text: 'Sesja zimowa – mniej czasu na gotowanie, więcej jedzenia na mieście', source: 'bot' });
+  put('meta', 'settings', { seeded: true, catTree: 2, palette: 2, payRate: 3150, ownName: 'Igor Dmitrowicz', plan: { targets: { food: 45000, fun: 20000 }, cancel: [] } });
 
   // --- operacje: 7 miesięcy ---
   const shops = {
@@ -51,7 +59,8 @@ export function seedDemo() {
   // dziś: kilka wydatków, w tym od bota z oceną
   const t = (id, cat, merchant, amount, extra = {}) => put('transactions', id, { type: 'expense', amount, categoryId: cat, date: today, merchant, note: '', createdAt: { seconds: Date.now() / 1000 - Math.random() * 9000 }, ...extra });
   t('today1', 'groc', 'Żabka', 1899, { source: 'bot', necessity: 3, necessityNote: 'woda i baton przed pracą' });
-  t('today2', 'food', 'Glovo', 4650, { source: 'bot', necessity: 2, necessityNote: 'trzeci raz w tym tygodniu' });
+  t('today2', 'food_2', 'Glovo', 4650, { source: 'bot', necessity: 2, necessityNote: 'trzeci raz w tym tygodniu', needsReview: true, reviewWith: 'today3' });
+  t('today3', 'food', 'GLOVO SP Z O O', 4650, { source: 'import', importId: 'today3', account: 'PKO •3485', needsReview: true, reviewWith: 'today2' });
 
   // --- plan: koszty stałe i wpływy ---
   const rec = [

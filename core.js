@@ -2,8 +2,9 @@
 import {
   DEMO, db, collection, doc, setDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
 } from './fs.js';
+import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain } from './cattree.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -22,7 +23,7 @@ export const S = {
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
   // tydzień
-  tasks: [], work: [], weekOffset: 0, calMonth: { y: now.getFullYear(), m: now.getMonth() }, taskFilter: 'open',
+  tasks: [], work: [], trips: [], context: [], weekOffset: 0, calMonth: { y: now.getFullYear(), m: now.getMonth() }, taskFilter: 'open',
   ready: { cats: false, days: false, profile: false },
 };
 export { DEMO };
@@ -70,6 +71,24 @@ export const norm = (s) => String(s || '').trim().toLowerCase().normalize('NFD')
 
 // Kategorie
 export const catById = (id) => S.cats.find((c) => c.id === id) || { name: 'Bez kategorii', emoji: '❔', color: '#8e8e93' };
+/** Kategoria główna dla podkategorii (albo ona sama). */
+export const rootId = (id) => S.cats.find((c) => c.id === id)?.parentId || id;
+export const rootCat = (id) => catById(rootId(id));
+export const subsOf = (id) => S.cats.filter((c) => c.parentId === id && !c.hidden).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+export const catLabel = (id) => { const c = catById(id); return c.parentId ? `${catById(c.parentId).name} › ${c.name}` : c.name; };
+export const isFixedCat = (id) => !!rootCat(id).fixed;
+export const isTripCat = (id) => rootCat(id).name === TRIP;
+// Wyjazdy: daty od–do; wydatki z tego okresu trafiają do kategorii „Wyjazd”
+export const tripOn = (date) => S.trips.find((t) => t.from <= date && date <= (t.to || '9999-12-31') && !t.cancelled) || null;
+export function tripCategoryFor(catId) {
+  const root = rootCat(catId);
+  if (root.name === TRIP) return catId;
+  const subName = tripSubName(root.name);
+  if (!subName) return null;
+  const tripRoot = S.cats.find((c) => !c.parentId && c.name === TRIP);
+  if (!tripRoot) return null;
+  return S.cats.find((c) => c.parentId === tripRoot.id && c.name === subName)?.id || tripRoot.id;
+}
 export const userCol = (...p) => collection(db, 'users', S.user.uid, ...p);
 export const userDoc = (...p) => doc(db, 'users', S.user.uid, ...p);
 
@@ -200,11 +219,31 @@ async function ensureSeed() {
   const metaRef = userDoc('meta', 'settings');
   const meta = await getDoc(metaRef);
   applySettings(meta.exists() ? meta.data() : {});
-  if (meta.exists() && meta.data().seeded) return;
+  if (meta.exists() && meta.data().seeded) { if ((meta.data().catTree || 0) < TREE_VERSION) await ensureTree(); return; }
   const existing = await getDocs(userCol('categories'));
   const batch = writeBatch(db);
   if (existing.empty) DEFAULT_CATS.forEach(([type, emoji, name], i) => batch.set(doc(userCol('categories')), { type, emoji, name, color: PALETTE[i % PALETTE.length], order: i, hidden: false }));
   batch.set(metaRef, { seeded: true, palette: 2, createdAt: serverTimestamp() }, { merge: true });
+  await batch.commit();
+  await ensureTree();
+}
+
+/** Uzupełnia kategorie o drzewo z podkategoriami (raz, nie rusza Twoich nazw ani kolorów). */
+async function ensureTree() {
+  const snap = await getDocs(userCol('categories'));
+  const cats = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const batch = writeBatch(db);
+  let order = cats.length;
+  const find = (name, type, parentId = null) => cats.find((c) => (c.type || 'expense') === type && (c.parentId || null) === parentId && plain(c.name) === plain(name));
+  const add = (data) => { const ref = doc(userCol('categories')); batch.set(ref, { hidden: false, order: order++, ...data }); const c = { id: ref.id, ...data }; cats.push(c); return c; };
+  for (const r of TREE) {
+    let root = find(r.name, 'expense');
+    if (!root) root = add({ type: 'expense', name: r.name, emoji: r.emoji, color: r.color, ...(r.fixed ? { fixed: true } : {}) });
+    else if (r.fixed && !root.fixed) batch.update(doc(userCol('categories'), root.id), { fixed: true });
+    r.subs.forEach(([name, emoji], i) => { if (!find(name, 'expense', root.id)) add({ type: 'expense', name, emoji, color: root.color || r.color, parentId: root.id, order: i }); });
+  }
+  for (const r of INCOME_TREE) if (!find(r.name, 'income')) add({ type: 'income', name: r.name, emoji: r.emoji, color: r.color });
+  batch.set(userDoc('meta', 'settings'), { catTree: TREE_VERSION }, { merge: true });
   await batch.commit();
 }
 function applySettings(m) {
@@ -227,6 +266,8 @@ function subscribeAll() {
   live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); S.ready.days = true; }, true);
   live(userDoc('glowup_meta', 'profile'), (s) => { S.profile = s.exists() ? s.data() : {}; S.ready.profile = true; }, true);
   live(userCol('glowup_tasks'), (s) => { S.tasks = list(s); }, true);
+  live(userCol('trips'), (s) => { S.trips = list(s).sort((a, b) => (a.from < b.from ? 1 : -1)); }, true);
+  live(query(userCol('glowup_context'), where('date', '>=', addDays(todayISO(), -120))), (s) => { S.context = list(s).sort((a, b) => (a.date < b.date ? 1 : -1)); }, true);
   // bieżący miesiąc na żywo (dla ekranu Dziś), niezależnie od oglądanego w Pieniądzach
   const n = new Date();
   live(query(userCol('transactions'), where('date', '>=', monthRange(n.getFullYear(), n.getMonth())[0])), (s) => { S.txCur = list(s); });
@@ -288,7 +329,7 @@ export function totals(list) {
 }
 export function byCategory(list, type = 'expense') {
   const map = new Map();
-  for (const t of list) if (t.type === type) map.set(t.categoryId, (map.get(t.categoryId) || 0) + t.amount);
+  for (const t of list) if (t.type === type) { const r = rootId(t.categoryId); map.set(r, (map.get(r) || 0) + t.amount); }
   return [...map.entries()].map(([id, sum]) => ({ cat: catById(id), id, sum })).sort((a, b) => b.sum - a.sum);
 }
 

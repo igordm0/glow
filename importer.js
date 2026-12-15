@@ -1,3 +1,4 @@
+import { guessPath, idByPath } from './cattree.js';
 // ===== Import wyciągów CSV z banków =====
 
 // --- normalizacja nazw sklepów (wspólna dla Apple Pay i banków) ---
@@ -14,30 +15,10 @@ export function merchantKey(name) {
   return tokens.slice(0, 3).join(' ').slice(0, 80);
 }
 
-// --- automatyczne kategorie po słowach kluczowych (nazwy domyślnych kategorii) ---
-const GUESS = [
-  ['Subskrypcje', ['apple', 'netflix', 'spotify', 'youtube', 'uber one', 'glovo prime', 'disney', 'hbo', 'chatgpt', 'openai', 'icloud', 'anthropic', 'claude', 'google', 'xbox', 'ps plus', 'amazon prime']],
-  ['Jedzenie na mieście', ['mcdonalds', 'kfc', 'burger', 'pizz', 'kebab', 'glovo', 'uber eats', 'pyszne', 'restaur', 'rozmaryn', 'bar ', 'kawiar', 'starbucks', 'costa', 'sushi', 'dagrasso', 'grota']],
-  ['Zakupy spożywcze', ['lidl', 'biedronka', 'zabka', 'carrefour', 'spolem', 'netto', 'dino', 'stokrotka', 'kaufland', 'auchan', 'piekarni', 'aldi', 'lewiatan', 'delikates', 'przepiorka']],
-  ['Transport i paliwo', ['orlen', 'shell', 'circle k', 'moya', 'amic', 'bolt', 'uber', 'intercity', 'pkp', 'jakdojade', 'mpk', 'parking', 'flixbus', 'koleje']],
-  ['Gry i rozrywka', ['csfloat', 'csgofloat', 'cs money', 'tradeit', 'casehug', 'skinport', 'instant gaming', 'xsolla', 'goodgame', 'eneba', 'g2a', 'steam', 'playstation', 'riot', 'epic games', 'ticketmaster', 'kino', 'multikino', 'helios', 'cinema', 'legia', 'bilet', 'stage24']],
-  ['Higiena i kosmetyki', ['rossmann', 'hebe', 'barber', 'fryz', 'douglas', 'notino']],
-  ['Zdrowie', ['apteka', 'dent', 'stomatolog', 'lux med', 'medicover', 'orto']],
-  ['Ubrania', ['uniqlo', 'zalando', 'modivo', 'reserved', 'sinsay', 'cropp', 'house', 'h m', 'pepco', 'eobuwie', 'answear']],
-  ['Prezenty', ['prezent', 'siepomaga', 'voucher']],
-  ['Inne', ['oplata']],
-];
-
+// --- automatyczne kategorie (wspólne drzewo w cattree.js, z podkategoriami) ---
 export function guessCategory(row, cats) {
-  const byName = (n) => cats.find((c) => !c.hidden && c.type === row.type && c.name === n)?.id || null;
-  if (row.type === 'income') {
-    if (/wynagrodzenie|wyplata|pensja/i.test(plain(row.title))) return byName('Wypłata');
-    if (/^zwrot|refund/i.test(row.bankType)) return byName('Zwroty i sprzedaż');
-    return null;
-  }
-  const hay = ' ' + plain(`${row.merchant} ${row.title}`).replace(/[^a-z0-9]+/g, ' ') + ' ';
-  for (const [name, keys] of GUESS) if (keys.some((k) => hay.includes(k))) return byName(name);
-  return null;
+  if (row.type === 'income' && /^zwrot|refund/i.test(row.bankType || '')) return idByPath(cats, 'Zwroty i sprzedaż', 'income');
+  return idByPath(cats, guessPath(`${row.merchant} ${row.title}`, row.type), row.type);
 }
 
 // --- czyszczenie tytułów przelewów z szumu bankowego ---
