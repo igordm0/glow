@@ -4,7 +4,7 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -355,59 +355,41 @@ function subscribeAll() {
   live(query(userCol('glowup_events'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.events = list(s).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''))); }, true);
   live(userCol('trips'), (s) => { S.trips = list(s).sort((a, b) => (a.from < b.from ? 1 : -1)); }, true);
   live(query(userCol('glowup_context'), where('date', '>=', addDays(todayISO(), -120))), (s) => { S.context = list(s).sort((a, b) => (a.date < b.date ? 1 : -1)); }, true);
-  // bieżący miesiąc na żywo (dla ekranu Dziś), niezależnie od oglądanego w Pieniądzach
+  // Wszystkie transakcje jednym nasłuchem: pełny odczyt raz na otwarcie aplikacji, potem tylko zmiany.
+  // Miesiąc, poprzedni miesiąc, 12 miesięcy i „dziś” liczone lokalnie (bez osobnych zapytań = mniej odczytów).
+  live(userCol('transactions'), (s) => { S.all = list(s); S.allLoadedAt = Date.now(); deriveTx(); });
+}
+
+function deriveTx() {
+  const all = S.all || [];
+  const { y, m } = S.month;
+  const ym = (yy, mm) => `${yy}-${pad(mm + 1)}`;
   const n = new Date();
-  live(query(userCol('transactions'), where('date', '>=', monthRange(n.getFullYear(), n.getMonth())[0])), (s) => { S.txCur = list(s); });
-  subscribeMonth();
-  loadAll();
+  const cur = ym(y, m), pd = new Date(y, m - 1, 1), prev = ym(pd.getFullYear(), pd.getMonth()), now = ym(n.getFullYear(), n.getMonth());
+  S.tx = all.filter((t) => t.date?.startsWith(cur)).sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : (b.createdAt?.seconds || Infinity) - (a.createdAt?.seconds || Infinity)));
+  S.prevTx = all.filter((t) => t.date?.startsWith(prev));
+  S.txCur = all.filter((t) => t.date?.startsWith(now));
+  const months = [];
+  for (let i = 0; i < 12; i++) { const d = new Date(y, m - 11 + i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), key: ym(d.getFullYear(), d.getMonth()), exp: 0, inc: 0 }); }
+  const byKey = new Map(months.map((x) => [x.key, x]));
+  for (const t of all) { const mo = byKey.get(t.date?.slice(0, 7)); if (mo) { if (t.type === 'expense') mo.exp += t.amount; else if (t.type === 'income') mo.inc += t.amount; } }
+  S.trend = months;
 }
 
 export function subscribeMonth() {
   if (!S.user) return;
-  if (S.unsubTx) S.unsubTx();
-  const { y, m } = S.month;
-  const [from, to] = monthRange(y, m);
-  S.unsubTx = onSnapshot(query(userCol('transactions'), where('date', '>=', from), where('date', '<=', to), orderBy('date', 'desc')), (snap) => {
-    S.tx = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : (b.createdAt?.seconds || Infinity) - (a.createdAt?.seconds || Infinity)));
-    if (S.trend) { const cur = S.trend.find((x) => x.y === y && x.m === m); if (cur) { const t = totals(S.tx); cur.exp = t.exp; cur.inc = t.inc; } }
-    render();
-  }, handleDbError);
-  const pd = new Date(y, m - 1, 1);
-  const [pf, pt] = monthRange(pd.getFullYear(), pd.getMonth());
-  getDocs(query(userCol('transactions'), where('date', '>=', pf), where('date', '<=', pt)))
-    .then((snap) => { S.prevTx = snap.docs.map((d) => d.data()); render(); }).catch(() => { S.prevTx = []; });
-  const sd = new Date(y, m - 11, 1);
-  getDocs(query(userCol('transactions'), where('date', '>=', monthRange(sd.getFullYear(), sd.getMonth())[0]), where('date', '<=', to)))
-    .then((snap) => {
-      const months = [];
-      for (let i = 0; i < 12; i++) { const d = new Date(y, m - 11 + i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), exp: 0, inc: 0 }); }
-      snap.docs.forEach((d) => {
-        const t = d.data();
-        const mo = months.find((x) => t.date.startsWith(`${x.y}-${pad(x.m + 1)}`));
-        if (mo) { if (t.type === 'expense') mo.exp += t.amount; else if (t.type === 'income') mo.inc += t.amount; }
-      });
-      S.trend = months; render();
-    }).catch(() => {});
+  deriveTx(); render();
 }
 export function setMonth(y, m) {
   if (y === S.month.y && m === S.month.m) return;
-  S.month = { y, m }; S.tx = []; S.prevTx = [];
-  subscribeMonth(); render();
+  S.month = { y, m };
+  subscribeMonth();
 }
 export function changeMonth(delta) { const d = new Date(S.month.y, S.month.m + delta, 1); setMonth(d.getFullYear(), d.getMonth()); }
 
-export async function loadAll() {
-  if (S.allLoading) return;
-  S.allLoading = true;
-  try {
-    const snap = await getDocs(userCol('transactions'));
-    S.all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    S.allLoadedAt = Date.now();
-    render();
-  } catch (e) { handleDbError(e); } finally { S.allLoading = false; }
-}
-/** Odśwież pełną historię, jeśli jest starsza niż minuta. */
-export function freshAll() { if (!S.all || Date.now() - (S.allLoadedAt || 0) > 15 * 60000) loadAll(); return S.all; } // co 15 min – każde pobranie to ~700 odczytów z limitu Firebase
+// Pełna historia przychodzi na żywo z nasłuchu (subscribeAll) – te funkcje zostały dla zgodności.
+export async function loadAll() { return S.all; }
+export function freshAll() { return S.all; }
 
 export function totals(list) {
   let exp = 0, inc = 0;
