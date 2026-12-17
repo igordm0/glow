@@ -4,7 +4,7 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '1.5.2';
+export const APP_VERSION = '1.5.3';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -161,10 +161,14 @@ export function go(tab, sub) {
 }
 
 /** Nagłówek strony w stylu iOS: duży tytuł + awatar. */
+export function initials() {
+  const n = (S.user?.displayName || 'Glow').trim().split(/\s+/);
+  return esc(((n[0]?.[0] || '') + (n.length > 1 ? n.at(-1)[0] : '')).toUpperCase() || 'G');
+}
 export function pageHead(title, { sub = '', right = '' } = {}) {
   return `<header class="large-head">
     <div class="lh-text">${sub ? `<p class="lh-sub">${sub}</p>` : ''}<h1 class="large-title">${title}</h1></div>
-    <div class="lh-right">${right}<button class="avatar-btn" data-go="more" aria-label="Ustawienia"><img src="avatar.jpg" alt=""></button></div>
+    <div class="lh-right">${right}<button class="avatar-btn" data-go="more" aria-label="Ustawienia"><span class="monogram">${initials()}</span></button></div>
   </header>`;
 }
 

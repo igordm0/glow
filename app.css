@@ -97,7 +97,7 @@ body.is-demo .view { padding-top: 6px; }
 .lh-sub { margin: 0 0 2px; color: var(--label2); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .large-title { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em; }
 .lh-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.avatar-btn img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block; box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px color-mix(in srgb, var(--pink) 60%, var(--orange)); }
+.avatar-btn img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block; }
 .pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px; background: var(--fill); color: var(--label2); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .pill-live { background: color-mix(in srgb, var(--pink) 14%, transparent); color: var(--pink); }
 .back-btn { display: inline-flex; align-items: center; gap: 2px; color: var(--blue); font-size: 17px; margin: 6px 0 -4px -6px; }
@@ -1065,3 +1065,7 @@ p.quiet { font-size: 15px; }
 .fold details .panel { background: none; box-shadow: none; border: 0; padding: 0; margin: 14px 0 0; }
 .fold details .panel-head h2 { font-size: 17px; }
 .fold + .fold, .panel + .fold { margin-top: 12px; }
+/* Monogram jak konto Apple (zamiast zdjęcia) */
+.monogram { display: grid; place-items: center; border-radius: 50%; color: #fff; font: 600 15px/1 var(--round, -apple-system); letter-spacing: .02em; background: linear-gradient(180deg, #5b8cff 0%, #1f4fd6 100%); }
+.avatar-btn .monogram { width: 36px; height: 36px; }
+.profile-img.monogram { width: 58px; height: 58px; font-size: 23px; }

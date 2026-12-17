@@ -1,5 +1,5 @@
 // ===== Glow – Ustawienia, kategorie, import =====
-import { S, $, esc, fmt, pageHead, registerView, go, userDoc, userCol, toast, handleDbError, APP_VERSION, ICON, DEMO, parseAmount, startDate, isLive, todayISO, showSheet, hideSheets, fmtDay, rootCat, isTripCat } from './core.js';
+import { S, $, esc, fmt, pageHead, registerView, go, userDoc, userCol, toast, handleDbError, APP_VERSION, ICON, DEMO, parseAmount, startDate, isLive, todayISO, showSheet, hideSheets, fmtDay, rootCat, isTripCat, initials } from './core.js';
 import { setDoc, addDoc, updateDoc, deleteDoc, getDocs, query, where, writeBatch, db, serverTimestamp } from './fs.js';
 import { renderCategories, renderImport } from './money.js';
 
@@ -15,7 +15,7 @@ registerView('more', {
     return `<div class="page page-more">
       ${pageHead('Ustawienia')}
       <section class="card profile-card">
-        <img src="avatar.jpg" alt="" class="profile-img">
+        <span class="monogram profile-img">${initials()}</span>
         <div><b>${esc(S.user.displayName || 'Użytkownik')}</b><small>${esc(S.user.email || '')}</small></div>
         <button class="btn btn-small" id="btn-logout">${DEMO ? 'Wyjdź z demo' : 'Wyloguj'}</button>
       </section>
