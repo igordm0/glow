@@ -115,7 +115,7 @@ export function seedDemo() {
       date, meals, workouts, notes: rnd() < 0.15 ? [{ id: 'n' + i, text: 'Dobry dzień, dużo energii na treningu.' }] : [],
       waterMl: i === 0 ? 1250 : 1750 + Math.round((rnd() * 1500) / 250) * 250,
       kcal: meals.reduce((s, m) => s + m.kcal, 0), protein: meals.reduce((s, m) => s + m.protein, 0), workoutMin: workouts[0]?.durationMin || 0,
-      ...(rnd() < 0.55 ? { weightKg: Math.round(weight * 10) / 10 } : {}),
+      ...(rnd() < 0.55 ? { weightKg: Math.round(weight * 10) / 10, bodyFat: Math.round((20 + (weight - 74) * 0.8 + rnd()) * 10) / 10 } : {}),
       sleepH, sleepStart: hm(st), sleepEnd: hm(end), sleepSource: 'iPhone', steps: 4000 + Math.round(rnd() * 8000), mood: 3 + Math.round(rnd() * 2),
       habits: i === 0 ? { h1: true } : { h1: rnd() < 0.9, h2: rnd() < 0.75, h3: rnd() < 0.5, h4: rnd() < 0.7 },
       ...(dow === 0 ? { measurements: { waistCm: Math.round((89 - (160 - i) / 30 + rnd() * 0.6) * 10) / 10 } } : {}),

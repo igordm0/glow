@@ -123,7 +123,7 @@ registerView('today', {
         </button>
         <button class="widget w-teal" data-go="body">
           <span class="w-label">Waga</span>
-          ${wLast ? `<span class="w-big">${fmt1(S.days[wLast].weightKg)}<small> kg</small></span><span class="w-sub">${wLast === today ? 'dziś' : new Date(wLast + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}${wDiff != null ? ` · ${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmt1(Math.abs(wDiff))} w tydzień` : ''}</span>` : '<span class="w-big">—</span><span class="w-sub">przyjdzie z wagi</span>'}
+          ${wLast ? `<span class="w-big">${fmt1(S.days[wLast].weightKg)}<small> kg</small></span><span class="w-sub">${wLast === today ? 'dziś' : new Date(wLast + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}${wDiff != null ? ` · ${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmt1(Math.abs(wDiff))} w tydzień` : ''}${S.days[wLast].bodyFat ? ` · tłuszcz ${fmt1(S.days[wLast].bodyFat)}%` : ''}</span>` : '<span class="w-big">—</span><span class="w-sub">przyjdzie z wagi</span>'}
         </button>
       </div>
 

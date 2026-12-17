@@ -126,6 +126,7 @@ registerView('body', {
       <div class="prog-head"><h2 class="section-title">Progres</h2>${segmented([[30, '30 dni'], [90, '90 dni'], [365, 'Rok']], S.range, 'data-range')}</div>
       <div class="grid-2 charts">
         ${chartCard('c-weight', '⚖️ Waga', weightDelta())}
+        ${chartCard('c-fat', '📉 Tłuszcz', fatDelta())}
         ${chartCard('c-sleep', '😴 Sen', `śr. ${fmt1(avg(series((x) => x?.sleepH, S.range).values))} h`)}
         ${chartCard('c-steps', '👟 Kroki', `śr. ${fmt(avg(series((x) => x?.steps, S.range).values))}`)}
         ${chartCard('c-lift', '🏋️ Siła', liftSelect())}
@@ -207,6 +208,12 @@ function series(key, days) {
   return { labels, values };
 }
 const avg = (arr) => { const a = arr.filter((v) => v != null && v > 0); return a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0; };
+function fatDelta() {
+  const v = series((d) => d?.bodyFat, S.range).values.filter((x) => x != null);
+  if (!v.length) return 'przyjdzie z wagi';
+  const d = v.at(-1) - v[0];
+  return `${fmt1(v.at(-1))}%${v.length > 1 ? ` · ${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt1(Math.abs(d))} pkt` : ''}`;
+}
 function weightDelta() {
   const wv = series((d) => d?.weightKg, S.range).values.filter((v) => v != null);
   return wv.length > 1 ? `${wv.at(-1) - wv[0] > 0 ? '+' : ''}${fmt1(wv.at(-1) - wv[0])} kg` : '';
@@ -276,6 +283,7 @@ function drawCharts() {
   Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, Inter, sans-serif';
   const g = bodyGoals(), n = S.range;
   drawChart('c-weight', 'line', series((d) => d?.weightKg, n), cssVar('--green'), 'kg', S.profile.target_weight_kg);
+  drawChart('c-fat', 'line', series((d) => d?.bodyFat, n), cssVar('--orange'), '%', null);
   drawChart('c-water', 'bar', series((d) => d?.waterMl, n), cssVar('--cyan'), 'ml', g.water);
   drawChart('c-kcal', 'bar', series((d) => d?.kcal, n), cssVar('--orange'), 'kcal', g.kcal);
   drawChart('c-protein', 'bar', series((d) => d?.protein, n), cssVar('--purple'), 'g', g.protein);

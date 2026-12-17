@@ -260,7 +260,7 @@ function dayDetailHTML(d) {
     <button class="btn btn-small" data-savejournal="${d}">Zapisz</button></section>`);
   out.push(`<div class="ds-tiles">
     ${tile('Wydatki', past ? `${moneyNum(spent)}<i> zł</i>` : '—', exp.length ? `${exp.length} ${plural(exp.length, 'płatność', 'płatności', 'płatności')}` : '', 't-green')}
-    ${tile('Waga', dd.weightKg ? `${fmt1(dd.weightKg)}<i> kg</i>` : '—', '', 't-teal')}
+    ${tile('Waga', dd.weightKg ? `${fmt1(dd.weightKg)}<i> kg</i>` : '—', dd.bodyFat ? `tłuszcz ${fmt1(dd.bodyFat)}%` : '', 't-teal')}
     ${tile('Sen', dd.sleepH ? `${fmt1(dd.sleepH)}<i> h</i>` : '—', dd.sleepStart ? `${dd.sleepStart}–${dd.sleepEnd}` : '', 't-indigo')}
     ${tile('Praca', s ? hFmt(s.hours) : off ? 'wolne' : '—', s ? `${s.start}–${s.end}` : '', 't-orange')}
   </div>
