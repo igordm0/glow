@@ -43,6 +43,17 @@ registerView('more', {
         ${row('＋', '#ff9500', 'Dodaj wpis', 'sesja, projekt, wyjazd, choroba – bot weźmie to pod uwagę', ICON.chevR, 'data-newctx')}
       </section>
 
+      <p class="group-label">Widżet na iPhone'a</p>
+      <section class="card widget-setup">
+        <ol class="steps-mini">
+          <li>Zainstaluj darmową aplikację <b>Scriptable</b> z App Store.</li>
+          <li>Stuknij <b>Kopiuj kod widżetu</b>, w Scriptable dodaj nowy skrypt (＋), wklej i nazwij go „Glow”.</li>
+          <li>Uruchom go raz (▶︎) i wklej token. Weź go z serwera: <span class="code-inline">grep IPHONE_TOKEN /opt/glow/secrets/.env</span></li>
+          <li>Na ekranie głównym przytrzymaj → Edit → Add Widget → Scriptable (średni) → Edit Widget → Script: <b>Glow</b>, When Interacting: Run Script.</li>
+        </ol>
+        <button class="btn btn-block" id="btn-widget-copy">Kopiuj kod widżetu</button>
+      </section>
+
       <p class="group-label">Apple Pay → wydatek</p>
       <section class="card">
         <p class="quiet small">Bot zapisuje płatności z automatyzacji PŁATNOŚĆ i ocenia je. Jeśli wolisz dopisywać ręcznie, w Skrótach ustaw akcję <b>Otwórz URL</b>:</p>
@@ -71,6 +82,13 @@ registerView('more', {
     v.querySelectorAll('[data-newctx]').forEach((b) => b.addEventListener('click', openCtx));
     v.querySelectorAll('[data-ctxdel]').forEach((b) => b.addEventListener('click', async () => { if (!confirm('Usunąć wpis z dziennika?')) return; try { await deleteDoc(userDoc('glowup_context', b.dataset.ctxdel)); } catch (e) { handleDbError(e); } }));
     v.querySelectorAll('[data-link]').forEach((b) => b.addEventListener('click', () => window.open(b.dataset.link, '_blank')));
+    v.querySelector('#btn-widget-copy')?.addEventListener('click', async () => {
+      try {
+        const code = await (await fetch('widget-scriptable.js', { cache: 'no-store' })).text();
+        await navigator.clipboard.writeText(code);
+        toast('Skopiowane – wklej w Scriptable');
+      } catch { window.open('widget-scriptable.js', '_blank'); }
+    });
     v.querySelector('#pay-rate')?.addEventListener('change', async (e) => {
       const g = parseAmount(e.target.value);
       if (!g || g < 1000 || g > 30000) { toast('Podaj stawkę w zł za godzinę'); return; }

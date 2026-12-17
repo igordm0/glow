@@ -1,11 +1,13 @@
 // ===== Glow – Dziś: jeden ekran na cały dzień =====
 import {
   S, esc, todayISO, addDays, daysInMonth, moneyNum, moneyShort, fmt, fmt1, pageHead, registerView, ICON, plural, WD_LONG, MONTH_GEN, WD_SHORT,
-  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById, tripOn, toast, handleDbError,
+  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById, tripOn, toast, handleDbError, DEMO, userDoc,
 } from './core.js';
+import { setDoc } from './fs.js';
 import { ring, rings3, addWater, toggleHabit, phaseBadge, habitStreak, dayOf, streak, mutateDay } from './body.js';
 import { taskRow, tasksForDay, openTasks, bindTasks, weekPlanHTML, bindWeekPlan, shiftStatus, mondayOf } from './week.js';
 import { txRow, variableAverages, isFixedTx, upcomingList, prettyName } from './money.js';
+import { openSummary, pendingSummary } from './insights.js';
 
 const sum = (l) => l.reduce((s, t) => s + t.amount, 0);
 
@@ -21,7 +23,18 @@ export function budgetToday() {
   const varTx = S.txCur.filter((t) => t.type === 'expense' && ids.has(t.categoryId) && !isFixedTx(t));
   const before = sum(varTx.filter((t) => t.date < today)), todaySpent = sum(varTx.filter((t) => t.date === today));
   const perDay = Math.max(0, Math.round((limit - before) / daysLeft));
+  syncWidgetPlan(Math.round(limit), [...ids]);
   return { perDay, todaySpent, left: perDay - todaySpent, limit, monthLeft: limit - before - todaySpent, daysLeft };
+}
+
+// Widżet na iPhonie (przez bota) liczy „na dziś” z tego samego limitu – zapis tylko, gdy się zmieni
+function syncWidgetPlan(limit, ids) {
+  if (DEMO || !S.user) return;
+  const key = limit + '|' + ids.sort().join(',');
+  let last = null; try { last = localStorage.getItem('glow.widgetPlan'); } catch { /* brak */ }
+  if (last === key) return;
+  try { localStorage.setItem('glow.widgetPlan', key); } catch { /* brak */ }
+  setDoc(userDoc('meta', 'widget'), { limit, ids, at: new Date().toISOString() }).catch(() => { try { localStorage.removeItem('glow.widgetPlan'); } catch { /* brak */ } });
 }
 function withCurrentMonth(fn) {
   const n = new Date(), keep = { month: S.month, tx: S.tx };
@@ -101,6 +114,7 @@ registerView('today', {
       ${pageHead(greeting(), { sub: `${WD_LONG[n.getDay()][0].toUpperCase() + WD_LONG[n.getDay()].slice(1)}, ${n.getDate()} ${MONTH_GEN[n.getMonth()]}` })}
 
       ${trip ? `<button class="trip-banner" data-go="money"><span class="trip-ic">✈️</span><div><b>Tryb wyjazdu: ${esc(trip.name || 'Wyjazd')}</b><small>wydatki idą do kategorii Wyjazd</small></div></button>` : ''}
+      ${(() => { const ps = pendingSummary(); return ps ? `<button class="wr-banner" data-summary="${ps.ym}"><span>✨</span><div><b>Twój ${ps.label} w liczbach</b><small>podsumowanie miesiąca – przesuń karty</small></div></button>` : ''; })()}
       ${review ? `<button class="review-banner" data-go="money"><span>❓</span><div><b>${review} ${plural(review, 'płatność', 'płatności', 'płatności')} do potwierdzenia</b><small>wyglądają jak duplikat wpisu z banku</small></div></button>` : ''}
 
       <div class="widgets">
@@ -147,6 +161,7 @@ registerView('today', {
     </div>`;
   },
   bind(v) {
+    v.querySelectorAll('[data-summary]').forEach((b) => b.addEventListener('click', () => { openSummary(b.dataset.summary); b.remove(); }));
     v.querySelectorAll('[data-water]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); addWater(+b.dataset.water); }));
     v.querySelectorAll('[data-habit]').forEach((b) => b.addEventListener('click', () => toggleHabit(todayISO(), b.dataset.habit)));
     bindTasks(v); bindWeekPlan(v);

@@ -6,6 +6,7 @@ import {
 } from './core.js';
 import { addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from './fs.js';
 import { segmented, txRow, openTxSheet, dailyBudget, isFixedTx, isFixedCatM } from './money.js';
+import { openSummary } from './insights.js';
 import { mutateDay } from './body.js';
 
 // ---------- Daty tygodnia ----------
@@ -229,6 +230,7 @@ function calendarHTML() {
     <div class="seg cal2-metric">${METRICS.map(([k, l]) => `<button data-metric="${k}" class="${S.calMetric === k ? 'active' : ''}">${l}</button>`).join('')}</div>
     <div class="cal2-grid"><div class="cal-wd">pn</div><div class="cal-wd">wt</div><div class="cal-wd">śr</div><div class="cal-wd">cz</div><div class="cal-wd">pt</div><div class="cal-wd">sb</div><div class="cal-wd">nd</div>${cells}</div>
     <p class="cal2-sum">${metricSummary(first, today)}</p>
+    ${`${y}-${String(m + 1).padStart(2, '0')}` <= today.slice(0, 7) ? `<button class="wr-open" data-summary="${y}-${String(m + 1).padStart(2, '0')}">✨ Podsumowanie: ${MONTH_NOM[m]}</button>` : ''}
     <p class="cal2-legend"><span><i class="lg-shift"></i>praca</span><span><i class="dot-ev"></i>wydarzenia</span><span><i class="dot-train"></i>trening</span><span><i class="dot-task"></i>zadania</span></p>
     <div class="work-row">
       <div><small>Godziny</small><b>${shifts.length ? hFmt(H) : '—'}</b></div>
@@ -452,6 +454,7 @@ registerView('week', {
     v.querySelectorAll('[data-day]').forEach((b) => b.addEventListener('click', () => { haptic(); openDaySheet(b.dataset.day); }));
     v.querySelectorAll('[data-metric]').forEach((b) => b.addEventListener('click', () => { S.calMetric = b.dataset.metric; try { localStorage.setItem('glow.calMetric', S.calMetric); } catch { /* prywatny tryb */ } haptic(); renderNow(); }));
     v.querySelectorAll('[data-tf]').forEach((b) => b.addEventListener('click', () => { S.taskFilter = b.dataset.tf; const y = scrollY; renderNow(); scrollTo({ top: y }); }));
+    v.querySelectorAll('[data-summary]').forEach((b) => b.addEventListener('click', () => openSummary(b.dataset.summary)));
     v.querySelectorAll('[data-cal]').forEach((b) => b.addEventListener('click', () => { const d = new Date(S.calMonth.y, S.calMonth.m + +b.dataset.cal, 1); S.calMonth = { y: d.getFullYear(), m: d.getMonth() }; const y = scrollY; renderNow(); scrollTo({ top: y }); }));
     v.querySelectorAll('[data-paste]').forEach((b) => b.addEventListener('click', openPasteSheet));
     bindTasks(v); bindWeekPlan(v);

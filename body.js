@@ -5,6 +5,8 @@ import {
 } from './core.js';
 import { setDoc, increment } from './fs.js';
 import { segmented } from './money.js';
+import { correlationsCard } from './insights.js';
+import { photoCardHTML, bindPhotos } from './photos.js';
 
 export const dayOf = (d) => S.days[d] || { ...emptyDay(d) };
 const dayTitle = (d) => (d === todayISO() ? 'Dziś' : d === addDays(todayISO(), -1) ? 'Wczoraj' : new Date(d + 'T12:00:00').toLocaleDateString('pl-PL', { weekday: 'long' }));
@@ -123,6 +125,9 @@ registerView('body', {
       </section>` : ''}
       </div>
 
+      ${correlationsCard()}
+      ${photoCardHTML()}
+
       <div class="prog-head"><h2 class="section-title">Progres</h2>${segmented([[30, '30 dni'], [90, '90 dni'], [365, 'Rok']], S.range, 'data-range')}</div>
       <div class="grid-2 charts">
         ${chartCard('c-weight', '⚖️ Waga', weightDelta())}
@@ -134,6 +139,7 @@ registerView('body', {
     </div>`;
   },
   bind(v) {
+    bindPhotos(v);
     v.querySelectorAll('[data-bday]').forEach((b) => b.addEventListener('click', () => {
       const n = addDays(S.bodyDate, +b.dataset.bday);
       if (n <= todayISO()) { S.bodyDate = n; renderNow(); }

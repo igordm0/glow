@@ -213,6 +213,7 @@ function renderHome() {
     ${tripBannerHTML()}
     ${limitsHTML()}
     ${upcomingHTML()}
+    ${goalsMiniHTML()}
     ${assetsHTML()}
     </div><div class="home-col">
     <section class="panel panel-cats">
@@ -1248,6 +1249,13 @@ function goalsHTML(sim, monthlyPlan) {
       const k = Math.ceil((target - saved) / monthlyPlan);
       eta = `${ymLabel(ym(new Date(n.getFullYear(), n.getMonth() + k, 1)))}, jeśli całą nadwyżkę odłożysz tutaj`;
     }
+    let faster = '';
+    const fun = funMonthly();
+    if (target && saved < target && monthlyPlan > 0 && fun > 0) {
+      const extra = Math.round(fun * 0.2), rem = target - saved;
+      const k1 = Math.ceil(rem / monthlyPlan), k2 = Math.ceil(rem / (monthlyPlan + extra));
+      if (k1 - k2 >= 1) faster = `−20% na Przyjemnościach (≈${moneyNum(extra)} zł/mies.) = <b>${k1 - k2} ${k1 - k2 === 1 ? 'miesiąc' : k1 - k2 < 5 ? 'miesiące' : 'miesięcy'} szybciej</b>`;
+    }
     let need = '';
     if (target && g.deadline && saved < target) {
       const [dy, dm] = g.deadline.split('-').map(Number);
@@ -1259,14 +1267,40 @@ function goalsHTML(sim, monthlyPlan) {
       <span class="goal-body">
         <span class="goal-top"><span class="tx-title">${esc(g.name)}</span><span class="goal-nums"><b>${moneyNum(saved)}</b>${target ? ` / ${moneyNum(target)} zł` : ' zł, ustaw kwotę'}</span></span>
         <span class="meter"><i style="width:${pct * 100}%"></i></span>
-        <span class="tx-sub">${g.kind === 'cash' ? 'liczone z gotówki na kontach' : 'odłożone, wpisujesz ręcznie'}${eta ? ` · ${eta}` : ''}${need ? `<br>${need}` : ''}</span>
+        <span class="tx-sub">${g.kind === 'cash' ? 'liczone z gotówki na kontach' : 'odłożone, wpisujesz ręcznie'}${eta ? ` · ${eta}` : ''}${need ? `<br>${need}` : ''}${faster ? `<br>${faster}` : ''}</span>
       </span>
     </button>`;
   };
   return `<section class="panel panel-goals">
     <div class="panel-head"><h2>Cele</h2><button class="text-btn" data-newgoal>Dodaj cel</button></div>
     <div class="goals">${goals.map(row).join('') || '<p class="quiet">Dodaj cel, np. samochód albo poduszkę bezpieczeństwa.</p>'}</div>
+    ${goalPresetsHTML()}
   </section>`;
+}
+
+const GOAL_PRESETS = [['🚗', 'Auto'], ['🏠', 'Mieszkanie – wkład własny'], ['🚛', 'Prawo jazdy C+E'], ['🛟', 'Poduszka bezpieczeństwa']];
+function goalPresetsHTML() {
+  const have = new Set(S.goals.map((g) => (g.name || '').toLowerCase()));
+  const SYN = { auto: /auto|samoch/, mieszkanie: /mieszka|wkład/, prawo: /c\+e|prawo jazdy|ciężar/, poduszka: /poduszk|awaryj/ };
+  const left = GOAL_PRESETS.filter(([, n]) => { const re = SYN[n.toLowerCase().split(' ')[0]]; return ![...have].some((h) => re.test(h)); });
+  return left.length ? `<div class="ph-chips goal-presets">${left.map(([e, n]) => `<button class="chip" data-goalpreset="${e}|${esc(n)}">${e} ${esc(n)}</button>`).join('')}</div>` : '';
+}
+/** Średnio miesięcznie na Przyjemności (3 pełne miesiące) – do „szybciej, gdyby…”. */
+function funMonthly() {
+  const n = new Date(), keys = [1, 2, 3].map((i) => ym(new Date(n.getFullYear(), n.getMonth() - i, 1)));
+  const tot = (S.all || []).filter((t) => t.type === 'expense' && keys.includes(t.date.slice(0, 7)) && rootCat(t.categoryId).name === 'Przyjemności').reduce((a, t) => a + (t.amount || 0), 0);
+  return tot / 3;
+}
+/** Krótko na Przeglądzie: postęp celów (szczegóły i terminy w Planie). */
+function goalsMiniHTML() {
+  const goals = [...S.goals].filter((g) => g.target).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  if (!goals.length) return '';
+  const val = (g) => (g.kind === 'cash' ? cashNow() : (g.saved || 0));
+  return `<section class="panel fold"><details>
+    <summary class="fold-sum"><span class="fold-main"><b>Cele</b><small>${goals.slice(0, 3).map((g) => `${g.emoji || '🎯'} ${Math.min(100, Math.round((val(g) / g.target) * 100))}%`).join(' · ')}</small></span><span></span><span class="pay-chev">${ICON.chevR}</span></summary>
+    <div class="goals-mini">${goals.map((g) => `<button class="goal-mini" data-goal="${g.id}"><span>${g.emoji || '🎯'} ${esc(g.name)}</span><b>${moneyNum(val(g))} / ${moneyNum(g.target)} zł</b><span class="meter"><i style="width:${Math.min(100, (val(g) / g.target) * 100)}%"></i></span></button>`).join('')}</div>
+    <p class="fold-foot"><span class="quiet small">Terminy i tempo w Planie</span><button class="text-btn" data-goto="plan">Plan</button></p>
+  </details></section>`;
 }
 
 const GOAL = { editing: null, kind: 'manual' };
@@ -1358,6 +1392,10 @@ function bindExtras(v) {
   }));
   v.querySelectorAll('[data-goal]').forEach((b) => b.addEventListener('click', () => openGoalSheet(S.goals.find((g) => g.id === b.dataset.goal))));
   v.querySelectorAll('[data-newgoal]').forEach((b) => b.addEventListener('click', () => openGoalSheet(null)));
+  v.querySelectorAll('[data-goalpreset]').forEach((b) => b.addEventListener('click', () => {
+    const [e, n] = b.dataset.goalpreset.split('|');
+    openGoalSheet(null); $('#goal-emoji').value = e; $('#goal-name').value = n; $('#goal-target').focus();
+  }));
   const amt = v.querySelector('#inc-amount');
   if (amt) {
     amt.addEventListener('change', () => saveIncome(parseAmount(amt.value)));
