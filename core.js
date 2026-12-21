@@ -1,10 +1,10 @@
 // ===== Glow – rdzeń: stan, pomocnicze, nawigacja, arkusze, subskrypcje =====
 import {
-  DEMO, db, collection, doc, setDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
+  DEMO, db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.7.1';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -476,3 +476,24 @@ export function applyUi(ui) {
   }
   render();
 }
+
+// ===== Zgłaszanie błędów strony do bota (samonaprawa na serwerze) =====
+// Każdy niepowtarzalny błąd najwyżej raz na dobę z tego urządzenia, max 5 na sesję. Bez danych osobowych – tylko treść błędu i ekran.
+const errSent = new Set();
+function reportError(err, src = '') {
+  try {
+    if (DEMO || !S.user) return;
+    const msg = String(err?.message || err || '').slice(0, 400);
+    if (!msg || /ResizeObserver|Script error|Load failed|NetworkError|Failed to fetch|quota|RESOURCE_EXHAUSTED|offline/i.test(msg)) return;
+    const stack = String(err?.stack || src || '').split('\n').slice(0, 6).join('\n').replace(/https?:\/\/[^/\s]+\//g, '');
+    const sig = (msg.replace(/\d+/g, 'N').slice(0, 120) + ' @ ' + ((stack.match(/([\w.-]+\.js):(\d+)/) || [])[0] || '')).trim();
+    const day = new Date().toISOString().slice(0, 10);
+    const key = 'glow.err.' + day + '.' + sig;
+    if (errSent.has(sig) || errSent.size >= 5) return;
+    errSent.add(sig);
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* brak */ }
+    addDoc(userCol('glowup_errors'), { at: Date.now(), msg, stack, sig, page: `${S.tab}${S.money && S.tab === 'money' ? '/' + S.money : ''}`, version: APP_VERSION, ua: navigator.userAgent.slice(0, 120) }).catch(() => {});
+  } catch { /* zgłaszanie nie może psuć aplikacji */ }
+}
+window.addEventListener('error', (e) => reportError(e.error || e.message, `${e.filename || ''}:${e.lineno || ''}`));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
