@@ -1,5 +1,5 @@
 // Glow – najpierw sieć, kopia w cache tylko jako zapas offline
-const CACHE = 'glow-v1.8';
+const CACHE = 'glow-v1.9';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

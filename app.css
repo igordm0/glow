@@ -1162,3 +1162,20 @@ p.quiet { font-size: 15px; }
 .nw-parts i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--blue); opacity: .55; }
 .inv-detail { color: var(--label2); }
 .goals-inv { margin: -4px 0 10px; }
+/* 1.9 – oś dnia */
+.tl { list-style: none; margin: 4px 0 0; padding: 0; position: relative; }
+.tl:before { content: ""; position: absolute; left: 55px; top: 8px; bottom: 8px; width: 1.5px; background: var(--sep); }
+.tl li { display: grid; grid-template-columns: 44px 24px 1fr; align-items: start; padding: 6px 0; }
+.tl-t { font-size: 13px; color: var(--label2); text-align: right; padding-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-dot { justify-self: center; margin-top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--card); border: 2px solid var(--tc, var(--label2)); position: relative; z-index: 1; }
+.tl-dot.t-purple { --tc: var(--purple); } .tl-dot.t-teal { --tc: var(--teal); } .tl-dot.t-green { --tc: var(--green); }
+.tl-b { display: flex; flex-direction: column; min-width: 0; }
+.tl-b b { font-weight: 600; font-size: 15px; display: flex; gap: 6px; align-items: center; }
+.tl-ic { font-size: 14px; }
+.tl-b small { color: var(--label2); font-size: 13px; }
+.tl li.is-live .tl-dot { background: var(--tc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tc) 22%, transparent); }
+.tl li.is-live b { color: var(--tc); }
+.tl li.is-fut { opacity: .5; }
+.tl-now { color: var(--blue); font-size: 13px; font-weight: 600; padding: 2px 0 !important; }
+.tl-now .tl-t { color: var(--blue); }
+.tl-now .tl-dot { width: 7px; height: 7px; margin-top: 5px; background: var(--blue); border: 0; }

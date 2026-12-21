@@ -1,7 +1,7 @@
 // ===== Glow – Dziś: jeden ekran na cały dzień =====
 import {
-  S, esc, todayISO, addDays, daysInMonth, moneyNum, moneyShort, fmt, fmt1, pageHead, registerView, ICON, plural, WD_LONG, MONTH_GEN, WD_SHORT,
-  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById, tripOn, toast, handleDbError, DEMO, userDoc,
+  S, esc, todayISO, isoDate, addDays, daysInMonth, moneyNum, moneyShort, fmt, fmt1, pageHead, registerView, ICON, plural, WD_LONG, MONTH_GEN, WD_SHORT,
+  bodyGoals, score, shiftOn, isOffDay, hrs, hFmt, rateZl, workShifts, toMin, catById, rootCat, tripOn, toast, handleDbError, DEMO, userDoc,
 } from './core.js';
 import { setDoc } from './fs.js';
 import { ring, rings3, addWater, toggleHabit, phaseBadge, habitStreak, dayOf, streak, mutateDay } from './body.js';
@@ -65,6 +65,51 @@ function insights({ b, d, g, shift, overdue, upcoming }) {
   const soon = upcoming.filter((x) => !x.paid && x.day && x.day >= n.getDate() && x.day - n.getDate() <= 3);
   if (soon.length) out.push(['📅', `${esc(soon[0].r.name)} (${moneyShort(soon[0].amount)} zł) zwykle schodzi ${soon[0].day === n.getDate() ? 'dziś' : `${soon[0].day}.`}.`]);
   return out.slice(0, 3);
+}
+
+
+// ---------- Oś dnia: wszystko z godziną w jednym miejscu (sen, praca, siłownia, wydatki, wydarzenia, zadania) ----------
+const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+function timelineHTML(today, d, shift, spentToday) {
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  const items = [];
+  if (d.sleepStart && d.sleepEnd) {
+    const st = toMin(d.sleepStart), en = toMin(d.sleepEnd);
+    items.push({ at: st > en ? -1 : st, t: d.sleepStart, ic: '😴', cls: 't-purple', title: `Sen ${fmt1(d.sleepH)} h`, sub: `${st > en ? 'od wczoraj ' : ''}do ${d.sleepEnd}` });
+    const w = [d.weightKg ? `waga ${fmt1(d.weightKg)} kg` : '', d.bodyFat ? `tłuszcz ${fmt1(d.bodyFat)}%` : ''].filter(Boolean).join(', ');
+    items.push({ at: en, t: d.sleepEnd, ic: '☀️', cls: 't-orange', title: 'Pobudka', sub: w });
+  } else if (d.weightKg) items.push({ at: 0, t: '', ic: '⚖️', cls: 't-teal', title: `Waga ${fmt1(d.weightKg)} kg`, sub: d.bodyFat ? `tłuszcz ${fmt1(d.bodyFat)}%` : '' });
+  if (shift) {
+    const a = toMin(shift.start), e = toMin(shift.end);
+    const live = nowM >= a && nowM < e;
+    items.push({ at: a, end: e, t: shift.start, ic: '💼', cls: 't-indigo', title: `Praca w DSC do ${shift.end}`, sub: live ? `zostało ${hFmt((e - nowM) / 60)}` : nowM >= e ? `${hFmt(shift.hours ?? (e - a) / 60)} · zrobione` : hFmt(shift.hours ?? (e - a) / 60) });
+  }
+  for (const v of d.gymVisits || []) if (v.start) items.push({ at: toMin(v.start), end: v.end ? toMin(v.end) : null, t: v.start, ic: '🏋️', cls: 't-pink', title: 'Siłownia', sub: v.end ? `${v.start}–${v.end} · ${Math.max(0, toMin(v.end) - toMin(v.start))} min` : 'w trakcie' });
+  for (const w of d.workouts || []) if (w.time) items.push({ at: toMin(w.time), t: w.time, ic: '💪', cls: 't-pink', title: esc(w.title || 'Trening'), sub: w.durationMin ? `${w.durationMin} min` : '' });
+  for (const e of (S.events || []).filter((x) => x.date === today)) {
+    items.push({ at: e.allDay || !e.start ? -2 : toMin(e.start), end: e.end ? toMin(e.end) : null, t: e.allDay || !e.start ? 'cały dzień' : e.start, ic: e.emoji || '📅', cls: 't-blue', title: esc(e.title || 'Wydarzenie'), sub: [e.end && !e.allDay ? `do ${e.end}` : '', e.note ? esc(e.note) : ''].filter(Boolean).join(' · ') });
+  }
+  for (const t of (S.tasks || []).filter((x) => x.due === today && x.time && x.status !== 'done')) items.push({ at: toMin(t.time), t: t.time, ic: '✅', cls: 't-green', title: esc(t.title), sub: 'zadanie' });
+  // wydatki z godziną: wpisy z bota/Apple Pay (z wyciągu nie ma godziny)
+  for (const x of spentToday) {
+    if (x.importId || !x.createdAt?.seconds) continue;
+    const c = new Date(x.createdAt.seconds * 1000);
+    if (isoDate(c) !== today) continue;
+    const at = c.getHours() * 60 + c.getMinutes();
+    items.push({ at, t: hm(at), ic: (() => { const sc = catById(x.categoryId); return (sc && sc.emoji) || rootCat(x.categoryId)?.emoji || '💳'; })(), cls: '', title: esc(prettyName(x.merchant || x.note || 'Wydatek')), sub: `${x.type === 'income' ? '+' : '−'}${moneyNum(x.amount)} zł` });
+  }
+  if (!items.length) return '';
+  items.sort((a, b) => a.at - b.at);
+  let nowPlaced = false;
+  const rows = [];
+  for (const it of items) {
+    const live = it.end != null && nowM >= it.at && nowM < it.end;
+    const fut = it.at > nowM;
+    if (fut && !nowPlaced) { rows.push(`<li class="tl-now"><span class="tl-t">${hm(nowM)}</span><span class="tl-dot"></span><span>teraz</span></li>`); nowPlaced = true; }
+    if (live) nowPlaced = true;
+    rows.push(`<li class="${live ? 'is-live' : fut ? 'is-fut' : ''}"><span class="tl-t">${it.t}</span><span class="tl-dot ${it.cls}"></span><div class="tl-b"><b><span class="tl-ic">${it.ic}</span>${it.title}</b>${it.sub ? `<small>${it.sub}</small>` : ''}</div></li>`);
+  }
+  return `<section class="card tl-card"><div class="card-head"><h2>Oś dnia</h2><span class="quiet small">${items.length} ${plural(items.length, 'wpis', 'wpisy', 'wpisów')}</span></div><ol class="tl">${rows.join('')}</ol></section>`;
 }
 
 registerView('today', {
@@ -142,6 +187,7 @@ registerView('today', {
         </button>`,
         };
         const B = {
+          os: () => timelineHTML(today, d, shift, spentToday),
           dziennik: () => `${(() => {
         if (n.getHours() < (S.ui.journalFrom ?? 18) && !d.journal) return '';
         return `<section class="card journal-card"><div class="card-head"><h2>✍️ Jedno zdanie o dziś</h2>${d.journal ? '<span class="quiet small">zapisane ✓</span>' : ''}</div>
@@ -157,7 +203,8 @@ registerView('today', {
         };
         const hide = new Set(S.ui.hidden || []);
         const wl = uiOrder(S.ui.widgets, Object.keys(W)).filter((k) => !hide.has(k));
-        const sl = uiOrder(S.ui.sections, Object.keys(B)).filter((k) => !hide.has(k));
+        let sl = uiOrder(S.ui.sections, Object.keys(B)).filter((k) => !hide.has(k));
+        if (!(S.ui.sections || []).includes('os')) sl = ['os', ...sl.filter((k) => k !== 'os')].filter((k) => !hide.has(k));
         return `${wl.length ? `<div class="widgets ${wl.length % 2 ? 'odd' : ''}">${wl.map((k) => W[k]()).join('')}</div>` : ''}
           <div class="today-sections">${sl.map((k) => B[k]()).join('')}</div>`;
       })()}
