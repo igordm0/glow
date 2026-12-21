@@ -1,6 +1,7 @@
 // ===== Glow – zależności z Twoich danych + podsumowanie miesiąca (karty) =====
 import { S, esc, todayISO, addDays, daysInMonth, moneyShort, fmt1, MONTH_GEN, rootCat, isTripCat, workShifts, hrs, rateZl, startDate } from './core.js';
 import { isFixedTx, isFixedCatM } from './money.js';
+import { permTest, holm } from './stats.js';
 
 const MONTH_NOM = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
 const WD_PL = ['w niedziele', 'w poniedziałki', 'we wtorki', 'w środy', 'w czwartki', 'w piątki', 'w soboty'];
@@ -21,7 +22,9 @@ function dayRange(from, to) { const out = []; for (let d = from; d <= to; d = ad
 
 // ---------- Zależności ----------
 /**
- * Porównuje grupy dni i zwraca wnioski z wyraźną różnicą (≥ 15%) i wystarczającą liczbą dni w każdej grupie.
+ * Porównuje grupy dni. Do wniosków trafia tylko różnica, której nie da się rozsądnie wytłumaczyć przypadkiem:
+ * test permutacyjny z poprawką na liczbę porównań (stats.js), min. 8 dni w grupie i różnica ≥ 15%.
+ * `tested` – co sprawdzono i z jakim skutkiem (też to, w czym zależności nie widać).
  * Okno: ostatnie 90 dni od startu liczenia, bez dzisiaj (dzień jeszcze trwa).
  */
 export function correlations({ from: f0, to: t0 } = {}) {
@@ -32,14 +35,15 @@ export function correlations({ from: f0, to: t0 } = {}) {
   const spend = spendByDay(from, to);
   const D = (d) => S.days[d] || {};
   const out = [];
-  const MIN = 5;
+  const MIN = 8;
+  const tests = []; // { key, name, p, text, ok } albo { key, name, few }
+  const NAMES = { 'sleep-spend': 'sen a wydatki', 'gym-spend': 'trening a wydatki', 'work-spend': 'praca a wydatki', weekend: 'weekend a wydatki', dow: 'dzień tygodnia a wydatki', 'sleep-work': 'praca a sen', 'train-fat': 'treningi a tłuszcz', 'train-kg': 'treningi a waga' };
   const compare = (key, label, groupA, groupB, nameA, nameB, fmtv = zl, unit = 'spend') => {
     const a = groupA.map((d) => (unit === 'spend' ? spend[d] || 0 : unit(d))).filter((v) => v != null);
     const b = groupB.map((d) => (unit === 'spend' ? spend[d] || 0 : unit(d))).filter((v) => v != null);
-    if (a.length < MIN || b.length < MIN) return;
+    if (a.length < MIN || b.length < MIN) { tests.push({ key, few: Math.min(a.length, b.length) }); return; }
     const ma = avg(a), mb = avg(b), p = pct(ma, mb);
-    if (Math.abs(p) < 15 || Math.max(ma, mb) === 0) return;
-    out.push({ key, strength: Math.abs(p), text: label(p, fmtv(ma), fmtv(mb), nameA, nameB), n: a.length + b.length });
+    tests.push({ key, p: permTest([a, b], key), big: Math.abs(p) >= (unit === 'spend' ? 15 : 5) && Math.max(ma, mb) > 0, text: `${label(p, fmtv(ma), fmtv(mb), nameA, nameB)} <small class="quiet">(${a.length} i ${b.length} dni)</small>` });
   };
 
   // 1. sen a wydatki tego dnia (sen zapisany pod dniem pobudki)
@@ -49,16 +53,22 @@ export function correlations({ from: f0, to: t0 } = {}) {
     : `Po krótkiej nocy wydajesz mniej (${a} vs ${b} dziennie) – tu sen nie szkodzi portfelowi.`,
   slept.filter((d) => D(d).sleepH < 7), slept.filter((d) => D(d).sleepH >= 7));
 
-  // 2. trening a wydatki
+  // 2. trening a wydatki (dopiero od pierwszego zapisanego treningu – wcześniejsze dni to brak danych, nie brak treningu)
+  const firstGym = days.find((d) => trained(D(d)));
+  const gymDays = firstGym ? days.filter((d) => d >= firstGym) : [];
   compare('gym-spend', (p, a, b) => p < 0
     ? `W dni z treningiem wydajesz <b>${a}</b>, w pozostałe <b>${b}</b> – o ${-p}% mniej.`
     : `W dni z treningiem wydajesz więcej (${a} vs ${b}) – sprawdź, czy to nie jedzenie „po siłce”.`,
-  days.filter((d) => trained(D(d))), days.filter((d) => !trained(D(d))));
+  gymDays.filter((d) => trained(D(d))), gymDays.filter((d) => !trained(D(d))));
 
   // 3. praca a wydatki
   const workSet = new Set(workShifts().map((s) => s.date));
+  // tylko dni z tygodni, na które jest grafik – bez grafiku nie wiadomo, czy dzień był wolny
+  const wk = (d) => addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7));
+  const known = new Set((S.work || []).flatMap((w) => [...(w.shifts || []).map((x) => x.date), ...(w.off || [])]).map(wk));
+  const planned = days.filter((d) => known.has(wk(d)));
   compare('work-spend', (p, a, b) => `W dni pracy w DSC wydajesz <b>${a}</b>, w wolne <b>${b}</b> (${p > 0 ? '+' : ''}${p}%).`,
-    days.filter((d) => workSet.has(d)), days.filter((d) => !workSet.has(d)));
+    planned.filter((d) => workSet.has(d)), planned.filter((d) => !workSet.has(d)));
 
   // 4. weekend a tydzień
   const dow = (d) => new Date(d + 'T12:00:00').getDay();
@@ -73,12 +83,12 @@ export function correlations({ from: f0, to: t0 } = {}) {
     const means = byDow.map(avg), all = avg(days.map((d) => spend[d] || 0));
     const top = means.indexOf(Math.max(...means));
     const p = pct(means[top], all);
-    if (p >= 30) out.push({ key: 'dow', strength: p, text: `Najwięcej wydajesz <b>${WD_PL[top]}</b>: średnio ${zl(means[top])}, czyli ${p}% ponad Twoją średnią dzienną.` });
+    tests.push({ key: 'dow', p: permTest(byDow, 'dow'), big: p >= 30, text: `Najwięcej wydajesz <b>${WD_PL[top]}</b>: średnio ${zl(means[top])}, czyli ${p}% ponad Twoją średnią dzienną.` });
   }
 
   // 6. sen przed dniem pracy
   compare('sleep-work', (p, a, b) => `Przed dniem pracy śpisz <b>${a}</b>, przed wolnym <b>${b}</b>.`,
-    slept.filter((d) => workSet.has(d)), slept.filter((d) => !workSet.has(d)), null, null, (v) => `${fmt1(v)} h`, (d) => D(d).sleepH);
+    slept.filter((d) => known.has(wk(d)) && workSet.has(d)), slept.filter((d) => known.has(wk(d)) && !workSet.has(d)), null, null, (v) => `${fmt1(v)} h`, (d) => D(d).sleepH);
 
   // 7. tygodnie z treningami a tłuszcz / waga (zmiana tydzień do tygodnia)
   const weeks = [];
@@ -90,26 +100,26 @@ export function correlations({ from: f0, to: t0 } = {}) {
   }
   for (const [k, unit, name] of [['fat', 'pkt', 'tłuszcz'], ['kg', 'kg', 'waga']]) {
     const hi = weeks.filter((w) => w.n >= 3 && w[k] != null).map((w) => w[k]), lo = weeks.filter((w) => w.n < 3 && w[k] != null).map((w) => w[k]);
-    if (hi.length >= 2 && lo.length >= 2) {
-      const a = avg(hi), b = avg(lo);
-      if (Math.abs(a - b) >= (k === 'fat' ? 0.2 : 0.2)) {
-        const f = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt1(Math.abs(v))} ${unit}`;
-        out.push({ key: 'train-' + k, strength: 40 + Math.abs(a - b) * 20, text: `W tygodniach z 3+ treningami ${name} zmienia się średnio o <b>${f(a)}</b>, a w pozostałych o <b>${f(b)}</b>.` });
-        break;
-      }
-    }
+    if (hi.length < 4 || lo.length < 4) continue; // z 2–3 tygodni nic nie wynika
+    const a = avg(hi), b = avg(lo), f = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt1(Math.abs(v))} ${unit}`;
+    tests.push({ key: 'train-' + k, p: permTest([hi, lo], 'train-' + k), big: Math.abs(a - b) >= 0.2, text: `W tygodniach z 3+ treningami ${name} zmienia się średnio o <b>${f(a)}</b>, a w pozostałych o <b>${f(b)}</b>. <small class="quiet">(${hi.length} i ${lo.length} tyg.)</small>` });
   }
-  out.sort((a, b) => b.strength - a.strength);
+  const run = tests.filter((t) => t.p != null), adj = holm(run.map((t) => t.p));
+  run.forEach((t, i) => { t.p = adj[i]; t.ok = t.big && adj[i] < 0.05; if (t.ok) out.push({ key: t.key, p: adj[i], text: t.text }); });
+  out.sort((a, b) => a.p - b.p);
+  const tested = tests.map((t) => ({ key: t.key, name: NAMES[t.key] || t.key, ok: !!t.ok, p: t.p, few: t.few }));
   const filled = days.filter((d) => spend[d] || D(d).sleepH || D(d).weightKg).length;
-  return { list: out, days: days.length, filled };
+  return { list: out, tested, days: days.length, filled };
 }
 
 export function correlationsCard() {
   const c = correlations();
-  const body = c.list.length
-    ? `<ul class="ins-list">${c.list.slice(0, 4).map((x) => `<li>${x.text}</li>`).join('')}</ul><p class="quiet small">Na podstawie ${c.days} ostatnich dni. To zależności, nie dowód przyczyny.</p>`
-    : `<p class="quiet">Zbieram dane. Pierwsze wnioski pojawią się po ok. 2–3 tygodniach pełnych dni (teraz: ${Math.min(c.filled, 21)}/21).</p>`;
-  return `<section class="card ins-card"><div class="card-head"><h2>Co działa</h2><span class="quiet small">zależności z Twoich danych</span></div>${body}</section>`;
+  const no = c.tested.filter((t) => !t.ok && t.p != null).map((t) => t.name), few = c.tested.filter((t) => t.few != null).map((t) => t.name);
+  const rest = [no.length ? `Bez wyraźnej zależności: ${no.join(', ')}.` : '', few.length ? `Za mało dni: ${few.join(', ')}.` : ''].filter(Boolean).join(' ');
+  return `<section class="card ins-card"><div class="card-head"><h2>Co działa</h2><span class="quiet small">${c.days} ostatnich dni</span></div>
+    ${c.list.length ? `<ul class="ins-list">${c.list.slice(0, 4).map((x) => `<li>${x.text}</li>`).join('')}</ul>` : '<p class="quiet">Na razie żadna różnica nie jest na tyle wyraźna, żeby wykluczyć przypadek.</p>'}
+    ${rest ? `<p class="quiet small">${rest}</p>` : ''}
+    <p class="quiet small">Pokazuję tylko to, co przeszło test na przypadek. To dalej zależność, nie dowód przyczyny.</p></section>`;
 }
 
 // ---------- Podsumowanie miesiąca ----------
