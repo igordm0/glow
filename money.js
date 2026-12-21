@@ -215,6 +215,7 @@ function renderHome() {
     ${upcomingHTML()}
     ${goalsMiniHTML()}
     ${assetsHTML()}
+    ${networthHTML()}
     </div><div class="home-col">
     <section class="panel panel-cats">
       <h2>Na co poszło</h2>
@@ -636,7 +637,7 @@ function assetsHTML() {
     const diff = a.baseValue != null && val != null ? val - a.baseValue : null;
     return `<button class="asset-row" data-asset="${a.id}">
       <span class="asset-ic">${a.emoji || '📈'}</span>
-      <span class="tx-body"><span class="tx-title">${esc(a.name)}</span><span class="tx-sub">${val == null ? 'Kliknij, żeby wpisać wartość' : diff != null ? `${invDiffHTML(diff, a.baseValue)} od ${fmtDay(a.baseDate)}${a.asOf && a.asOf !== a.baseDate ? `, zapis ${fmtDay(a.asOf)}` : ''}` : `wpisane ${fmtDay(a.asOf)}`}</span></span>
+      <span class="tx-body"><span class="tx-title">${esc(a.name)}${a.feed ? '<em class="acc-role">auto</em>' : ''}</span>${a.feed && a.detail?.length ? `<span class="tx-sub inv-detail">${a.detail.filter((d) => d.v != null).slice(0, 3).map((d) => `${esc(String(d.k).replace(/\s*\(.*\)$/, '').replace(/^★\s*/, ''))} ${moneyNum(d.v)}`).join(' · ')}</span>` : ''}<span class="tx-sub">${val == null ? 'Kliknij, żeby wpisać wartość' : diff != null ? `${invDiffHTML(diff, a.baseValue)} od ${fmtDay(a.baseDate)}${a.asOf && a.asOf !== a.baseDate ? `, zapis ${fmtDay(a.asOf)}` : ''}` : `wpisane ${fmtDay(a.asOf)}`}</span></span>
       <span class="asset-val">${val == null ? '—' : moneyNum(val)}</span></button>`;
   };
   return `<section class="panel panel-assets">
@@ -646,6 +647,37 @@ function assetsHTML() {
     ${accounts.map(accRow).join('') || '<p class="quiet">Zaimportuj wyciąg albo dodaj konto ręcznie.</p>'}
     ${inv.length ? `<details class="asset-group fold-inline"><summary class="asset-group-head"><span>Inwestycje ${withBase.length ? invDiffHTML(invDiff, invBase) : ''}</span><span>${moneyNum(invSum)} ›</span></summary>${inv.map(invRow).join('')}</details>` : ''}
     ${inv.length ? `<div class="networth"><span>Razem z inwestycjami</span><b>${moneyNum(cash + invSum)} zł</b></div>` : ''}
+  </section>`;
+}
+
+// ---------- Majątek netto w czasie (wycena serwera raz dziennie: glowup_networth) ----------
+function networthHTML() {
+  const H = S.networth || [];
+  if (!H.length) return '';
+  const last = H[H.length - 1];
+  const at = (days) => { const iso = addDays(last.date, -days); return [...H].reverse().find((h) => h.date <= iso && h.date < last.date) || null; };
+  const ch = (days) => { const p = at(days); return p?.total ? last.total - p.total : null; };
+  const chip = (d, l) => (d == null ? '' : `<span class="${d >= 0 ? 'is-in' : 'is-warn'}">${l} ${d < 0 ? '−' : '+'}${moneyNum(Math.abs(d))}</span>`);
+  const pts = H.slice(-120);
+  const W = 640, Ht = 150, P = { l: 6, r: 6, t: 10, b: 20 };
+  const vals = pts.map((h) => h.total), min = Math.min(...vals), max = Math.max(...vals);
+  const x = (i) => P.l + (pts.length < 2 ? 0.5 : i / (pts.length - 1)) * (W - P.l - P.r);
+  const y = (v) => P.t + (1 - (v - min) / (max - min || 1)) * (Ht - P.t - P.b);
+  const line = pts.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(h.total).toFixed(1)}`).join(' ');
+  const area = `${line} L${x(pts.length - 1).toFixed(1)} ${Ht - P.b} L${x(0).toFixed(1)} ${Ht - P.b} Z`;
+  const fd = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+  const parts = [['💵 Gotówka', last.cash], ['📈 XTB', last.parts?.xtb], ['🔫 Skiny CS2', last.parts?.steam],
+    ...Object.entries(last.parts || {}).filter(([k]) => !['xtb', 'steam'].includes(k)).map(([k, v]) => [k, v])].filter(([, v]) => v != null);
+  return `<section class="panel panel-networth">
+    <div class="panel-head"><h2>Majątek netto</h2><span class="quiet small">wycena ${fd(last.date)}</span></div>
+    <p class="assets-total">${splitMoney(last.total)}<span class="cur">zł</span></p>
+    <p class="nw-chg small">${[chip(ch(1), '1 d'), chip(ch(7), '7 d'), chip(ch(30), '30 d'), chip(ch(365), 'rok')].filter(Boolean).join(' · ') || '<span class="quiet">zmiany pojawią się od jutra</span>'}</p>
+    ${pts.length > 1 ? `<svg class="nw-chart" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Majątek netto w czasie">
+      <path d="${area}" class="nw-area"/><path d="${line}" class="nw-line"/>
+      <circle cx="${x(pts.length - 1)}" cy="${y(last.total)}" r="4" class="nw-dot"/>
+      <text x="${P.l}" y="${Ht - 5}">${fd(pts[0].date)}</text><text x="${W - P.r}" y="${Ht - 5}" text-anchor="end">${fd(last.date)}</text>
+    </svg>` : ''}
+    <div class="nw-parts">${parts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${moneyNum(v)}</b><i style="width:${last.total > 0 ? Math.max(0, Math.min(100, (v / last.total) * 100)) : 0}%"></i></div>`).join('')}</div>
   </section>`;
 }
 
@@ -753,6 +785,9 @@ function subGroups(list) {
 const ESSENTIAL_CATS = ['Jedzenie', 'Transport', 'Zdrowie', 'Dom i rachunki', 'Studia i nauka'];
 const ESSENTIAL_REC = (r) => r.debt || /^rachunki|ortodont/i.test(r.name);
 const cashNow = () => liveAccounts().total;
+const investNow = () => S.assets.filter((a) => a.kind !== 'account').reduce((t, a) => t + (assetValue(a) || 0), 0);
+/** Podstawa celów „z gotówki”: gotówka, a po włączeniu przełącznika także inwestycje (XTB, skiny). */
+const goalBase = () => cashNow() + (S.goalsInvest ? investNow() : 0);
 
 function variableAverages() {
   const n = new Date();
@@ -1237,13 +1272,14 @@ function goalsHTML(sim, monthlyPlan) {
   const goals = [...S.goals].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const n = new Date();
   const row = (g) => {
-    const saved = g.kind === 'cash' ? cashNow() : (g.saved || 0);
+    const saved = g.kind === 'cash' ? goalBase() : (g.saved || 0);
     const target = g.target || 0;
     const pct = target ? Math.min(1, saved / target) : 0;
     let eta = '';
     if (target && saved >= target) eta = 'Osiągnięty!';
     else if (target && g.kind === 'cash') {
-      const hit = sim.rows.find((r) => r.cashP >= target);
+      const inv = S.goalsInvest ? investNow() : 0;
+      const hit = sim.rows.find((r) => r.cashP + inv >= target);
       eta = hit ? `według planu: ${ymLabel(hit.m)}` : 'według planu: nie w ciągu 2 lat';
     } else if (target && monthlyPlan > 0) {
       const k = Math.ceil((target - saved) / monthlyPlan);
@@ -1267,12 +1303,13 @@ function goalsHTML(sim, monthlyPlan) {
       <span class="goal-body">
         <span class="goal-top"><span class="tx-title">${esc(g.name)}</span><span class="goal-nums"><b>${moneyNum(saved)}</b>${target ? ` / ${moneyNum(target)} zł` : ' zł, ustaw kwotę'}</span></span>
         <span class="meter"><i style="width:${pct * 100}%"></i></span>
-        <span class="tx-sub">${g.kind === 'cash' ? 'liczone z gotówki na kontach' : 'odłożone, wpisujesz ręcznie'}${eta ? ` · ${eta}` : ''}${need ? `<br>${need}` : ''}${faster ? `<br>${faster}` : ''}</span>
+        <span class="tx-sub">${g.kind === 'cash' ? (S.goalsInvest ? 'liczone z gotówki i inwestycji' : 'liczone z gotówki na kontach') : 'odłożone, wpisujesz ręcznie'}${eta ? ` · ${eta}` : ''}${need ? `<br>${need}` : ''}${faster ? `<br>${faster}` : ''}</span>
       </span>
     </button>`;
   };
   return `<section class="panel panel-goals">
     <div class="panel-head"><h2>Cele</h2><button class="text-btn" data-newgoal>Dodaj cel</button></div>
+    ${S.goals.some((g) => g.kind === 'cash') && investNow() ? `<div class="chips goals-inv"><button class="chip ${S.goalsInvest ? 'is-on' : ''}" data-goalsinv>📈 Licz też inwestycje (${moneyNum(investNow())} zł)</button></div>` : ''}
     <div class="goals">${goals.map(row).join('') || '<p class="quiet">Dodaj cel, np. samochód albo poduszkę bezpieczeństwa.</p>'}</div>
     ${goalPresetsHTML()}
   </section>`;
@@ -1295,7 +1332,7 @@ function funMonthly() {
 function goalsMiniHTML() {
   const goals = [...S.goals].filter((g) => g.target).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   if (!goals.length) return '';
-  const val = (g) => (g.kind === 'cash' ? cashNow() : (g.saved || 0));
+  const val = (g) => (g.kind === 'cash' ? goalBase() : (g.saved || 0));
   return `<section class="panel fold"><details>
     <summary class="fold-sum"><span class="fold-main"><b>Cele</b><small>${goals.slice(0, 3).map((g) => `${g.emoji || '🎯'} ${Math.min(100, Math.round((val(g) / g.target) * 100))}%`).join(' · ')}</small></span><span></span><span class="pay-chev">${ICON.chevR}</span></summary>
     <div class="goals-mini">${goals.map((g) => `<button class="goal-mini" data-goal="${g.id}"><span>${g.emoji || '🎯'} ${esc(g.name)}</span><b>${moneyNum(val(g))} / ${moneyNum(g.target)} zł</b><span class="meter"><i style="width:${Math.min(100, (val(g) / g.target) * 100)}%"></i></span></button>`).join('')}</div>
@@ -1392,6 +1429,10 @@ function bindExtras(v) {
   }));
   v.querySelectorAll('[data-goal]').forEach((b) => b.addEventListener('click', () => openGoalSheet(S.goals.find((g) => g.id === b.dataset.goal))));
   v.querySelectorAll('[data-newgoal]').forEach((b) => b.addEventListener('click', () => openGoalSheet(null)));
+  v.querySelectorAll('[data-goalsinv]').forEach((b) => b.addEventListener('click', () => {
+    S.goalsInvest = !S.goalsInvest; render();
+    setDoc(userDoc('meta', 'settings'), { goalsInvest: S.goalsInvest }, { merge: true }).catch(handleDbError);
+  }));
   v.querySelectorAll('[data-goalpreset]').forEach((b) => b.addEventListener('click', () => {
     const [e, n] = b.dataset.goalpreset.split('|');
     openGoalSheet(null); $('#goal-emoji').value = e; $('#goal-name').value = n; $('#goal-target').focus();

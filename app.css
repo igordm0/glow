@@ -1148,3 +1148,17 @@ p.quiet { font-size: 15px; }
 .widgets.odd > .widget:last-child { grid-column: 1 / -1; }
 .ui-compact .card, .ui-compact .panel { padding-top: 12px; padding-bottom: 12px; }
 .ui-compact .widget { min-height: 0; padding: 12px 14px; }
+/* 1.8 – majątek netto */
+.nw-chg { margin: -2px 0 6px; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.nw-chart { width: 100%; height: auto; margin: 2px 0 8px; }
+.nw-chart text { fill: var(--label2); font-size: 19px; font-family: var(--font); }
+@media (min-width: 900px) { .nw-chart text { font-size: 11px; } }
+.nw-line { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.nw-area { fill: var(--blue); opacity: .12; }
+.nw-dot { fill: var(--blue); }
+.nw-parts { display: grid; gap: 8px; }
+.nw-parts div { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: 14px; color: var(--label2); }
+.nw-parts b { color: var(--label); font-weight: 600; }
+.nw-parts i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--blue); opacity: .55; }
+.inv-detail { color: var(--label2); }
+.goals-inv { margin: -4px 0 10px; }

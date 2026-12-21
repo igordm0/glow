@@ -4,7 +4,7 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '1.7.1';
+export const APP_VERSION = '1.8';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -18,7 +18,7 @@ export const S = {
   cats: [], rules: {}, tx: [], prevTx: [], txCur: [],
   month: { y: now.getFullYear(), m: now.getMonth() },
   filter: { type: 'all', cat: null, q: '' },
-  ownName: '', imp: null, assets: [], recurring: [], prices: {},
+  ownName: '', imp: null, assets: [], recurring: [], prices: {}, networth: [], goalsInvest: false,
   plan: { targets: {}, cancel: [] }, goals: [], ignoredSubs: [], payRate: 3150,
   all: null, sumPeriod: 'last12', trend: null,
   // forma (glow up)
@@ -342,6 +342,7 @@ function applySettings(m) {
   if (m.plan) S.plan = { targets: {}, cancel: [], ...m.plan };
   if (m.ignoredSubs) S.ignoredSubs = m.ignoredSubs;
   if (m.payRate) S.payRate = m.payRate;
+  S.goalsInvest = !!m.goalsInvest;
 }
 
 function subscribeAll() {
@@ -357,6 +358,7 @@ function subscribeAll() {
   live(userCol('glowup_work'), (s) => { S.work = s.docs.map((d) => d.data()).sort((x, y) => ((x.savedAt || '') < (y.savedAt || '') ? -1 : 1)); }, true);
   live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); S.ready.days = true; }, true);
   live(userDoc('glowup_meta', 'profile'), (s) => { S.profile = s.exists() ? s.data() : {}; S.ready.profile = true; }, true);
+  live(query(userCol('glowup_networth'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.networth = s.docs.map((d) => d.data()).sort((a, b) => (a.date < b.date ? -1 : 1)); }, true);
   live(userCol('glowup_tasks'), (s) => { S.tasks = list(s); }, true);
   live(query(userCol('glowup_events'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.events = list(s).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || ''))); }, true);
   live(userCol('trips'), (s) => { S.trips = list(s).sort((a, b) => (a.from < b.from ? 1 : -1)); }, true);
