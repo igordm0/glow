@@ -4,11 +4,12 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 
 // ---------- Stan ----------
 const now = new Date();
 export const S = {
+  ui: {}, // wygląd z meta/ui (ustawiany też przez bota): kolejność i ukryte karty, kolor, zakładka startowa
   user: null,
   tab: 'today',
   money: 'overview',          // przegląd | history | plan | summary
@@ -352,6 +353,7 @@ function subscribeAll() {
   live(userCol('assets'), (s) => { S.assets = list(s); HOOKS.monthChange.forEach((f) => f('assets')); });
   live(userCol('rules'), (s) => { S.rules = {}; s.docs.forEach((d) => { S.rules[d.id] = d.data(); }); S.ready.rules = true; HOOKS.monthChange.forEach((f) => f('rules')); });
   live(userDoc('meta', 'settings'), (s) => { if (s.exists()) applySettings(s.data()); });
+  live(userDoc('meta', 'ui'), (s) => { applyUi(s.exists() ? s.data() : {}); });
   live(userCol('glowup_work'), (s) => { S.work = s.docs.map((d) => d.data()).sort((x, y) => ((x.savedAt || '') < (y.savedAt || '') ? -1 : 1)); }, true);
   live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); S.ready.days = true; }, true);
   live(userDoc('glowup_meta', 'profile'), (s) => { S.profile = s.exists() ? s.data() : {}; S.ready.profile = true; }, true);
@@ -460,3 +462,17 @@ export const ICON = {
   check: '<svg viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg>',
 };
+
+// ===== Wygląd ustawiany z bota (meta/ui) =====
+let uiStarted = false;
+export function applyUi(ui) {
+  S.ui = ui || {};
+  const root = document.documentElement;
+  if (/^#[0-9a-f]{6}$/i.test(S.ui.accent || '')) root.style.setProperty('--blue', S.ui.accent); else root.style.removeProperty('--blue');
+  root.classList.toggle('ui-compact', !!S.ui.compact);
+  if (!uiStarted) {
+    uiStarted = true;
+    if (S.ui.startTab && S.ui.startTab !== 'today' && S.tab === 'today' && !location.hash) go(S.ui.startTab);
+  }
+  render();
+}

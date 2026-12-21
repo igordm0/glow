@@ -117,47 +117,50 @@ registerView('today', {
       ${(() => { const ps = pendingSummary(); return ps ? `<button class="wr-banner" data-summary="${ps.ym}"><span>✨</span><div><b>Twój ${ps.label} w liczbach</b><small>podsumowanie miesiąca – przesuń karty</small></div></button>` : ''; })()}
       ${review ? `<button class="review-banner" data-go="money"><span>❓</span><div><b>${review} ${plural(review, 'płatność', 'płatności', 'płatności')} do potwierdzenia</b><small>wyglądają jak duplikat wpisu z banku</small></div></button>` : ''}
 
-      <div class="widgets">
-        <button class="widget w-green" data-go="money">
+      ${(() => {
+        const W = {
+          budzet: () => `<button class="widget w-green" data-go="money">
           <span class="w-label">Na dziś możesz wydać</span>
           ${b && b.monthLeft < 0 && b.perDay === 0 ? `<span class="w-big red">−${moneyShort(-b.monthLeft)}<small> zł</small></span><span class="w-sub">ponad limit miesiąca</span>`
           : b ? `<span class="w-big ${b.left < 0 ? 'red' : ''}">${b.left < 0 ? '−' : ''}${moneyShort(Math.abs(b.left))}<small> zł</small></span>
             <span class="bar thin"><i style="width:${Math.min(100, (b.todaySpent / (b.perDay || 1)) * 100)}%"></i></span>
             <span class="w-sub">wydane ${moneyShort(b.todaySpent)} z ${moneyShort(b.perDay)} zł</span>`
             : `<span class="w-big">—</span><span class="w-sub">${S.all ? 'ustaw limity w Planie' : 'liczę…'}</span>`}
-        </button>
-        <button class="widget w-indigo" data-go="week">
+        </button>`,
+          praca: () => `<button class="widget w-indigo" data-go="week">
           <span class="w-label">Praca</span>
           ${shift ? `<span class="w-big">${shift.start.replace(':00', '')}–${shift.end.replace(':00', '')}</span><span class="w-sub">${shiftStatus(shift) || hFmt(shift.hours)}</span>`
             : `<span class="w-big">${isOffDay(today) ? 'Wolne' : '—'}</span><span class="w-sub">${nextShift ? `dalej: ${WD_SHORT[new Date(nextShift.date + 'T12:00:00').getDay()]} ${nextShift.start.replace(':00', '')}–${nextShift.end.replace(':00', '')}` : 'brak grafiku'}</span>`}
-        </button>
-        <button class="widget w-purple" data-go="week">
+        </button>`,
+          sen: () => `<button class="widget w-purple" data-go="week">
           <span class="w-label">Sen</span>
           ${lastSleep ? `<span class="w-big">${fmt1(d.sleepH)}<small> h</small></span><span class="w-sub">${d.sleepStart ? `${d.sleepStart}–${d.sleepEnd}` : 'z iPhone\'a'}</span>` : '<span class="w-big">—</span><span class="w-sub">iPhone zapisze rano</span>'}
-        </button>
-        <button class="widget w-teal" data-go="body">
+        </button>`,
+          waga: () => `<button class="widget w-teal" data-go="body">
           <span class="w-label">Waga</span>
           ${wLast ? `<span class="w-big">${fmt1(S.days[wLast].weightKg)}<small> kg</small></span><span class="w-sub">${wLast === today ? 'dziś' : new Date(wLast + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}${wDiff != null ? ` · ${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmt1(Math.abs(wDiff))} w tydzień` : ''}${S.days[wLast].bodyFat ? ` · tłuszcz ${fmt1(S.days[wLast].bodyFat)}%` : ''}</span>` : '<span class="w-big">—</span><span class="w-sub">przyjdzie z wagi</span>'}
-        </button>
-      </div>
-
-      ${(() => {
-        if (n.getHours() < 18 && !d.journal) return '';
+        </button>`,
+        };
+        const B = {
+          dziennik: () => `${(() => {
+        if (n.getHours() < (S.ui.journalFrom ?? 18) && !d.journal) return '';
         return `<section class="card journal-card"><div class="card-head"><h2>✍️ Jedno zdanie o dziś</h2>${d.journal ? '<span class="quiet small">zapisane ✓</span>' : ''}</div>
           <textarea id="today-journal" rows="2" maxlength="300" placeholder="Jak minął dzień?">${esc(d.journal || '')}</textarea>
           <button class="btn btn-small" data-todayjournal>Zapisz w dzienniku</button></section>`;
-      })()}
-
-      <div class="grid-2">
-        <section class="card">
+      })()}`,
+          wydane: () => `<section class="card">
           <div class="card-head"><h2>Dziś wydane</h2><b class="num">${moneyNum(spentToday.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0))} zł</b></div>
           ${spentToday.length ? `<div class="tx-list">${spentToday.slice(0, 4).map(txRow).join('')}</div>${spentToday.length > 4 ? `<button class="link-row" data-go="money">Wszystkie (${spentToday.length}) ${ICON.chevR}</button>` : ''}` : '<p class="quiet small">Nic jeszcze. Płatności Apple Pay dopisze bot.</p>'}
-        </section>
-        <div>
-          ${pay}
-          ${tasksNow.length ? `<section class="card"><div class="card-head"><h2>Zadania</h2><span class="quiet small">${tasksNow.length}</span></div><div class="tasks">${tasksNow.slice(0, 4).map((t) => taskRow(t, { compact: true })).join('')}</div>${tasksNow.length > 4 ? `<button class="link-row" data-go="week">Więcej ${ICON.chevR}</button>` : ''}</section>` : ''}
-        </div>
-      </div>
+        </section>`,
+          subskrypcje: () => pay,
+          zadania: () => `${tasksNow.length ? `<section class="card"><div class="card-head"><h2>Zadania</h2><span class="quiet small">${tasksNow.length}</span></div><div class="tasks">${tasksNow.slice(0, 4).map((t) => taskRow(t, { compact: true })).join('')}</div>${tasksNow.length > 4 ? `<button class="link-row" data-go="week">Więcej ${ICON.chevR}</button>` : ''}</section>` : ''}`,
+        };
+        const hide = new Set(S.ui.hidden || []);
+        const wl = uiOrder(S.ui.widgets, Object.keys(W)).filter((k) => !hide.has(k));
+        const sl = uiOrder(S.ui.sections, Object.keys(B)).filter((k) => !hide.has(k));
+        return `${wl.length ? `<div class="widgets ${wl.length % 2 ? 'odd' : ''}">${wl.map((k) => W[k]()).join('')}</div>` : ''}
+          <div class="today-sections">${sl.map((k) => B[k]()).join('')}</div>`;
+      })()}
     </div>`;
   },
   bind(v) {
@@ -171,3 +174,9 @@ registerView('today', {
     });
   },
 });
+
+/** Kolejność z ustawień wyglądu (meta/ui, zmieniane też przez bota) + nowe bloki na końcu. */
+function uiOrder(pref, all) {
+  const p = (Array.isArray(pref) ? pref : []).filter((k) => all.includes(k));
+  return [...p, ...all.filter((k) => !p.includes(k))];
+}

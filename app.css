@@ -1142,3 +1142,9 @@ p.quiet { font-size: 15px; }
 .goal-mini b { font-size: 13.5px; font-weight: 600; color: var(--label2); font-variant-numeric: tabular-nums; }
 .goal-mini .meter { grid-column: 1 / -1; }
 .goal-presets { margin-top: 12px; }
+/* Dziś: sekcje w kolejności z ustawień; na szerokim ekranie dwie kolumny */
+.today-sections { display: grid; gap: 0; }
+@media (min-width: 900px) { .today-sections { grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: start; } }
+.widgets.odd > .widget:last-child { grid-column: 1 / -1; }
+.ui-compact .card, .ui-compact .panel { padding-top: 12px; padding-bottom: 12px; }
+.ui-compact .widget { min-height: 0; padding: 12px 14px; }
