@@ -59,6 +59,8 @@ registerView('money', {
       <div class="money-body m-${S.money}">${body}</div></div>`;
   },
   bind(v) {
+    v.querySelector('[data-skins] > summary')?.addEventListener('click', (e) => { e.preventDefault(); SKINS.open = !SKINS.open; render(); });
+    v.querySelector('[data-skinsall]')?.addEventListener('click', () => { SKINS.all = !SKINS.all; render(); });
     if (S.money === 'history') renderHistoryList();
     v.querySelectorAll('[data-msub]').forEach((b) => b.addEventListener('click', () => { haptic(); go('money', b.dataset.msub); }));
     v.querySelector('[data-mprev]')?.addEventListener('click', () => changeMonth(-1));
@@ -216,6 +218,7 @@ function renderHome() {
     ${goalsMiniHTML()}
     ${assetsHTML()}
     ${networthHTML()}
+    ${skinsHTML()}
     </div><div class="home-col">
     <section class="panel panel-cats">
       <h2>Na co poszło</h2>
@@ -679,6 +682,56 @@ function networthHTML() {
     </svg>` : ''}
     <div class="nw-parts">${parts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${moneyNum(v)}</b><i style="width:${last.total > 0 ? Math.max(0, Math.min(100, (v / last.total) * 100)) : 0}%"></i></div>`).join('')}</div>
   </section>`;
+}
+
+// ---------- Ceny skinów dzień po dniu (serwer zapisuje je w assets/{id}/history przy codziennej wycenie) ----------
+const SKINS = { open: false, all: false, key: '', items: null, state: 'idle' };
+/** Punkty każdego skina: cena jednej sztuki. Tylko dni z tym samym źródłem ceny co ostatni – inne źródło ma inny przelicznik. */
+export function skinSeries(days) {
+  const by = new Map();
+  for (const d of [...days].sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    for (const i of d.items || []) {
+      if (i.v == null || !(i.n > 0)) continue;
+      if (!by.has(i.k)) by.set(i.k, []);
+      by.get(i.k).push({ date: d.date, unit: i.v / i.n, value: i.v, n: i.n, src: i.src });
+    }
+  }
+  const lastDay = days.filter((d) => d.items?.length).map((d) => d.date).sort().pop();
+  return [...by].map(([name, all]) => { const last = all[all.length - 1]; return { name, last, pts: all.filter((p) => p.src === last.src) }; })
+    .filter((x) => x.last.date === lastDay) // sprzedane skiny znikają z listy
+    .sort((a, b) => b.last.value - a.last.value);
+}
+async function loadSkins(a) {
+  const key = `${a.id}|${a.feedAt || a.asOf}`;
+  if (SKINS.key === key) return;
+  SKINS.key = key; SKINS.state = 'loading';
+  try {
+    const s = await getDocs(query(userCol('assets', a.id, 'history'), where('date', '>=', addDays(todayISO(), -400))));
+    SKINS.items = skinSeries(s.docs.map((d) => d.data())); SKINS.state = 'ok';
+  } catch { SKINS.state = 'error'; }
+  render();
+}
+function spark(pts) {
+  if (pts.length < 2) return '<span class="skin-spark"></span>';
+  const v = pts.slice(-120).map((p) => p.unit), min = Math.min(...v), max = Math.max(...v), W = 72, H = 26;
+  const d = v.map((y, i) => `${i ? 'L' : 'M'}${(2 + (i / (v.length - 1)) * (W - 4)).toFixed(1)} ${(max === min ? H / 2 : 3 + (1 - (y - min) / (max - min)) * (H - 6)).toFixed(1)}`).join(' ');
+  return `<svg class="skin-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}" class="nw-line"/></svg>`;
+}
+function skinsHTML() {
+  const a = S.assets.find((x) => x.feed === 'steam');
+  if (!a) return '';
+  if (SKINS.open) loadSkins(a);
+  const L = SKINS.items || [];
+  const row = (x) => {
+    const f = x.pts[0], d = x.last.unit - f.unit, p = f.unit ? d / f.unit : 0;
+    const chg = x.pts.length < 2 ? '<span class="quiet">od dziś</span>' : `<span class="${d >= 0 ? 'is-in' : 'is-warn'}">${d < 0 ? '−' : '+'}${moneyNum(Math.round(Math.abs(d)))} (${d < 0 ? '−' : '+'}${pctFmt(Math.abs(p))}%)</span> od ${fmtDay(f.date)}`;
+    return `<div class="skin-row"><span class="tx-body"><span class="tx-title">${esc(x.name.replace(/^★\s*/, ''))}</span><span class="tx-sub">${x.last.n > 1 ? `${x.last.n} szt. · ` : ''}${chg}</span></span>${spark(x.pts)}<span class="asset-val">${moneyNum(Math.round(x.last.unit))}</span></div>`;
+  };
+  const body = SKINS.state === 'error' ? '<p class="quiet small">Nie udało się wczytać cen. Odśwież stronę.</p>'
+    : SKINS.state !== 'ok' ? '<p class="quiet small">Wczytuję…</p>'
+    : !L.length ? '<p class="quiet small">Ceny pojedynczych skinów pojawią się po następnej wycenie. Zapisują się raz dziennie.</p>'
+    : `${(SKINS.all ? L : L.slice(0, 8)).map(row).join('')}${L.length > 8 ? `<button class="text-btn" data-skinsall>${SKINS.all ? 'Pokaż mniej' : `Wszystkie (${L.length})`}</button>` : ''}<p class="quiet small">Cena za sztukę, gotówka po prowizji.</p>`;
+  return `<section class="panel panel-skins"><details class="fold-inline" data-skins ${SKINS.open ? 'open' : ''}><summary class="asset-group-head"><span>🔫 Ceny skinów</span><span>${moneyNum(assetValue(a) || 0)} ›</span></summary>${SKINS.open ? body : ''}</details></section>`;
 }
 
 // Przypomnienie o wyciągu: od 1. dnia miesiąca, dopóki saldo PKO jest sprzed końca poprzedniego miesiąca

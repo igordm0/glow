@@ -74,7 +74,9 @@ export function seedDemo() {
   const accs = [['acc_pko', 'PKO •3485', '🏦', 310646, 'PKO BP', true], ['acc_pko2', 'PKO •8064', '🏦', 30645, 'PKO BP', true], ['acc_rev', 'Revolut', '💳', 959, 'Revolut', true], ['acc_ca', 'Credit Agricole', '🏦', 86498, '', false]];
   accs.forEach(([id, name, emoji, value, bank, auto], i) => put('assets', id, { kind: 'account', name, emoji, value, bank, auto, asOf: addDays(today, -3), order: i, role: id === 'acc_pko' ? 'main' : id === 'acc_pko2' ? 'subs' : null }));
   put('assets', 'xtb', { kind: 'investment', name: 'XTB – ETF S&P 500', emoji: '📈', value: 782000, baseValue: 761000, baseDate: '2026-12-14', asOf: today, order: 5 });
-  put('assets', 'steam', { kind: 'investment', name: 'Skiny Steam', emoji: '🎮', value: 388000, baseValue: 393100, baseDate: '2026-12-14', asOf: today, order: 6 });
+  put('assets', 'steam', { kind: 'investment', name: 'Skiny Steam', emoji: '🎮', feed: 'steam', value: 388000, baseValue: 393100, baseDate: '2026-12-14', asOf: today, order: 6 });
+  const skins = [['★ Karambit | Doppler (Factory New)', 1, 182000], ['★ Sport Gloves | Vice (Field-Tested)', 1, 98000], ['AK-47 | Redline (Field-Tested)', 1, 9000], ['Skrzynia demo', 4, 1500]];
+  for (let k = 20; k >= 0; k--) { const d = addDays(today, -k); db.seed('users/demo/assets/steam/history', d, { date: d, value: 388000, items: skins.map(([n, q, v], i) => ({ k: n, n: q, v: Math.round(v * q * (1 + 0.05 * Math.sin((20 - k) / 3 + i) + (20 - k) * 0.002 * (i % 2 ? -1 : 1))), src: 'skinport' })) }); }
   put('goals', 'g1', { name: 'Poduszka bezpieczeństwa', emoji: '🛟', kind: 'cash', target: 1000000, deadline: '2027-06', order: 0 });
   put('goals', 'g2', { name: 'Samochód', emoji: '🚗', kind: 'manual', target: 2500000, saved: 150000, deadline: '2028-06', order: 1 });
 

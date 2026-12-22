@@ -1161,6 +1161,11 @@ p.quiet { font-size: 15px; }
 .nw-parts b { color: var(--label); font-weight: 600; }
 .nw-parts i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--blue); opacity: .55; }
 .inv-detail { color: var(--label2); }
+.skin-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--sep); }
+.skin-row .asset-val { min-width: 74px; text-align: right; }
+.skin-spark { width: 72px; height: 26px; }
+.skin-spark .nw-line { stroke-width: 2; }
+[data-skins] > p { margin: 10px 0 0; }
 .goals-inv { margin: -4px 0 10px; }
 /* 1.9 – oś dnia */
 .tl { list-style: none; margin: 4px 0 0; padding: 0; position: relative; }
