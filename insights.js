@@ -1,6 +1,6 @@
 // ===== Glow – zależności z Twoich danych + podsumowanie miesiąca (karty) =====
-import { S, esc, todayISO, addDays, daysInMonth, moneyShort, fmt1, MONTHS, WDAYS, rootCat, isTripCat, workShifts, hrs, rateZl, startDate, cost, longDay } from './core.js';
-import { isFixedTx, isFixedCatM } from './money.js';
+import { S, esc, todayISO, addDays, daysInMonth, moneyShort, fmt1, MONTHS, WDAYS, rootCat, isTripCat, workShifts, hrs, rateZl, startDate, cost, longDay, okWeight } from './core.js';
+import { isFixedTx, isFixedCatM, prettyName } from './money.js';
 import { permTest, holm } from './stats.js';
 
 const sumA = (a) => a.reduce((s, x) => s + x, 0);
@@ -170,13 +170,40 @@ export function summaryHTML(ym) {
   const nextTip = s.overs[0] ? `<b>${esc(s.overs[0].name)}</b> went over its limit the most, by ${zl(s.overs[0].over)}. That is the easiest place to save.`
     : s.cats[0] ? `Most went to <b>${esc(s.cats[0].name)}</b>. Cutting it by 20% leaves ${zl(s.cats[0].v * 0.2)} more a month for your goals.` : 'Set limits to have something to compare with.';
   cards.push(card('wr-next', `<p class="wr-kicker">Next month</p><p class="wr-lead">${nextTip}</p><button class="wr-close-btn" data-wrclose>Done</button>`));
-  return `<div class="wr-overlay" id="wr-overlay" role="dialog" aria-modal="true" aria-label="Month recap"><button class="wr-x" data-wrclose aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1.5 1.5l11 11M12.5 1.5l-11 11"/></svg></button>
-    <div class="wr-track">${cards.join('')}</div><div class="wr-dots">${cards.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div></div>`;
+  return overlay(cards, 'Month recap');
 }
 
+// ---------- Podsumowanie roku ----------
+export function yearSummaryHTML(y) {
+  const Y = String(y), tx = (S.all || []).filter((t) => t.date.startsWith(Y)), exp = tx.filter((t) => t.type === 'expense' && cost(t) > 0), inc = tx.filter((t) => t.type === 'income' && cost(t) > 0), E = sumA(exp.map(cost)), I = sumA(inc.map(cost)), cell = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  const group = (l, key) => { const m = new Map(); l.forEach((t) => { const k = key(t); if (!k) return; const x = m.get(k) || { name: k, v: 0, n: 0 }; x.v += cost(t); x.n++; m.set(k, x); }); return [...m.values()].sort((a, b) => b.v - a.v); };
+  const cats = group(exp, (t) => rootCat(t.categoryId).name || 'Inne'), places = group(exp.filter((t) => !isFixedTx(t)), (t) => prettyName(t.merchant || '')).filter((x) => x.n > 1), often = [...places].sort((a, b) => b.n - a.n)[0], months = group(tx.filter((t) => t.type === 'expense'), (t) => t.date.slice(0, 7)).sort((a, b) => (a.name < b.name ? -1 : 1)), dear = [...months].sort((a, b) => b.v - a.v)[0], full = months.filter((m) => m.name < todayISO().slice(0, 7)), cheap = [...full].sort((a, b) => a.v - b.v)[0], big = [...exp].sort((a, b) => cost(b) - cost(a)).slice(0, 5), mn = (k) => MONTHS[+k.slice(5) - 1];
+  const D = Object.values(S.days).filter((d) => d?.date?.startsWith(Y)).sort((a, b) => (a.date < b.date ? -1 : 1)), kg = D.filter(okWeight).map((d) => d.weightKg), sl = D.filter((d) => d.sleepH).map((d) => d.sleepH), gym = D.filter(trained).length, steps = D.filter((d) => d.steps).map((d) => d.steps), sh = workShifts(Y), J = D.filter((d) => d.journal), pick = J.length <= 4 ? J : [0, 1, 2, 3].map((i) => J[Math.floor((i / 3) * (J.length - 1))]);
+  const rated = exp.filter((t) => t.necessity), waste = sumA(rated.filter((t) => t.necessity <= 2).map(cost)), day = Object.entries(spendByDay(`${Y}-01-01`, `${Y}-12-31`)).sort((a, b) => b[1] - a[1])[0], first = tx.map((t) => t.date).sort()[0], cards = [];
+  cards.push(card('wr-intro', `<p class="wr-kicker">Your year</p><h2>${Y}</h2><div class="wr-big">${zl(E)}</div><p class="wr-sub">spent in ${exp.length} payments${first && first.slice(5, 7) !== '01' ? `, counted since ${longDay(first)}` : ''}</p>`));
+  cards.push(card('wr-money', `<p class="wr-kicker">Money</p><div class="wr-grid">${cell('Income', zl(I))}${cell('Spent', zl(E))}${cell(I >= E ? 'Saved' : 'Over income', zl(Math.abs(I - E)), I >= E ? 'pos' : 'neg')}${cell('Saving rate', `${I ? Math.round(((I - E) / I) * 100) : 0}%`)}</div>${dear ? `<p class="wr-sub">Most expensive month: <b>${mn(dear.name)}</b>, ${zl(dear.v)}${cheap && cheap !== dear ? `. Cheapest: <b>${mn(cheap.name)}</b>, ${zl(cheap.v)}` : ''}</p>` : ''}`));
+  if (cats.length) cards.push(card('wr-cats', `<p class="wr-kicker">Where it went</p><div class="wr-bars">${cats.slice(0, 6).map((x) => `<div class="wr-bar"><span>${esc(x.name)}</span><i style="--w:${Math.round((x.v / cats[0].v) * 100)}%"></i><b>${zl(x.v)}</b></div>`).join('')}</div>${often ? `<p class="wr-sub">Visited most: <b>${esc(often.name)}</b>, ${often.n} times, ${zl(often.v)}</p>` : ''}`));
+  if (big.length) cards.push(card('wr-money', `<p class="wr-kicker">Biggest payments</p><div class="wr-bars">${big.map((t) => `<div class="wr-bar"><span>${esc(prettyName(t.merchant || t.note || ''))}</span><i style="--w:${Math.round((cost(t) / cost(big[0])) * 100)}%"></i><b>${zl(cost(t))}</b></div>`).join('')}</div>${rated.length ? `<p class="wr-sub">You called <b>${zl(waste)}</b> of it not needed</p>` : ''}${day ? `<p class="wr-sub">Most expensive day: <b>${longDay(day[0])}</b>, ${zl(day[1])}</p>` : ''}`));
+  cards.push(card('wr-body', `<p class="wr-kicker">Body</p><div class="wr-grid">${cell('Workouts', gym)}${cell('Weight', kg.length ? `${fmt1(kg[0])} → ${fmt1(kg.at(-1))} kg` : '—')}${cell('Average sleep', sl.length ? `${fmt1(avg(sl))} h` : '—')}${cell('Steps a day', steps.length ? Math.round(avg(steps)).toLocaleString('pl-PL') : '—')}</div>`));
+  if (sh.length) cards.push(card('wr-sleep', `<p class="wr-kicker">Work</p><div class="wr-grid">${cell('Hours at DSC', `${fmt1(hrs(sh))} h`)}${cell('Shifts', sh.length)}${cell('Earned', zl(hrs(sh) * rateZl() * 100))}${cell('Longest shift', `${fmt1(Math.max(...sh.map((s) => s.hours || 0)))} h`)}</div>`));
+  if (pick.length) cards.push(card('wr-journal', `<p class="wr-kicker">Journal</p>${pick.map((d) => `<blockquote>${esc(d.journal)}<cite>${longDay(d.date)}</cite></blockquote>`).join('')}`));
+  cards.push(card('wr-next', `<p class="wr-kicker">${y + 1}</p><p class="wr-lead">${I > E ? `You kept <b>${zl(I - E)}</b> this year.` : `You spent <b>${zl(E - I)}</b> more than you earned.`} ${cats[0] ? `<b>${esc(cats[0].name)}</b> took the most, so that is where the next year can change the most.` : ''}</p><button class="wr-close-btn" data-wrclose>Done</button>`));
+  return cards;
+}
+const overlay = (cards, label) => `<div class="wr-overlay" id="wr-overlay" role="dialog" aria-modal="true" aria-label="${label}"><button class="wr-x" data-wrclose aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1.5 1.5l11 11M12.5 1.5l-11 11"/></svg></button>
+    <div class="wr-track">${cards.join('')}</div><div class="wr-dots">${cards.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div></div>`;
+/** Od 28 grudnia do 15 stycznia: podsumowanie kończącego się roku, dopóki nie zostanie otwarte. */
+export function pendingYear() {
+  const t = todayISO(), md = t.slice(5), y = md >= '12-28' ? +t.slice(0, 4) : md <= '01-15' ? +t.slice(0, 4) - 1 : null;
+  if (!y || !(S.all || []).some((x) => x.date.startsWith(String(y)))) return null;
+  try { if (localStorage.getItem('glow.summarySeen.' + y)) return null; } catch { /* brak */ }
+  return y;
+}
+
+/** ym: 'RRRR-MM' albo sam rok (liczba). */
 export function openSummary(ym) {
   document.getElementById('wr-overlay')?.remove();
-  document.body.insertAdjacentHTML('beforeend', summaryHTML(ym));
+  document.body.insertAdjacentHTML('beforeend', typeof ym === 'number' ? overlay(yearSummaryHTML(ym), 'Year recap') : summaryHTML(ym));
   const ov = document.getElementById('wr-overlay'), track = ov.querySelector('.wr-track'), dots = [...ov.querySelectorAll('.wr-dots i')];
   const mark = () => { const i = Math.round(track.scrollLeft / track.clientWidth); dots.forEach((d, k) => d.classList.toggle('on', k === i)); };
   track.addEventListener('scroll', mark, { passive: true }); mark();

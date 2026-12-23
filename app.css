@@ -152,7 +152,7 @@ button.row:active, .row .row-in[data-do]:active { background: var(--press); tran
 .tile.let { font-weight: 600; font-size: 16px; letter-spacing: 0; }
 .tile.let.xl { font-size: 32px; }
 .row.is-sub { padding-left: 30px; }
-.big { display: block; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.big { display: block; overflow-wrap: anywhere; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .big i { font-style: normal; font-size: 15px; font-weight: 600; color: var(--label2); margin-left: 4px; letter-spacing: -.015em; }
 .big i + i { margin-left: 3px; }
 .big.x34 { font-size: 34px; line-height: 40px; } .big.x34 i { font-size: 17px; }
@@ -453,3 +453,31 @@ button.card.hc:active { transform: scale(.975); }
 @media (max-width: 350px) { .big.x34 { font-size: 30px; } .act-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wkdots { gap: 5px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
 .ui-compact .row-in { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } .ui-compact .view, .ui-compact .page.detail { gap: 9px; }
+
+/* ---------- 2.2 ---------- */
+.lh-r { display: flex; align-items: center; gap: 8px; } .icon-btn { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: -1px; color: var(--link); } .icon-btn:active { opacity: .5; }
+.toast.has-undo { display: flex; align-items: center; gap: 14px; padding: 0 6px 0 18px; min-height: 44px; text-align: left; pointer-events: auto; } .toast.hidden { display: none; } .toast button { min-height: 44px; padding: 0 12px; color: #6CB4FF; font-weight: 600; white-space: nowrap; }
+.mini-btn { flex: none; padding: 5px 13px; border-radius: 15px; background: var(--fill); color: var(--link); font-size: 15px; line-height: 20px; font-weight: 600; }
+.stats.top0 { margin-top: 0; padding-top: 0; border-top: 0; } .stats.top0 b { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.03em; }
+.st-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #34C759; } .st-dot.old { background: #F08C00; } .st-dot.off { background: var(--fill); } .v-n { font-size: 32px; line-height: 1; }
+.row.news .row-t small { margin-top: 2px; font-size: 15px; line-height: 20px; } .row.news .row-in { padding-top: 12px; padding-bottom: 12px; } .row.news > .tile { align-self: flex-start; margin-top: 12px; }
+kbd { font: 600 13px/18px var(--font); padding: 2px 8px; border-radius: 6px; background: var(--fill); color: var(--label); letter-spacing: 0; } code.u { font-size: 13px; overflow-wrap: anywhere; }
+#find-out { display: flex; flex-direction: column; gap: 12px; }
+/* Close the Day */
+.q { display: block; margin-bottom: 10px; } .five + .q { margin-top: 18px; }
+.five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .five button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 2px 0; } .five i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--fill); font-style: normal; font-weight: 600; transition: background .2s, color .2s; } .five small { font-size: 12px; line-height: 16px; color: var(--label2); letter-spacing: 0; } .five .on i { background: #0062CC; color: #FFFFFF; } .five .on small { color: var(--label); font-weight: 600; } .five button:active i { opacity: .6; }
+/* Nawyki */
+.hab.is-on .tk i { background: #34C759; border-color: #34C759; color: #FFFFFF; }
+.hab-w { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 30px); align-items: center; row-gap: 4px; padding: 12px 10px 12px 16px; } .hab-w span { font-size: 15px; line-height: 20px; padding: 6px 8px 6px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hab-w b { text-align: center; font-size: 12px; line-height: 16px; color: var(--label2); } .hab-w .now { color: var(--link); }
+.hab-w button { display: grid; place-items: center; height: 36px; } .hab-w button i { width: 20px; height: 20px; border-radius: 50%; background: var(--fill); } .hab-w .on i { background: #34C759; }
+.hab-m { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 12px; } .hab-m button { height: 38px; border-radius: 11px; background: var(--fill); font-size: 13px; text-align: center; color: var(--label2); } .hab-m .on { background: #34C759; color: #06310F; font-weight: 600; } .hab-m .now { box-shadow: inset 0 0 0 2px var(--link); }
+/* Rok w kratkach */
+.px { display: grid; grid-template-columns: 12px repeat(31, minmax(0, 1fr)); gap: 2px; margin-top: 14px; cursor: pointer; } .px em { font-style: normal; font-size: 10px; line-height: 1; align-self: center; color: var(--label2); letter-spacing: 0; } .px i { aspect-ratio: .62; border-radius: 2.500px; background: color-mix(in srgb, var(--fill) 42%, var(--card)); }
+.px .no { background: transparent; } .z { background: color-mix(in srgb, var(--c) 10%, var(--card)) !important; } .l1 { background: color-mix(in srgb, var(--c) 30%, var(--card)) !important; } .l2 { background: color-mix(in srgb, var(--c) 52%, var(--card)) !important; } .l3 { background: color-mix(in srgb, var(--c) 76%, var(--card)) !important; } .l4 { background: var(--c) !important; }
+.px .now { box-shadow: 0 0 0 1.500px var(--label2); } .px .sel { box-shadow: 0 0 0 2px var(--label); z-index: 1; }
+.px-l { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--label2); letter-spacing: 0; } .px-l i { width: 11px; height: 11px; border-radius: 3px; }
+/* Ukryte kwoty */
+.hide-money .mk, .hide-money .mk-c .ro .big, .hide-money .mk-c .ro .ro-s, .hide-money .mk-c .gr em, .hide-money .mk-c .bars em { filter: blur(9px); user-select: none; } .hide-money small.mk, .hide-money .mk-c .gr em { filter: blur(5px); }
+.side-find { display: none; }
+@media (min-width: 900px) { .side-find { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 12px; color: var(--label2); background: var(--fill2); } .side-find svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; } .side-find span { flex: 1; } .lh-r .icon-btn { display: none; } .body-two > * { min-width: 0; } }
+.btn-soft:disabled { opacity: .35; }

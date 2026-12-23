@@ -3,12 +3,13 @@
 import {
   S, $, pad, isoDate, todayISO, addDays as addDaysCore, daysInMonth, esc, moneyNum, money, parseAmount, n1,
   catById, userCol, userDoc, toast, handleDbError, showSheet, hideSheets, render, go, back, openPage, topPage, ask, hook, setMonth, loadAll, freshAll,
-  COLORS, APP_VERSION, haptic, rootId, rootCat, subsOf, catLabel, isFixedCat, isTripCat, tripOn, tripCategoryFor, cost,
+  COLORS, APP_VERSION, haptic, rootId, rootCat, subsOf, catLabel, isFixedCat, isTripCat, tripOn, tripCategoryFor, cost, workShifts,
 } from './core.js';
 import { db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, serverTimestamp, writeBatch } from './fs.js';
 import { parseBankFile, guessCategory, merchantKey } from './importer.js';
 import { TRIP, guessPath as guessPathTree } from './cattree.js';
-import { makeBudget } from './budget.js';
+import { makeBudget, netTx } from './budget.js';
+import { cashPlan } from './cash.js';
 import { catTile, catIcon, catColor, svg } from './ui.js';
 
 export { merchantKey };
@@ -168,12 +169,17 @@ $('#tx-notfixed').addEventListener('click', async () => {
   hideSheets();
   try { await updateDoc(userDoc('transactions', t.id), { notFixed, fixedOf: null }); t.notFixed = notFixed; S.allLoadedAt = 0; freshAll(); toast(notFixed ? 'Counted as an everyday expense' : 'Matched again'); render(); } catch (e) { handleDbError(e); }
 });
-async function deleteTx(id) { try { await deleteDoc(userDoc('transactions', id)); toast('Deleted'); } catch (e) { handleDbError(e); } }
+/** Usuwa dokument i przez kilka sekund pozwala to cofnąć. */
+export async function removeDoc(path, data, label = 'Deleted') {
+  const { id, ...rest } = data, ref = userDoc(path, id);
+  try { await deleteDoc(ref); toast(label, 6000, () => setDoc(ref, rest).then(() => toast('It’s back')).catch(handleDbError)); } catch (e) { handleDbError(e); }
+}
+async function deleteTx(id) { const t = findTx(id); if (t) await removeDoc('transactions', t); }
 $('#tx-delete').addEventListener('click', async () => {
   if (!TX.editing) return;
-  if (!await ask('Delete this payment?', 'Delete Payment', 'This can’t be undone here.')) return;
+  if (!await ask('Delete this payment?', 'Delete Payment')) return;
   hideSheets(); leave('payment', TX.editing.id);
-  try { await deleteDoc(userDoc('transactions', TX.editing.id)); toast('Deleted'); } catch (e) { handleDbError(e); }
+  removeDoc('transactions', TX.editing);
 });
 
 // --- Kategoria ---
@@ -289,7 +295,7 @@ const pctFmt = (x) => (Math.round(x * 1000) / 10).toFixed(1).replace('.', ',');
 // Saldo z ostatniego wyciągu + wszystko, co wydarzyło się po nim. Operacje bez konta (szybkie wpisy z Apple Pay,
 // Discorda, ręczne) trafiają na konto „główne”, a stałe opłaty na konto wskazane przy opłacie (domyślnie „subskrypcje”).
 const ROLE_LABEL = { main: 'Everyday', subs: 'Subscriptions', save: 'Savings' };
-export function liveAccounts() {
+export function liveAccounts(withDue = true) {
   const accs = S.assets.filter((a) => a.kind === 'account' && a.value != null);
   const main = accs.find((a) => a.role === 'main') || null;
   const subs = accs.find((a) => a.role === 'subs') || main;
@@ -311,7 +317,7 @@ export function liveAccounts() {
   }
   // stałe opłaty, które jeszcze zejdą w tym miesiącu
   const n = new Date();
-  if (S.month.y === n.getFullYear() && S.month.m === n.getMonth()) {
+  if (withDue && S.month.y === n.getFullYear() && S.month.m === n.getMonth()) {
     upcomingList().filter((x) => !x.paid).forEach((x) => {
       const acc = (x.r.accountId && per.get(x.r.accountId)?.a) || subs;
       if (acc) per.get(acc.id).due += x.amount;
@@ -455,7 +461,7 @@ function subGroups(list) {
 }
 const ESSENTIAL_CATS = ['Jedzenie', 'Transport', 'Zdrowie', 'Dom i rachunki', 'Studia i nauka'];
 const ESSENTIAL_REC = (r) => r.debt || /^rachunki|ortodont/i.test(r.name);
-const cashNow = () => liveAccounts().total;
+const cashNow = () => liveAccounts(false).total;
 const investNow = () => S.assets.filter((a) => a.kind !== 'account').reduce((t, a) => t + (assetValue(a) || 0), 0);
 /** Podstawa celów „z gotówki”: gotówka, a po włączeniu przełącznika także inwestycje (XTB, skiny). */
 const goalBase = () => cashNow() + (S.goalsInvest ? investNow() : 0);
@@ -465,7 +471,7 @@ const BM = { sig: [], map: new Map(), rev: 0 };
 /** Po zmianie pojedynczego wydatku w pamięci (zanim przyjdzie z bazy). */
 export const budgetDirty = () => { BM.rev++; };
 function memo(key, fn) {
-  const sig = [S.all, S.cats, S.recurring, S.plan, S.plan.targets, S.plan.off, todayISO(), BM.rev];
+  const sig = [S.all, S.cats, S.recurring, S.plan, S.plan.targets, S.plan.off, S.plan.cancel, S.plan.skipUsual, S.work, S.assets, S.payRate, S.hoursPlan, S.spendK, todayISO(), BM.rev];
   if (sig.some((x, i) => x !== BM.sig[i])) { BM.sig = sig; BM.map.clear(); }
   if (!BM.map.has(key)) BM.map.set(key, fn());
   return BM.map.get(key);
@@ -511,29 +517,20 @@ function averagesNow() {
   return { months, rows, total: rows.reduce((s, r) => s + r.avg, 0), income: Math.round(inc.reduce((s, t) => s + cost(t), 0) / have) };
 }
 
-// Symulacja gotówki: scenariusz bazowy (jak dotąd) i z Twoimi cięciami
-function simulate(horizon, v) {
-  const n = new Date();
-  const expRec = S.recurring.filter((r) => !isIncome(r) && (r.every || 0) > 0);
-  const incRec = S.recurring.filter((r) => isIncome(r) && (r.every || 0) > 0);
-  const oneOff = S.recurring.filter((r) => !r.every);
-  const cancelled = new Set(S.plan.cancel || []);
-  const targetOf = (row) => S.plan.targets?.[row.id] || row.avg; // zero = brak limitu
-  const dailyBase = v.total;
-  const dailyPlan = v.rows.reduce((s, r) => s + Math.min(targetOf(r), r.avg), 0);
-  let cashB = cashNow(), cashP = cashNow();
-  const rows = [];
-  for (let i = 1; i <= horizon; i++) {
-    const m = ym(new Date(n.getFullYear(), n.getMonth() + i, 1));
-    const fixedB = expRec.filter((r) => recActive(r, m)).reduce((s, r) => s + recMonthly(r), 0);
-    const fixedP = expRec.filter((r) => recActive(r, m) && !cancelled.has(r.id)).reduce((s, r) => s + recMonthly(r), 0);
-    const once = oneOff.filter((r) => r.startsOn === m).reduce((s, r) => s + r.amount, 0);
-    const inc = incRec.length ? incRec.filter((r) => recActive(r, m)).reduce((s, r) => s + recMonthly(r), 0) : v.income;
-    cashB += inc - fixedB - once - dailyBase;
-    cashP += inc - fixedP - once - dailyPlan;
-    rows.push({ m, inc, fixedB, fixedP, once, outB: fixedB + once + dailyBase, outP: fixedP + once + dailyPlan, resP: inc - fixedP - once - dailyPlan, cashB, cashP });
-  }
-  return { rows, dailyBase, dailyPlan };
+// ---------- Prognoza gotówki: wspólny silnik z serwerem (cash.js) ----------
+/** Cała prognoza: { usual, limits, daily, hours, typical, home }. moves – próba przesunięcia wydatku, nic nie zapisuje. */
+export function cashNowPlan(moves = null) {
+  const base = memo('cash', () => cashPlan({
+    today: todayISO(), cash: cashNow(), tx: netTx(S.all || [], S.cats), cats: S.cats, recs: S.recurring, shifts: workShifts(), offs: (S.work || []).flatMap((w) => w.off || []), payRate: S.payRate || 3150, hoursPlan: S.hoursPlan, months: 24,
+    cancel: S.plan.cancel || [], budget: budgetFor(), keyOf: merchantKey, fallbackPay: variableAverages().income, skipUsual: S.plan.skipUsual || [], k: S.spendK || 1,
+  }));
+  return moves ? { ...base, ...base.withMoves(moves) } : base; // próba przesunięcia nie liczy średnich od nowa, więc kilkadziesiąt wariantów idzie od razu
+}
+/** Symulacja w kształcie, którego używają cele, plan i rok: B – jak zwykle, P – z limitami i wyłączonymi subskrypcjami. */
+function simulate() {
+  const c = cashNowPlan();
+  const rows = c.usual.slice(1).map((b, i) => { const p = c.limits[i + 1]; return { m: b.m, inc: b.inc, fixedB: b.bills, fixedP: p.bills, once: b.once, outB: b.bills + b.once + b.daily, outP: p.bills + p.once + p.daily, resP: p.net, cashB: b.end, cashP: p.end }; });
+  return { rows, dailyBase: c.daily.usual, dailyPlan: c.daily.limits };
 }
 
 /** Co się zmieniło w planie względem bazy. Zapis całego planu z pamięci telefonu przywracał limity usunięte w międzyczasie gdzie indziej (bot, drugi telefon). */
@@ -601,7 +598,7 @@ $('#rec-save').addEventListener('click', async () => {
 $('#rec-delete').addEventListener('click', async () => {
   if (!REC.editing || !await ask(`Delete “${REC.editing.name}”?`, 'Delete', 'Past payments stay in your history.')) return;
   hideSheets(); leave('recurring', REC.editing.id);
-  try { await deleteDoc(userDoc('recurring', REC.editing.id)); toast('Deleted'); } catch (e) { handleDbError(e); }
+  removeDoc('recurring', REC.editing);
 });
 
 // ---------- Kurs krypto (CoinGecko) – dla pozycji z polem coin ----------
@@ -658,6 +655,14 @@ function upcomingList() {
     items.push({ r, amount: r.every === 12 || !r.every ? r.amount : r.amount, paid: !!paidTx, paidTx, day });
   }
   return items.sort((a, b) => (a.paid - b.paid) || (a.day ?? 99) - (b.day ?? 99));
+}
+/** Opłaty z ustalonym albo zwykłym dniem, które wypadają danego dnia i nie są jeszcze zapłacone: [{ r, day }]. Do kalendarza. */
+export function dueOn(date) {
+  const m = date.slice(0, 7), d = +date.slice(8, 10), dim = daysInMonth(+m.slice(0, 4), +m.slice(5, 7) - 1); if (date < todayISO()) return [];
+  return memo(`due${date}`, () => S.recurring.filter((r) => !isIncome(r) && (((r.every || 0) === 1 && recActive(r, m)) || (!r.every && r.startsOn === m && r.day))).map((r) => {
+    const last = r.day ? null : (S.all || []).filter((t) => t.date < `${m}-01` && recMatches(r, t)).sort((a, b) => (a.date < b.date ? 1 : -1))[0], day = Math.min(r.day || +(last?.date.slice(8, 10) || 0), dim);
+    return { r, day };
+  }).filter((x) => x.day === d && !(S.all || []).some((t) => t.date.startsWith(m) && recMatches(x.r, t))));
 }
 // ---------- Wykrywanie nowych subskrypcji ----------
 const SUB_WORDS = /\b(one|prime|premium|plus|pro|subscription|abonament|membership|pass|music|tv|cloud)\b/i;
@@ -737,7 +742,7 @@ $('#goal-save').addEventListener('click', async () => {
 $('#goal-delete').addEventListener('click', async () => {
   if (!GOAL.editing || !await ask(`Delete “${GOAL.editing.name}”?`, 'Delete Goal')) return;
   hideSheets(); leave('goal', GOAL.editing.id);
-  try { await deleteDoc(userDoc('goals', GOAL.editing.id)); toast('Deleted'); } catch (e) { handleDbError(e); }
+  removeDoc('goals', GOAL.editing);
 });
 
 // ---------- Edycja średnich wpływów ----------
@@ -885,28 +890,8 @@ async function runImport() {
 }
 
 // ---------- Eksport ----------
-async function exportData() {
-  try {
-    toast('Preparing a copy…');
-    const [txs, cats, rules] = await Promise.all([getDocs(userCol('transactions')), getDocs(userCol('categories')), getDocs(userCol('rules'))]);
-    const plain = (snap) => snap.docs.map((d) => {
-      const o = { id: d.id, ...d.data() };
-      for (const k of ['createdAt', 'updatedAt']) if (o[k]?.toDate) o[k] = o[k].toDate().toISOString();
-      return o;
-    });
-    const data = { exportedAt: new Date().toISOString(), version: APP_VERSION, categories: plain(cats), rules: plain(rules), transactions: plain(txs) };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `finanse-kopia-${todayISO()}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  } catch (e) { handleDbError(e); }
-}
-
-
 export {
   isFixedCat as isFixedCatM, findTx, deleteTx, prettyName, resolveReview, openTxSheet, openCatSheet, openAssetSheet, openRecSheet, openGoalSheet, assetSort, ROLE_LABEL, assetValue, cashNow, investNow, goalBase,
   INV, loadInv, ICON_URL, TOP_SKINS, pctFmt, ym, monthsLeft, recMonthly, recActive, isIncome, limitOff, subGroups, ESSENTIAL_REC, ESSENTIAL_CATS, variableAverages, simulate, savePlan,
-  recMatches, isFixedTx, recOf, CAT_FOR_REC, upcomingList, detectSubs, GOAL_PRESETS, goalPresets, funMonthly, mainIncome, saveIncome, summaryPeriods, dayDiff, startImport, runImport, exportData, loadPrices, isCurrentMonth,
+  recMatches, isFixedTx, recOf, CAT_FOR_REC, upcomingList, detectSubs, GOAL_PRESETS, goalPresets, funMonthly, mainIncome, saveIncome, summaryPeriods, dayDiff, startImport, runImport, loadPrices, isCurrentMonth,
 };

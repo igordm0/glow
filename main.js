@@ -6,7 +6,7 @@ try {
   if (DEMO) { const { seedDemo } = await import('./demo.js'); seedDemo(); document.body.classList.add('is-demo'); }
   const core = await import('./core.js');
   await Promise.all([import('./money.js'), import('./money-ui.js'), import('./body.js'), import('./week.js')]);
-  await Promise.all([import('./today.js'), import('./more.js'), import('./add.js')]);
+  await Promise.all([import('./today.js'), import('./more.js'), import('./add.js'), import('./cash-ui.js'), import('./daily.js'), import('./search.js')]);
   // przełączanie zakładek
   // kliknięcie zakładki zawsze wraca do „teraz”: bieżący tydzień / bieżący miesiąc / dzisiejszy dzień
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
@@ -17,7 +17,7 @@ try {
     if (t === core.S.tab && !core.S.stack.length) { core.renderNow(); window.scrollTo({ top: 0, behavior: 'smooth' }); } else core.go(t);
   }));
   document.getElementById('backdrop').addEventListener('click', core.hideSheets);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') core.hideSheets(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('sheet-open')) { e.stopImmediatePropagation(); core.hideSheets(); } }, true);
   // ?tab=money itp. (np. z ikony na ekranie głównym)
   const p = new URLSearchParams(location.search).get('tab');
   if (['today', 'money', 'body', 'week'].includes(p)) core.S.tab = p;

@@ -127,9 +127,9 @@ export function goalTile(g, cls) {
 // ---------- Kwoty ----------
 /** Bez groszy: 2 550 */
 export const mr = (g) => moneyShort(Math.round((g || 0) / 100) * 100);
-export const zl = (g) => `${moneyNum(g)} zł`;
-export const zr = (g) => `${mr(g)} zł`;
-export const signedZl = (g, round) => `${g < 0 ? '−' : '+'}${round ? mr(Math.abs(g)) : moneyNum(Math.abs(g))} zł`;
+export const zl = (g) => `${moneyNum(g)}\u00a0zł`;
+export const zr = (g) => `${mr(g)}\u00a0zł`;
+export const signedZl = (g, round) => `${g < 0 ? '−' : '+'}${round ? mr(Math.abs(g)) : moneyNum(Math.abs(g))}\u00a0zł`;
 export const pct1 = (x) => `${x < 0 ? '−' : '+'}${(Math.round(Math.abs(x) * 1000) / 10).toFixed(1).replace('.', ',')}%`;
 export const tone = (x) => (x > 0 ? 'is-in' : x < 0 ? 'is-warn' : '');
 /** 6 h 42 min z liczby godzin */

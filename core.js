@@ -5,7 +5,7 @@ import {
 import { matchRefunds } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.1.3';
+export const APP_VERSION = '2.2.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -19,7 +19,7 @@ export const S = {
   month: { y: now.getFullYear(), m: now.getMonth() },
   filter: { type: 'all', cat: null, q: '' },
   ownName: '', imp: null, assets: [], recurring: [], prices: {}, networth: [], goalsInvest: false,
-  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, // planDb: plan tak, jak ostatnio przyszedł z bazy
+  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, hoursPlan: {}, spendK: 1, owed: [], // hoursPlan i spendK wspólne z botem // planDb: plan tak, jak ostatnio przyszedł z bazy
   all: null, sumPeriod: 'last12', trend: null,
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
@@ -48,10 +48,10 @@ export const ym = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const moneyNum = (g) => {
   const v = Math.abs(Math.round(g || 0));
-  const int = String(Math.floor(v / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const int = String(Math.floor(v / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${(g || 0) < 0 ? '−' : ''}${int},${String(v % 100).padStart(2, '0')}`;
 };
-export const money = (g) => `${moneyNum(g)} zł`;
+export const money = (g) => `${moneyNum(g)}\u00a0zł`;
 /** Kwota bez groszy, gdy są zerowe: 1 250 zł */
 export const moneyShort = (g) => { const s = moneyNum(g); return s.endsWith(',00') ? s.slice(0, -3) : s; };
 export const splitMoney = (g) => { const [int, dec] = moneyNum(g).split(','); return `${int}<span class="dec">,${dec}</span>`; };
@@ -107,9 +107,12 @@ export const userDoc = (...p) => doc(db, 'users', S.user.uid, ...p);
 
 // ---------- Toast ----------
 let toastTimer;
-export function toast(msg, ms = 2200) {
+/** Krótki komunikat; undo – funkcja, która cofa zmianę (pokazuje przycisk Undo). */
+export function toast(msg, ms = 2200, undo = null) {
   const t = $('#toast');
   t.textContent = msg;
+  if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { haptic(); t.classList.remove('show'); setTimeout(() => t.classList.add('hidden'), 250); undo(); }; t.append(b); ms = Math.max(ms, 6000); }
+  t.classList.toggle('has-undo', !!undo);
   t.classList.remove('hidden');
   requestAnimationFrame(() => t.classList.add('show'));
   clearTimeout(toastTimer);
@@ -168,6 +171,8 @@ const TAB_TITLES = { today: 'Summary', money: 'Money', body: 'Body', week: 'Cale
 
 const BEFORE = [];
 export const beforeRender = (fn) => BEFORE.push(fn);
+const AFTER = [];
+export const afterRender = (fn) => AFTER.push(fn);
 let renderQueued = false, renderWaiting = false;
 /** Nie przerysowuj, gdy Igor właśnie coś wpisuje na ekranie – zrób to po wyjściu z pola. */
 const typing = () => { const a = document.activeElement; return !!a && $('#view')?.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/checkbox|radio|file|month/.test(a.type))); };
@@ -202,6 +207,7 @@ export function renderNow() {
     v.innerHTML = def.render();
     def.bind?.(v);
   }
+  AFTER.forEach((f) => f(v));
 }
 
 /** „Rata za telefon – płatna 27. dnia miesiąca” → nazwa „Rata za telefon” i termin 27. w podpisie. Zapis w edycji utrwala to w bazie. */
@@ -448,6 +454,7 @@ function applySettings(m) {
   if (m.plan) { S.planDb = JSON.parse(JSON.stringify(m.plan)); S.plan = { targets: {}, cancel: [], ...m.plan }; }
   if (m.ignoredSubs) S.ignoredSubs = m.ignoredSubs;
   if (m.payRate) S.payRate = m.payRate;
+  S.hoursPlan = m.hoursPlan || {}; S.spendK = m.spendK > 0.5 && m.spendK < 2 ? m.spendK : 1;
   S.goalsInvest = !!m.goalsInvest;
 }
 
@@ -461,6 +468,7 @@ function subscribeAll() {
   live(userCol('rules'), (s) => { S.rules = {}; s.docs.forEach((d) => { S.rules[d.id] = d.data(); }); S.ready.rules = true; HOOKS.monthChange.forEach((f) => f('rules')); });
   live(userDoc('meta', 'settings'), (s) => { if (s.exists()) applySettings(s.data()); });
   live(userDoc('meta', 'wishlist'), (s) => { S.wishes = s.exists() ? s.data().items || [] : []; }, true);
+  live(userDoc('meta', 'owed'), (s) => { S.owed = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'ui'), (s) => { applyUi(s.exists() ? s.data() : {}); });
   live(userCol('glowup_work'), (s) => { S.work = s.docs.map((d) => d.data()).sort((x, y) => ((x.savedAt || '') < (y.savedAt || '') ? -1 : 1)); }, true);
   live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); scaleFrom = Object.values(S.days).filter((d) => d.weightSource && d.date).map((d) => d.date).sort()[0] || null; S.ready.days = true; }, true);

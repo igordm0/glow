@@ -1,8 +1,8 @@
 // ===== Glow – Settings i ekrany pomocnicze =====
 import { S, $, esc, fmt, registerPage, onAction, userDoc, userCol, toast, handleDbError, APP_VERSION, DEMO, ask, startDate, isLive, todayISO, showSheet, hideSheets, fmtDay, longDay, n1, initials } from './core.js';
 import { setDoc, addDoc, updateDoc, deleteDoc, getDocs, query, where, writeBatch, db, serverTimestamp, signOutUser } from './fs.js';
-import { exportData } from './money.js';
 import { COL, tile, to, act, row, list, card, sec, note, pill, wide, empty, onChange } from './ui.js';
+import { staleBanks } from './cash-ui.js';
 
 registerPage('settings', {
   title: 'Settings',
@@ -11,6 +11,7 @@ registerPage('settings', {
       ${list([
         row({ t: 'Categories', lead: tile('tag', COL.orange), attrs: to('categories') }),
         row({ t: 'Bank Statements', lead: tile('down', COL.green), attrs: to('statements') }),
+        row({ t: 'Data Sources', v: staleBanks().length ? 'Check' : 'Fresh', lead: tile('cloud', COL.blue), attrs: to('sources') }),
         row({ t: 'Trips', v: S.trips.filter((t) => !t.cancelled && (t.to || '9999') >= todayISO()).length || '', lead: tile('plane', '#32ADE6'), attrs: to('trips') }),
         row({ t: 'Notes for the Bot', lead: tile('book', COL.orange), attrs: to('context') }),
       ])}
@@ -21,15 +22,16 @@ registerPage('settings', {
       ${list([
         row({ t: 'iPhone Widget', lead: tile('phone', COL.dark), attrs: to('widget') }),
         row({ t: 'Apple Pay Shortcut', lead: tile('card', COL.dark), attrs: to('applepay') }),
-        row({ t: 'Backup', sub: 'All payments in one file', lead: tile('doc', COL.blue), attrs: act('export'), chev: true }),
+        row({ t: 'Shortcuts and Links', lead: tile('bolt', COL.dark), attrs: to('keys') }),
+        row({ t: 'Export', lead: tile('doc', COL.blue), attrs: to('export') }),
       ])}
-      ${list([row({ t: isLive() ? 'Counting since' : 'Counting starts', v: longDay(startDate()) }), row({ t: 'Version', v: `${APP_VERSION}${DEMO ? ' demo' : ''}` })])}
+      ${list([`<label class="row">${tile('shield', COL.gray)}<span class="row-in"><span class="row-t">Hide amounts<small>For the bus or the office</small></span><input type="checkbox" class="switch" data-change="hide" ${S.hide ? 'checked' : ''}></span></label>`])}
+      ${list([row({ t: isLive() ? 'Counting since' : 'Counting starts', v: longDay(startDate()) }), row({ t: 'What’s New', v: `${APP_VERSION}${DEMO ? ' demo' : ''}`, attrs: to('news') })])}
       ${wide(DEMO ? 'Leave Demo' : 'Sign Out', act('logout'), 'is-danger')}
       ${note('Your data from the bank, the bot and this app lives in one database that only you can see.')}`;
   },
 });
 onAction('logout', async () => { if (DEMO || await ask('Sign out of Glow?', 'Sign Out')) signOutUser(); });
-onAction('export', () => exportData());
 onChange('ownName', (v) => { S.ownName = v.trim(); setDoc(userDoc('meta', 'settings'), { ownName: S.ownName }, { merge: true }).then(() => toast('Saved')).catch(handleDbError); });
 
 // ---------- Wyjazdy ----------

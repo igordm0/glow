@@ -3,10 +3,11 @@ import {
   S, $, $$, esc, pad, todayISO, addDays, dayDiff, dowOf, MONTHS, WDAYS, WD, fmtDay, longDay, dayName, n1, fmt, fmt1, registerView, registerPage, onAction, setParams, render, renderNow, userCol, userDoc, toast, handleDbError,
   showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount, cost, topPage,
 } from './core.js';
-import { addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from './fs.js';
+import { addDoc, setDoc, updateDoc, serverTimestamp } from './fs.js';
 import { mutateDay } from './body.js';
 import { payRow } from './money-ui.js';
-import { COL, tile, svg, zl, zr, hm, to, act, big, row, list, card, sec, note, pill, wide, link, empty, seg, stats, head, chart, onChange } from './ui.js';
+import { dueOn, removeDoc } from './money.js';
+import { COL, tile, recTile, svg, zl, zr, hm, to, act, big, row, list, card, sec, note, pill, wide, link, empty, seg, stats, head, chart, onChange } from './ui.js';
 
 // ---------- Daty tygodnia ----------
 export const mondayOf = (iso) => addDays(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7));
@@ -67,9 +68,9 @@ export function openTaskSheet(t, pre = {}) {
   TK.editing = t || null;
   TK.steps = JSON.parse(JSON.stringify(t?.steps || []));
   $('#tk-title-h').textContent = t ? 'Task' : 'New Task';
-  $('#tk-title').value = t?.title || '';
+  $('#tk-title').value = t?.title || pre.title || '';
   $('#tk-due').value = t?.due || pre.due || '';
-  $('#tk-time').value = t?.time || '';
+  $('#tk-time').value = t?.time || pre.time || '';
   $('#tk-area').value = t?.area && t.area !== 'inne' ? t.area : '';
   setPrio(t?.priority || 'średni');
   renderSteps();
@@ -77,7 +78,7 @@ export function openTaskSheet(t, pre = {}) {
   $('#tk-tomorrow').classList.toggle('hidden', !t || t.status !== 'open');
   $('#tk-info').textContent = t ? [t.createdDate ? `Added ${longDay(t.createdDate)}` : '', t.postponed ? `moved ${n1(t.postponed, 'time')}` : '', t.status === 'done' && t.doneDate ? `done ${longDay(t.doneDate)}` : ''].filter(Boolean).join(', ') : 'Set a time and the bot will remind you.';
   showSheet($('#task-sheet'));
-  if (!t) setTimeout(() => $('#tk-title').focus(), 60);
+  if (!t && !pre.title) setTimeout(() => $('#tk-title').focus(), 60);
 }
 $('#tk-cancel').addEventListener('click', hideSheets);
 $('#tk-save').addEventListener('click', async () => {
@@ -107,7 +108,7 @@ $('#tk-tomorrow').addEventListener('click', async () => {
 $('#tk-delete').addEventListener('click', async () => {
   const t = TK.editing; if (!t || !await ask('Delete this task?', 'Delete Task', t.title)) return;
   hideSheets();
-  try { await deleteDoc(userDoc('glowup_tasks', t.id)); toast('Deleted'); } catch (e) { handleDbError(e); }
+  removeDoc('glowup_tasks', t);
 });
 
 // ---------- Plan tygodnia (układa go bot; statusy zapisane po polsku) ----------
@@ -181,6 +182,7 @@ const eventsOn = (d) => S.events.filter((e) => e.date === d);
 const tasksOn = (d) => S.tasks.filter((t) => (t.status === 'open' ? t.due === d || (d === todayISO() && t.due && t.due < d) : t.doneDate === d && t.due)).sort((a, b) => (a.status === b.status ? (a.time || '99').localeCompare(b.time || '99') : a.status === 'open' ? -1 : 1));
 const shiftRow = (s) => row({ t: 'Work', sub: s.date === todayISO() ? `DSC, ${shiftStatus(s).toLowerCase()}` : `DSC, ${hFmt(s.hours)}`, v: `${s.start} – ${s.end}`, lead: tile('work', COL.indigo), attrs: to('work') });
 const eventRow = (e) => row({ t: esc(e.title), sub: e.note ? esc(e.note) : 'Event', v: e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? ` – ${e.end}` : ''}`, lead: tile('cal', COL.green), attrs: act('editEvent', { id: e.id }), chev: true });
+const billRow = (b) => row({ t: esc(b.r.name), sub: 'Bill due', v: zl(b.r.amount), lead: recTile(b.r), attrs: to('recurring', { id: b.r.id }) });
 const tripOnDay = (d) => S.trips.find((t) => t.from <= d && d <= (t.to || '9999') && !t.cancelled);
 onAction('editEvent', ({ id }) => openEventSheet(S.events.find((e) => e.id === id)));
 onAction('newEvent', ({ date }) => openEventSheet(null, date));
@@ -199,12 +201,12 @@ registerView('week', {
       cells.push(`<button class="cd ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''}" aria-label="${longDay(d)}${what.length ? `, ${what.join(', ')}` : ''}"${act('calDay', { d })}><b>${+d.slice(8)}</b><span>${s ? `<i style="--c:${COL.indigo}"></i>` : ''}${g ? `<i style="--c:${COL.pink}"></i>` : ''}${t ? `<i style="--c:${COL.orange}"></i>` : ''}${e ? `<i style="--c:${COL.green}"></i>` : ''}</span></button>`);
     }
     const s = shiftOn(sel), sp = sel <= today ? daySpent(sel) : 0, dd = S.days[sel], tr = tripOnDay(sel), sh = workShifts(key), H = hrs(sh);
-    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), s && shiftRow(s), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
+    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), s && shiftRow(s), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...dueOn(sel).map(billRow), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
     return `${head(MONTHS[S.calMonth.m], { over: String(S.calMonth.y), right: arrows('calMove') })}
       ${card(`<div class="cal"><div class="cal-w">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<span>${WD[i]}</span>`).join('')}</div><div class="cal-g">${cells.join('')}</div></div>`)}
       ${sec(dayName(sel), sp ? `<span class="sec-v">${zl(sp)} spent</span>` : '')}
       ${list([...rows, !rows.length && row({ t: `<span class="dim">${isOffDay(sel) ? 'Day off, nothing planned' : 'Nothing planned'}</span>` }), row({ t: 'Day Details', attrs: to('day', { date: sel }), cls: 'is-link' })])}
-      ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), attrs: to('work') }), row({ t: 'All tasks', v: `${openTasks().length}`, attrs: to('tasks') }), key <= today.slice(0, 7) && row({ t: 'Month recap', attrs: act('recap', { ym: key }), chev: true })])}`;
+      ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), attrs: to('work') }), row({ t: 'All tasks', v: `${openTasks().length}`, attrs: to('tasks') }), row({ t: 'Year, day by day', attrs: to('yearmap', { y: Math.min(S.calMonth.y, +today.slice(0, 4)) }) }), key <= today.slice(0, 7) && row({ t: 'Month recap', attrs: act('recap', { ym: key }), chev: true })])}`;
   },
 });
 
@@ -229,6 +231,7 @@ registerPage('day', {
       ${past ? list([row({ t: 'Journal', sub: dd.journal ? esc(dd.journal) : date === today ? 'How was your day?' : 'Add a sentence about this day', lead: tile('book', COL.orange), attrs: act('journal', { d: date }), chev: true, cls: 'long' })]) : ''}
       ${T.length ? sec('Schedule', link('Add', act('newEvent', { date }))) + list(T.map((x) => x[1])) : sec('Schedule', link('Add', act('newEvent', { date }))) + card('<p class="ch-empty">Nothing planned</p>')}
       ${sec('Tasks', link('Add', act('newTask', { due: date })))}${tasks.length ? list(tasks.map((t) => taskRow(t, t.due < date))) : card('<p class="ch-empty">No tasks</p>')}
+      ${dueOn(date).length ? sec('Bills') + list(dueOn(date).map(billRow)) : ''}
       ${past || tx.length ? sec('Payments', sp ? `<span class="sec-v">${zl(sp)}</span>` : '') + (tx.length ? list(tx.map((t) => payRow(t))) : card('<p class="ch-empty">Nothing spent</p>')) : ''}
       ${body.length ? sec('Body') + list(body) : ''}
       ${meals.length ? sec('Food', dd.kcal ? `<span class="sec-v">${fmt(dd.kcal)} kcal</span>` : '') + list(meals.map((m) => row({ t: esc(m.name), sub: esc(m.type || ''), v: m.kcal ? `${fmt(m.kcal)} kcal` : '' }))) : ''}
@@ -287,7 +290,7 @@ $('#ev-save').addEventListener('click', async () => {
 $('#ev-delete').addEventListener('click', async () => {
   if (!EV.editing || !await ask('Delete this event?', 'Delete Event', EV.editing.title)) return;
   hideSheets();
-  try { await deleteDoc(userDoc('glowup_events', EV.editing.id)); toast('Deleted'); } catch (e) { handleDbError(e); }
+  removeDoc('glowup_events', EV.editing);
 });
 // --- Wklejanie grafiku (ten sam format co w bocie) ---
 const DAYMAP = { mo: 0, mon: 0, pn: 0, pon: 0, tu: 1, tue: 1, tues: 1, wt: 1, wto: 1, we: 2, wed: 2, sr: 2, 'śr': 2, sro: 2, 'śro': 2, th: 3, thu: 3, thur: 3, thurs: 3, cz: 3, czw: 3, fr: 4, fri: 4, pt: 4, pia: 4, 'pią': 4, sa: 5, sat: 5, so: 5, sob: 5, su: 6, sun: 6, nd: 6, nie: 6, ndz: 6 };
