@@ -157,7 +157,7 @@ button.row:active, .row .row-in[data-do]:active { background: var(--press); tran
 .stats b { display: block; margin-top: 1px; font-variant-numeric: tabular-nums; }
 
 /* Karty w stylu Zdrowia */
-.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.grid2 { display: grid; grid-auto-flow: dense; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .grid2 > * { min-width: 0; }
 .grid2 > .w2 { grid-column: 1 / -1; }
 .hc { display: block; width: 100%; padding: 14px 16px 16px; text-align: left; transition: transform .25s cubic-bezier(.3, .7, .3, 1), background .25s; }

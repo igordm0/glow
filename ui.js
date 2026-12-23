@@ -258,5 +258,5 @@ document.addEventListener('change', (e) => { const el = e.target.closest?.('[dat
 document.addEventListener('focusin', (e) => { if (e.target.matches?.('.num-in')) setTimeout(() => e.target.select?.(), 0); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.num-in')) e.target.blur(); });
 // na komputerze etykieta miesiąca otwiera kalendarz po kliknięciu w dowolne miejsce
-document.addEventListener('click', (e) => { const i = e.target.closest?.('.mpick input'); if (i) { try { i.showPicker?.(); } catch { /* iOS otwiera sam */ } } });
+document.addEventListener('click', (e) => { const i = e.target.closest?.('.mpick input'); if (i && window.matchMedia('(pointer: fine)').matches) { try { i.showPicker?.(); } catch { /* iOS otwiera sam */ } } });
 export { S, fmt, fmt1 };

@@ -64,6 +64,8 @@ registerView('today', {
       silownia: () => `<button class="card hc hc-row w2"${to('gym')}><span><span class="hc-h" style="--t:var(--t-gym)">${icon('gym')}<span>Gym</span></span>${big(g.done, `of ${goal}`)}</span><span class="wkdots">${g.days.map((x) => `<span class="${x.on ? 'on' : ''} ${x.today ? 'now' : ''}"><i></i>${x.l}</span>`).join('')}</span></button>`,
       majatek: () => (worth ? `<button class="card hc hc-row w2"${to('networth')}><span><span class="hc-h" style="--t:var(--t-worth)">${icon('trend')}<span>Net Worth</span></span>${big(mr(worth), 'zł')}<small class="${wd == null ? '' : tone(wd)}">${wd == null ? (wl ? `Valued ${fmtDay(wl.date)}` : 'Cash and investments') : `${signedZl(wd, true)} this week`}</small></span>${spark(inRange(W, 30).map((x) => x.v), COL.blue, 132, 56)}</button>` : ''),
     };
+    // kolejność kart może zmienić bot (meta/ui → cards)
+    const all = Object.keys(C), first = (S.ui.cards || []).filter((k) => all.includes(k)), order = [...first, ...all.filter((k) => !first.includes(k))].filter((k) => !hide.has(k));
     return `${head('Summary', { over: `${WDAYS[n.getDay()]}, ${n.getDate()} ${MONTHS[n.getMonth()]}`, right: `<button class="avatar"${act('tab', { tab: 'more' })} aria-label="Settings"><span>${initials()}</span></button>` })}
       ${list([
         ps && row({ t: `Your ${ps.label} Recap`, lead: tile('spark', COL.indigo), attrs: act('recap', { ym: ps.ym }), chev: true }),
@@ -72,7 +74,7 @@ registerView('today', {
         rv && row({ t: `${n1(rv, 'payment')} to review`, lead: tile('alert', COL.orange), attrs: to('review') }),
         st && !st.never && n.getDate() <= 10 && row({ t: `Add the ${MONTHS[st.month]} statement`, lead: tile('down', COL.green), attrs: to('statements') }),
       ])}
-      <div class="grid2">${Object.keys(C).filter((k) => !hide.has(k)).map((k) => C[k]()).join('')}</div>
+      <div class="grid2">${order.map((k) => C[k]()).join('')}</div>
       ${journal && !hide.has('dziennik') ? list([row({ t: 'Journal', sub: d.journal ? esc(d.journal) : 'How was your day?', lead: tile('book', COL.orange), attrs: act('journal', { d: today }), chev: true, cls: 'clip' })]) : ''}`;
   },
 });

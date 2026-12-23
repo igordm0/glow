@@ -216,5 +216,5 @@ export function parseBankFile(buf, ownName) {
     const balances = Object.entries(last).map(([c, v]) => ({ account: `Revolut ${c}`, bank: 'Revolut', amount: v.amount, asOf: v.when.slice(0, 10) }));
     return { bank: 'Revolut', account: curs.map((c) => `Revolut ${c}`).join(', ') || 'Revolut', rows: out, balances };
   }
-  throw new Error('Nie rozpoznano formatu pliku. Obsługiwane: CSV z PKO BP i Revoluta.');
+  throw new Error('This file format isn’t supported. Use a CSV from PKO BP or Revolut.');
 }
