@@ -1,23 +1,19 @@
 // ===== Glow – Calendar: kalendarz, dzień, zadania, praca w DSC =====
 import {
   S, $, $$, esc, pad, todayISO, addDays, dayDiff, dowOf, MONTHS, WDAYS, WD, fmtDay, longDay, dayName, n1, fmt, fmt1, registerView, registerPage, onAction, setParams, render, renderNow, userCol, userDoc, toast, handleDbError,
-  showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount, cost, topPage,
+  showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount, cost, topPage, openPage, back,
 } from './core.js';
 import { addDoc, setDoc, updateDoc, serverTimestamp } from './fs.js';
 import { mutateDay } from './body.js';
 import { payRow } from './money-ui.js';
 import { dueOn, removeDoc } from './money.js';
 import { examOn, studyRows } from './study-ui.js';
+import { hourOf, hoursOf, weekOf, withShift } from './shift.js';
 import { COL, tile, recTile, svg, zl, zr, hm, to, act, big, row, list, card, sec, note, pill, wide, link, empty, seg, stats, head, chart, onChange } from './ui.js';
 
 // ---------- Daty tygodnia ----------
 export const mondayOf = (iso) => addDays(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7));
-export function isoWeek(iso) {
-  const d = new Date(iso + 'T12:00:00Z');
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
-  const year = d.getUTCFullYear();
-  return { year, week: Math.ceil(((d - Date.UTC(year, 0, 1)) / 864e5 + 1) / 7) };
-}
+export const isoWeek = weekOf;
 export function isoWeekMonday(year, week) {
   const jan4 = new Date(Date.UTC(year, 0, 4));
   const mon1 = new Date(jan4); mon1.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7));
@@ -161,12 +157,13 @@ registerPage('work', {
     const key = calKey(), today = todayISO(), sh = workShifts(key), H = hrs(sh), done = hrs(sh.filter((s) => shiftEnded(s))), cur = shiftOn(today);
     const weeks = []; for (let d = mondayOf(`${key}-01`); d.slice(0, 7) <= key; d = addDays(d, 7)) { const e = addDays(d, 6), l = sh.filter((s) => s.date >= d && s.date <= e); weeks.push({ v: hrs(l), l: `${+(d < `${key}-01` ? '1' : d.slice(8))}–${e.startsWith(key) ? +e.slice(8) : new Date(S.calMonth.y, S.calMonth.m + 1, 0).getDate()}`, full: `${fmtDay(d)} – ${fmtDay(e)}`, s: zr(pay(hrs(l))), on: wk ? wk === d : today >= d && today <= e, go: { d: 'workWeek', p: { w: d } } }); }
     const inW = (s) => !wk || (s.date >= wk && s.date <= addDays(wk, 6)), week = wk && sh.filter(inW);
-    const line = (s) => row({ t: `${WDAYS[dowOf(s.date)]}, ${fmtDay(s.date)}`, sub: s.date === today ? shiftStatus(s) : hFmt(s.hours), v: `${s.start} – ${s.end}`, attrs: to('day', { date: s.date }) });
+    const line = (s) => row({ t: `${WDAYS[dowOf(s.date)]}, ${fmtDay(s.date)}`, sub: s.date === today ? shiftStatus(s) : hFmt(s.hours), v: `${s.start} – ${s.end}`, attrs: to('shift', { date: s.date }) });
     const next = sh.filter((s) => s.date >= today), past = sh.filter((s) => s.date < today).reverse();
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${calLabel()}</span>${big(fmt1(H), 'hours', 'x34')}<span class="ro-s">${H ? `${hFmt(done)} worked, ${hFmt(Math.round((H - done) * 10) / 10)} to go` : 'No schedule for this month yet'}</span></div>${H ? stats([['Expected pay', zl(pay(H))], ['Earned so far', zl(pay(done))], ['Shifts', String(sh.length)], ['Average shift', hFmt(H / sh.length)]]) : ''}</div>`)}
       ${H ? card(`<div class="pad">${chart({ pts: weeks, color: COL.indigo, h: 120, tick: (v) => fmt1(v), head: { l: 'Hours by week', big: big(fmt1(H / weeks.filter((w) => w.v).length), 'h a week') }, big: (v) => big(fmt1(v), 'h') })}</div>`) : ''}
       ${week ? sec(`${fmtDay(wk)} – ${fmtDay(addDays(wk, 6))}`, link('Show All', act('workWeek', { w: null }))) + (week.length ? list(week.map(line)) : card('<p class="ch-empty">No shifts this week</p>')) : `${next.length ? sec(cur && next[0].date === today ? 'Today and Next' : 'Next Shifts') + list(next.map(line)) : ''}${past.length ? sec('Worked') + list(past.map(line)) : ''}`}
       ${wide('Paste Schedule', act('paste'))}
+      ${wide('Change One Day', act('shiftNew'))}
       ${list([`<label class="row"><span class="row-in"><span class="row-t">Pay per hour</span><span class="num-wrap"><input class="num-in" inputmode="decimal" value="${fmt(rateZl(), 2)}" data-change="payRate" aria-label="Pay per hour"><i>zł</i></span></span></label>`])}
       ${note('Hours come from the schedule you send to the bot.')}`;
   },
@@ -175,13 +172,43 @@ onChange('payRate', async (val) => { const g = parseAmount(val); if (!g || g < 1
 onAction('workWeek', ({ w }) => setParams({ w: w || undefined }));
 onAction('paste', () => openPasteSheet());
 
+// ---------- Jeden dzień pracy: poprawka bez wklejania całego tygodnia ----------
+const weekDoc = (id) => { const l = (S.work || []).filter((w) => w.monday && weekOf(w.monday).id === id); return l.at(-1) || null; };
+/** Zapis zmiany jednego dnia, od razu z „Undo”. a: { date, start?, end?, off? }. */
+export function saveShift(a) {
+  const { id } = weekOf(a.date), doc = weekDoc(id), r = withShift(doc, a); if (r.error) { toast('Enter the start and the end'); return false; }
+  const put = (d) => setDoc(userDoc('glowup_work', id), { ...d, savedAt: new Date().toISOString(), source: 'web' }, { merge: true }).catch(handleDbError);
+  put(r.data); const day = a.date === todayISO() ? 'today' : fmtDay(a.date);
+  toast(r.now ? `Work ${day}: ${r.now.start} – ${r.now.end}` : `Day off: ${day}`, 6000, () => put(doc ? { shifts: doc.shifts || [], off: doc.off || [], totalHours: doc.totalHours ?? hrs(doc.shifts || []) } : { shifts: [], off: [], totalHours: 0 }));
+  return true;
+}
+onAction('shiftNew', () => { const t = todayISO(); openPage('shift', { date: shiftOn(t) ? t : workShifts().find((x) => x.date > t)?.date || t }); });
+onAction('shiftDay', ({ date, n }) => setParams({ date: addDays(date, n) }));
+const shiftForm = () => ({ start: hourOf($('#sh-start')?.value || ''), end: hourOf($('#sh-end')?.value || '') });
+onAction('shiftSave', ({ date }) => { if (saveShift({ date, ...shiftForm() })) back(); });
+onAction('shiftOff', ({ date }) => { saveShift({ date, off: true }); back(); });
+registerPage('shift', {
+  title: 'Work Hours',
+  right: ({ date }) => arrows('shiftDay', { date }),
+  render({ date }) {
+    const s = shiftOn(date);
+    return `<p class="under-date">${dayName(date)}</p>
+      ${card(`<div class="pad"><div class="ro"><span class="ro-l">${isOffDay(date) ? 'Day off now' : s ? 'Planned' : 'Nothing planned yet'}</span><span id="sh-sum">${s ? big(fmt1(s.hours), 'hours', 'x44') : big('0', 'hours', 'x44')}</span><span class="ro-s" id="sh-pay">${s ? zl(pay(s.hours)) : '&nbsp;'}</span></div></div>`)}
+      ${list([['start', 'From', s?.start], ['end', 'Until', s?.end]].map(([k, l, v]) => `<label class="row"><span class="row-in"><span class="row-t">${l}</span><input id="sh-${k}" type="time" step="900" class="date-in" value="${v || ''}"></span></label>`))}
+      ${wide('Save', act('shiftSave', { date }), 'is-fill')}
+      ${isOffDay(date) ? '' : wide('Day Off', act('shiftOff', { date }))}
+      ${note('Only this day changes. In search you can also type praca 9-20 or jutro praca 12-20.')}`;
+  },
+  bind(v) { v.querySelectorAll('#sh-start, #sh-end').forEach((i) => i.addEventListener('input', () => { const { start, end } = shiftForm(); if (!start || !end || start === end) return; const h = hoursOf(start, end); v.querySelector('#sh-sum').innerHTML = big(fmt1(h), 'hours', 'x44'); v.querySelector('#sh-pay').textContent = zl(pay(h)); })); },
+});
+
 // ---------- Kalendarz ----------
 const dayTx = (d) => (S.all || S.txCur || []).filter((t) => t.date === d && t.type !== 'transfer');
 const daySpent = (d) => dayTx(d).filter((t) => t.type === 'expense').reduce((a, t) => a + cost(t), 0);
 const trained = (d) => !!(d?.workouts?.length || d?.gymVisits?.length);
 const eventsOn = (d) => S.events.filter((e) => e.date === d);
 const tasksOn = (d) => S.tasks.filter((t) => (t.status === 'open' ? t.due === d || (d === todayISO() && t.due && t.due < d) : t.doneDate === d && t.due)).sort((a, b) => (a.status === b.status ? (a.time || '99').localeCompare(b.time || '99') : a.status === 'open' ? -1 : 1));
-const shiftRow = (s) => row({ t: 'Work', sub: s.date === todayISO() ? `DSC, ${shiftStatus(s).toLowerCase()}` : `DSC, ${hFmt(s.hours)}`, v: `${s.start} – ${s.end}`, lead: tile('work', COL.indigo), attrs: to('work') });
+const shiftRow = (s) => row({ t: 'Work', sub: s.date === todayISO() ? `DSC, ${shiftStatus(s).toLowerCase()}` : `DSC, ${hFmt(s.hours)}`, v: `${s.start} – ${s.end}`, lead: tile('work', COL.indigo), attrs: to('shift', { date: s.date }) });
 const eventRow = (e) => row({ t: esc(e.title), sub: e.note ? esc(e.note) : 'Event', v: e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? ` – ${e.end}` : ''}`, lead: tile('cal', COL.green), attrs: act('editEvent', { id: e.id }), chev: true });
 const billRow = (b) => row({ t: esc(b.r.name), sub: 'Bill due', v: zl(b.r.amount), lead: recTile(b.r), attrs: to('recurring', { id: b.r.id }) });
 const tripOnDay = (d) => S.trips.find((t) => t.from <= d && d <= (t.to || '9999') && !t.cancelled);
@@ -232,6 +259,7 @@ registerPage('day', {
     return `<p class="under-date">${WDAYS[dowOf(date)]}, ${longDay(date)}</p>
       ${past ? list([row({ t: 'Journal', sub: dd.journal ? esc(dd.journal) : date === today ? 'How was your day?' : 'Add a sentence about this day', lead: tile('book', COL.orange), attrs: act('journal', { d: date }), chev: true, cls: 'long' })]) : ''}
       ${T.length ? sec('Schedule', link('Add', act('newEvent', { date }))) + list(T.map((x) => x[1])) : sec('Schedule', link('Add', act('newEvent', { date }))) + card('<p class="ch-empty">Nothing planned</p>')}
+      ${s ? '' : list([row({ t: 'Add Work Hours', attrs: to('shift', { date }), cls: 'is-link', chev: false })])}
       ${sec('Tasks', link('Add', act('newTask', { due: date })))}${tasks.length ? list(tasks.map((t) => taskRow(t, t.due < date))) : card('<p class="ch-empty">No tasks</p>')}
       ${dueOn(date).length ? sec('Bills') + list(dueOn(date).map(billRow)) : ''}
       ${past || tx.length ? sec('Payments', sp ? `<span class="sec-v">${zl(sp)}</span>` : '') + (tx.length ? list(tx.map((t) => payRow(t))) : card('<p class="ch-empty">Nothing spent</p>')) : ''}

@@ -1,11 +1,12 @@
 // ===== Glow – wyszukiwanie wszystkiego, szybkie dodawanie tekstem, skróty klawiszowe, ukrywanie kwot, eksport =====
 import {
-  S, $, esc, todayISO, addDays, dowOf, WDAYS, fmtDay, longDay, dayName, n1, norm, catById, rootCat, registerPage, renderNow, openPage, go, back, onAction, toast, handleDbError, userCol, userDoc, APP_VERSION, cost, hook, afterRender, beforeRender, topPage, showSheet, hideSheets, parseAmount, render, fmt1,
+  S, $, esc, todayISO, addDays, dowOf, WDAYS, fmtDay, longDay, dayName, n1, norm, catById, rootCat, registerPage, renderNow, openPage, go, back, onAction, toast, handleDbError, userCol, userDoc, APP_VERSION, cost, hook, afterRender, beforeRender, topPage, showSheet, hideSheets, parseAmount, render, fmt1, shiftOn,
 } from './core.js';
 import { getDocs, getDoc, doc } from './fs.js';
 import { openTxSheet, prettyName, merchantKey } from './money.js';
 import { payRow } from './money-ui.js';
-import { openTaskSheet, openEventSheet, taskRow } from './week.js';
+import { openTaskSheet, openEventSheet, taskRow, saveShift } from './week.js';
+import { parseShift } from './shift.js';
 import { openBuy } from './budget-ui.js';
 import { quick } from './add.js';
 import { COL, tile, catTile, recTile, goalTile, zl, zr, to, act, row, card, list, sec, note, wide, empty, svg, onChange, IC } from './ui.js';
@@ -25,9 +26,10 @@ const W = [
 
 // ---------- „35 żabka”, „jutro 18:00 oddać projekt” ----------
 const DAYS_PL = ['niedziel', 'poniedzial', 'wtor', 'srod', 'czwart', 'piat', 'sobot'];
-/** Zwraca { kind: 'expense', amount, text } | { kind: 'task', title, due, time } | null. */
+/** Zwraca { kind: 'expense', amount, text } | { kind: 'task', title, due, time } | { kind: 'shift', date, start, end | off } | null. */
 export function parseQuick(q, today = todayISO()) {
   const s = q.trim().replace(/\s+/g, ' '); if (s.length < 3) return null;
+  const sh = parseShift(s);
   const a = /^(?:[-−]?\s*)(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:zł|zl|pln)?\s+(.{2,})$/i.exec(s) || null, b = !a && /^(.{2,}?)\s+(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:zł|zl|pln)?$/i.exec(s);
   const when = (t) => {
     let due = null, time = null, rest = ` ${t} `; const cut = (re) => { const m = re.exec(rest); if (m) rest = rest.replace(m[0], ' '); return m; };
@@ -36,18 +38,19 @@ export function parseQuick(q, today = todayISO()) {
     else { const d = cut(/\s(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s/); if (d && +d[2] >= 1 && +d[2] <= 12 && +d[1] <= 31) { const y = d[3] || today.slice(0, 4); due = `${y}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`; if (!d[3] && due < today) due = `${+y + 1}${due.slice(4)}`; } else { const w = rest.split(' ').map((x) => [x, DAYS_PL.findIndex((k) => norm(x).startsWith(k))]).find(([, i]) => i >= 0); if (w) { rest = rest.replace(new RegExp(`\\s(?:we?\\s+)?${w[0]}\\s`), ' '); due = addDays(today, ((w[1] - dowOf(today) + 7) % 7) || 7); } } }
     return { due: due || (time ? today : null), time, title: rest.trim().replace(/\s+/g, ' ') };
   };
+  if (sh) { const { rest, ...h } = sh; return { kind: 'shift', date: when(rest || 'dziś').due || today, ...h }; }
   const t = when(s); if (t.due && t.title.length > 1) return { kind: 'task', ...t, title: t.title[0].toUpperCase() + t.title.slice(1) };
   const amount = parseAmount(a ? a[1] : b ? b[2] : ''), text = (a ? a[2] : b ? b[1] : '').trim(); if (amount && text && !/^\d+$/.test(text)) return { kind: 'expense', amount, text: text[0].toUpperCase() + text.slice(1) };
   return null;
 }
-onAction('quickAdd', (x) => { if (x.kind === 'task') openTaskSheet(null, { due: x.due, time: x.time, title: x.title }); else openTxSheet({ prefill: { type: 'expense', amount: String(x.amount / 100).replace('.', ','), merchant: '', note: x.text, cat: S.rules[merchantKey(x.text)]?.categoryId || null } }); });
+onAction('quickAdd', (x) => { if (x.kind === 'shift') { const { kind, ...a } = x; saveShift(a); renderNow(); } else if (x.kind === 'task') openTaskSheet(null, { due: x.due, time: x.time, title: x.title }); else openTxSheet({ prefill: { type: 'expense', amount: String(x.amount / 100).replace('.', ','), merchant: '', note: x.text, cat: S.rules[merchantKey(x.text)]?.categoryId || null } }); });
 
 // ---------- Ekran wyszukiwania ----------
 const Q = { q: '' };
 function results() {
-  const raw = Q.q.trim(), q = norm(raw); if (!q) return `${sec('Try')}${list([['35 żabka', 'Adds an expense'], ['jutro 18:00 oddać projekt', 'Adds a task'], ['lidl', 'Every payment there'], ['prognoza', 'Opens a screen']].map(([t, s]) => row({ t, sub: s, attrs: act('tryQ', { t }), lead: tile('search', COL.gray), chev: false })))}`;
+  const raw = Q.q.trim(), q = norm(raw); if (!q) return `${sec('Try')}${list([['35 żabka', 'Adds an expense'], ['jutro 18:00 oddać projekt', 'Adds a task'], ['praca 9-20', 'Changes your work hours'], ['lidl', 'Every payment there'], ['prognoza', 'Opens a screen']].map(([t, s]) => row({ t, sub: s, attrs: act('tryQ', { t }), lead: tile('search', COL.gray), chev: false })))}`;
   const out = [], hit = (s) => { const n = norm(s); return q.split(' ').every((w) => n.includes(w)); }, p = parseQuick(raw), amt = /^\d+([.,]\d{1,2})?$/.test(raw) ? parseAmount(raw) : 0;
-  if (p) out.push(list([p.kind === 'expense' ? row({ t: `Add ${zl(p.amount)}`, sub: esc(p.text), lead: tile('card', COL.orange), attrs: act('quickAdd', p), chev: true }) : row({ t: `Add task: ${esc(p.title)}`, sub: `${dayName(p.due)}${p.time ? `, ${p.time}` : ''}`, lead: tile('check', COL.orange), attrs: act('quickAdd', p), chev: true })]));
+  if (p) out.push(list([p.kind === 'shift' ? row({ t: p.off ? `Day off: ${dayName(p.date)}` : `Work ${p.start} – ${p.end}`, sub: `${dayName(p.date)}${shiftOn(p.date) ? `, instead of ${shiftOn(p.date).start} – ${shiftOn(p.date).end}` : ''}`, lead: tile('work', COL.indigo), attrs: act('quickAdd', p), chev: true }) : p.kind === 'expense' ? row({ t: `Add ${zl(p.amount)}`, sub: esc(p.text), lead: tile('card', COL.orange), attrs: act('quickAdd', p), chev: true }) : row({ t: `Add task: ${esc(p.title)}`, sub: `${dayName(p.due)}${p.time ? `, ${p.time}` : ''}`, lead: tile('check', COL.orange), attrs: act('quickAdd', p), chev: true })]));
   const scr = W.filter((x) => hit(`${x[0]} ${x[4]}`)).slice(0, 5); if (scr.length) out.push(list(scr.map(([t, ic, c, attrs]) => row({ t, lead: tile(ic, c), attrs, chev: true }))));
   const cats = S.cats.filter((c) => !c.hidden && hit(c.name)).slice(0, 4), recs = S.recurring.filter((r) => hit(r.name)).slice(0, 4), goals = S.goals.filter((g) => hit(g.name)).slice(0, 3);
   if (cats.length || recs.length || goals.length) out.push(sec('In Your Plan') + list([...recs.map((r) => row({ t: esc(r.name), sub: r.every ? (r.type === 'income' ? 'Income' : 'Bill') : 'One time', v: zr(r.amount), lead: recTile(r), attrs: to('recurring', { id: r.id }) })), ...goals.map((g) => row({ t: esc(g.name), sub: 'Goal', lead: goalTile(g), attrs: to('goal', { id: g.id }) })), ...cats.map((c) => row({ t: esc(c.name), sub: 'Category', lead: catTile(c.id), attrs: to('category', { id: c.id }) }))]));
@@ -142,6 +145,7 @@ export const NEWS = { v: '2.4', items: [
   ['bell', COL.red, 'Notifications', 'Glow can now write to your iPhone by itself, without Discord. You choose what about.', to('push')],
   ['cap', COL.purple, 'Exams', 'Exams, projects and your defence with a countdown, and a study plan that fits around your shifts.', to('study')],
   ['car', COL.blue, 'Car', 'What a car really takes each month, and the first month you can afford it.', to('car')],
+  ['work', COL.indigo, 'Change One Work Day', 'Tap a shift and change its hours, or type praca 9-20 in search.', to('work')],
   ['plan', COL.indigo, 'Limits From the 1st', 'New limits for next month wait for its first day. Until then the old ones stay.', to('limits')],
   ['lock', COL.gray, 'Fixed Payments', 'Things you have to pay are split from subscriptions you could cancel. What has not been paid yet counts as almost spent.', to('subscriptions')],
   ['trend', COL.blue, 'Cash Ahead', 'Your cash for the next 12 months, counted from your real schedule. Move a big cost or split it and see the effect.', to('forecast')],

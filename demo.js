@@ -1,6 +1,7 @@
 // ===== Dane przykładowe dla trybu ?demo (nic nie trafia do prawdziwej bazy) =====
 import { db } from './fs.js';
 import { todayISO, addDays, pad } from './core.js';
+import { weekOf } from './shift.js';
 
 export function seedDemo() {
   let seed = 11;
@@ -152,7 +153,7 @@ export function seedDemo() {
   task('k8', 'Wysłać grafik na KW 52', addDays(today, -1), { status: 'done', doneDate: addDays(today, -1) });
 
   // --- grafik pracy (ten i sąsiednie tygodnie) ---
-  const isoWeek = (iso) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3); const y = d.getUTCFullYear(); return { y, w: Math.ceil(((d - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7) }; };
+  const isoWeek = (iso) => { const x = weekOf(iso); return { y: x.year, w: x.week }; };
   const patterns = [[[10, 20], [15, 20], [12, 20], [8, 14], null, null, 'x'], [[8, 16], null, [12, 20], [12, 20], [10, 18], null, 'x'], [[14, 20], [14, 20], null, [8, 14], [8, 16], 'x', 'x']];
   [-2, -1, 0, 1].forEach((k, j) => {
     const m = addDays(mon, k * 7);
