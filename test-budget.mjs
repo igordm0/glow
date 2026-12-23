@@ -1,7 +1,7 @@
 // Testy wspólnego silnika budżetu (node --test). Dane wymyślone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, makeBudget, matchBills, matchRefunds, netTx } from './budget.js';
+import { judge, makeBudget, matchBills, matchRefunds, netTx, twinMap } from './budget.js';
 
 const cats = [
   { id: 'food', name: 'Jedzenie' }, { id: 'shop', name: 'Zakupy spożywcze', parentId: 'food' }, { id: 'fun', name: 'Przyjemności' }, { id: 'games', name: 'Gry', parentId: 'fun' },
@@ -97,4 +97,12 @@ test('limit „Inne” zbiera kategorie bez własnego limitu, ale nie rachunki',
   const own = makeBudget({ tx, cats, plan: { targets: { j: 20000, i: 10000, t: 5000 } }, today: '2026-12-22' });
   assert.equal(own.env.find((e) => e.name === 'Inne').spent, 1000); assert.equal(own.env.find((e) => e.name === 'Transport').spent, 700);
   assert.deepEqual(makeBudget({ tx, cats, plan: { targets: { j: 20000 } }, today: '2026-12-22' }).rest.map((x) => x.id).sort(), ['d', 'i', 't']);
+});
+
+test('podwójne kategorie w bazie liczą się jako jedna', () => {
+  const cats = [{ id: 'j1', name: 'Jedzenie' }, { id: 'j2', name: 'Jedzenie' }, { id: 's1', name: 'Zakupy', parentId: 'j1' }, { id: 's2', name: 'Zakupy', parentId: 'j2' }, { id: 't1', name: 'Transport' }, { id: 't2', name: 'Transport' }, { id: 'i', name: 'Inne' }, { id: 'z1', name: 'Zdrowie' }, { id: 'zz', name: 'Zęby', parentId: 'z1' }];
+  const m = twinMap(cats, { j2: 100 }); assert.equal(m.get('j1'), 'j2'); assert.equal(m.get('s1'), 's2'); assert.equal(m.get('t2'), 't1'); assert.equal(m.get('zz'), 'zz');
+  const tx = [['a', 1000, 's1'], ['b', 2000, 's2'], ['c', 400, 't2'], ['d', 500, 'zz']].map(([id, amount, categoryId]) => ({ id, type: 'expense', amount, categoryId, date: '2026-12-10', merchant: '' }));
+  const b = makeBudget({ tx, cats, plan: { targets: { j2: 20000, i: 10000 } }, today: '2026-12-22' });
+  assert.deepEqual(b.env.map((e) => [e.id, e.spent]), [['j2', 3000], ['i', 400]]); assert.equal(b.buckets.planned.sum, 500);
 });

@@ -147,8 +147,8 @@ registerPage('category', {
   right: (p) => (catById(p.id).none ? '' : pill('Edit', act('editCat', { id: p.id }))),
   render({ id, per: byPer }) {
     const per0 = !!byPer, per = byPer ? periodNow() : null, cat = catById(id), root = !cat.parentId, ids = new Set([id, ...(root ? subsOf(id).map((c) => c.id) : [])]), inc = cat.type === 'income', key = mKey(), col = catColor(id);
-    const collects = !inc && !per0 && root && M.budgetFor(key)?.other === id && !!M.budgetFor(key).env.find((x) => x.id === id); // „Inne” z limitem pokazuje też to, co zbiera z innych kategorii
-    const mine = (S.all || []).filter((t) => t.type === (inc ? 'income' : 'expense') && (ids.has(t.categoryId) || (cat.none && !t.categoryId) || (collects && M.envIdOf(t) === id)));
+    const limited = !inc && !per0 && root && !!M.budgetFor(key)?.env.find((x) => x.id === id), collects = limited && M.budgetFor(key).other === id; // „Inne” z limitem pokazuje też to, co zbiera z innych kategorii
+    const mine = (S.all || []).filter((t) => t.type === (inc ? 'income' : 'expense') && (ids.has(t.categoryId) || (cat.none && !t.categoryId) || (limited && M.envIdOf(t) === id)));
     const now = per ? mine.filter((t) => t.date >= per.from && t.date <= per.to).sort((x, y) => (x.date < y.date ? 1 : -1)) : S.tx.filter((t) => mine.includes(t)), b = inc || per ? null : M.budgetFor(key), P = byPer ? { per: 1 } : {}, e = root ? b?.env.find((x) => x.id === id) : null;
     // z limitem: wykres i kwoty pokazują to, co się w nim liczy; zaplanowane są osobnym wierszem
     const counts = (t) => M.envIdOf(t) === id, main = e ? mine.filter(counts) : mine, extra = e ? now.filter((t) => !counts(t)) : [], spent = e ? e.spent : sum(now);

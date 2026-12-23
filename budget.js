@@ -69,6 +69,18 @@ export function netTx(tx, cats) {
   return tx.map((t) => { const x = R.back.get(t.id) || R.of.get(t.id)?.amount; return x ? { ...t, amount: t.amount - x, gross: t.amount } : t; }).filter((t) => !(t.gross && t.amount <= 0));
 }
 
+/**
+ * Kategorie o tej samej nazwie (duplikaty w bazie) to dla budżetu jedna kategoria: Map(id → id głównej). Główna jest ta z limitem,
+ * potem widoczna, potem pierwsza. Dzięki temu płatność zapisana na drugiej kopii nie wypada z limitu.
+ */
+export function twinMap(cats, targets = {}) {
+  const out = new Map(), key = (c) => `${c.type || 'expense'}|${plainKey(c.name)}`, group = (l, k) => { const m = new Map(); l.forEach((c) => { const x = k(c); m.set(x, [...(m.get(x) || []), c]); }); return m; };
+  const ids = new Set(cats.map((c) => c.id)), roots = cats.filter((c) => !c.parentId || !ids.has(c.parentId));
+  for (const l of group(roots, key).values()) { const main = l.find((c) => (targets?.[c.id] || 0) > 0) || l.find((c) => !c.hidden) || l[0]; l.forEach((c) => out.set(c.id, main.id)); }
+  for (const l of group(cats.filter((c) => c.parentId && ids.has(c.parentId)), (c) => `${out.get(c.parentId)}|${key(c)}`).values()) { const main = l.find((c) => out.get(c.parentId) === c.parentId) || l[0]; l.forEach((c) => out.set(c.id, main.id)); }
+  return out;
+}
+
 /** Czy kategoria (albo jej nadrzędna) jest poza limitami. */
 export function isPlannedCat(cat, root) {
   if (!cat) return false;
@@ -83,7 +95,7 @@ export function isPlannedCat(cat, root) {
  * avg – opcjonalne średnie { idKategorii: grosze }, używane tylko wtedy, gdy nie ma ani jednego limitu.
  */
 export function makeBudget({ tx, cats, recs = [], plan = {}, today, month = today.slice(0, 7), avg = null, keyOf = null }) {
-  const byId = new Map(cats.map((c) => [c.id, c])), root = (id) => { const c = byId.get(id); return c?.parentId ? byId.get(c.parentId) || c : c; };
+  const raw = new Map(cats.map((c) => [c.id, c])), twins = twinMap(cats, plan.targets), byId = new Map(cats.map((c) => [c.id, raw.get(twins.get(c.id))])), root = (id) => { const c = byId.get(id); return c?.parentId ? byId.get(c.parentId) || c : c; };
   const cur = today.slice(0, 7) === month, past = month < today.slice(0, 7);
   const dim = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate(), day = cur ? +today.slice(8, 10) : past ? dim : 0, daysLeft = cur ? dim - day + 1 : past ? 0 : dim;
   const list = tx.filter((t) => t.type === 'expense' && t.date?.slice(0, 7) === month && (!cur || t.date <= today));
@@ -99,7 +111,7 @@ export function makeBudget({ tx, cats, recs = [], plan = {}, today, month = toda
   for (const t of list) { const k = bucketOf(t), b = buckets[k]; kinds.set(t.id, k); if (cost(t) <= 0) continue; b.sum += cost(t); b.n++; b.ids.push(t.id); }
 
   // koperty
-  const off = new Set(plan.off || []), roots = cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP);
+  const off = new Set(plan.off || []), roots = cats.filter((c) => twins.get(c.id) === c.id && !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP);
   let lim = roots.filter((c) => (plan.targets?.[c.id] || 0) > 0 && !off.has(c.id)).map((c) => [c, plan.targets[c.id]]);
   const suggested = !lim.length && !!avg;
   if (suggested) lim = roots.filter((c) => (avg[c.id] || 0) >= 500 && !off.has(c.id)).map((c) => [c, avg[c.id]]);
@@ -122,7 +134,7 @@ export function makeBudget({ tx, cats, recs = [], plan = {}, today, month = toda
   for (const t of list) if (envOf.has(t.id)) byDay[+t.date.slice(8, 10) - 1] += cost(t);
   let run = 0; const cum = byDay.map((v, i) => { run += v; return i < day ? run : null; });
   return {
-    month, today, dim, day, daysLeft, cur, suggested, kinds, bills, buckets, env, envOf, other, rest: [...rest.values()].sort((a, b) => b.spent - a.spent), byDay, cum,
+    month, today, dim, day, daysLeft, cur, suggested, kinds, bills, buckets, env, envOf, other, twins, rest: [...rest.values()].sort((a, b) => b.spent - a.spent), byDay, cum,
     total: list.reduce((s, t) => s + cost(t), 0), refunded: list.reduce((s, t) => s + (R.back.get(t.id) || 0), 0), limit: S('limit'), spent: S('spent'), left: S('left'), over: S('over'),
     perDay, todaySpent, leftToday: perDay - todaySpent, tomorrow: daysLeft > 1 ? Math.round(S('left') / (daysLeft - 1)) : null,
   };
