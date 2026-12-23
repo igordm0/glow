@@ -318,7 +318,7 @@ export function startAuth() {
 export function showLoginError(msg) { const el = $('#login-error'); el.textContent = msg; el.classList.remove('hidden'); }
 
 const PALETTE = ['#ff9500', '#34c759', '#5856d6', '#ff3b30', '#30b0c7', '#af52de', '#ffcc00', '#ff2d55', '#a2845e', '#00c7be', '#007aff', '#8e8e93'];
-export const COLORS = PALETTE;
+export const COLORS = [...PALETTE.filter((c) => c !== '#ff3b30' && c !== '#ff2d55'), '#7a5af0']; // bez czerwieni: ta jest dla przekroczonych limitów
 const DEFAULT_CATS = [
   ['expense', '🛒', 'Zakupy spożywcze'], ['expense', '🍔', 'Jedzenie na mieście'], ['expense', '🚗', 'Transport i paliwo'], ['expense', '🏠', 'Dom i opłaty'],
   ['expense', '📱', 'Telefon i raty'], ['expense', '🔄', 'Subskrypcje'], ['expense', '🎮', 'Gry i rozrywka'], ['expense', '👕', 'Ubrania'],

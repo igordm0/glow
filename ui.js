@@ -103,11 +103,14 @@ export function catIcon(id) {
 export function catColor(id) {
   const c = rootCat(id), col = (c.color || '#8e8e93').toLowerCase();
   if (col === '#34c759' && c.name === 'Jedzenie') return COL.orange;
+  // czerwony znaczy tylko „ponad limit”, więc żadna kategoria nie jest czerwona ani różowa (róż jest prawie nie do odróżnienia)
+  if (col === '#ff3b30') return '#00c7be';
+  if (col === '#ff2d55') return '#7a5af0';
   return col === '#ffcc00' ? '#F0AD00' : col;
 }
 export const catTile = (id, cls) => tile(catIcon(id), catColor(id), cls);
 const REC = [[/netflix/, 'play', '#E50914'], [/disney|hbo|\bmax\b|prime/, 'play', '#1B4FD6'], [/youtube/, 'play', '#FF0033'], [/spotify/, 'music', '#1DB954'], [/claude|anthropic/, 'spark', '#D97757'], [/chatgpt|openai/, 'spark', '#10A37F'],
-  [/icloud|google one|apple/, 'cloud', '#3693F3'], [/telefon|rata|raty|iphone/, 'phone', COL.dark], [/orto|aparat|zab|zeb|higieniz/, 'tooth', COL.red], [/silown|karnet|gym/, 'gym', COL.pink], [/fryz/, 'scissors', COL.teal],
+  [/icloud|google one|apple/, 'cloud', '#3693F3'], [/telefon|rata|raty|iphone/, 'phone', COL.dark], [/orto|aparat|zab|zeb|higieniz/, 'tooth', '#00C7BE'], [/silown|karnet|gym/, 'gym', COL.pink], [/fryz/, 'scissors', COL.teal],
   [/mam[ay]|rachun/, 'house', COL.teal], [/wyplat|dsc/, 'work', COL.green], [/rent/, 'shield', COL.green], [/auto|samoch|prawo jazdy/, 'car', COL.blue]];
 export function recTile(r, cls) {
   const n = norm(r.name), hit = REC.find(([re]) => re.test(n));
