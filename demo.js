@@ -75,8 +75,15 @@ export function seedDemo() {
   accs.forEach(([id, name, emoji, value, bank, auto], i) => put('assets', id, { kind: 'account', name, emoji, value, bank, auto, asOf: addDays(today, -3), order: i, role: id === 'acc_pko' ? 'main' : id === 'acc_pko2' ? 'subs' : null }));
   put('assets', 'xtb', { kind: 'investment', name: 'XTB – ETF S&P 500', emoji: '📈', value: 782000, baseValue: 761000, baseDate: '2026-12-14', asOf: today, order: 5 });
   put('assets', 'steam', { kind: 'investment', name: 'Skiny Steam', emoji: '🎮', feed: 'steam', value: 388000, baseValue: 393100, baseDate: '2026-12-14', asOf: today, order: 6 });
-  const skins = [['★ Karambit | Doppler (Factory New)', 1, 182000], ['★ Sport Gloves | Vice (Field-Tested)', 1, 98000], ['AK-47 | Redline (Field-Tested)', 1, 9000], ['Skrzynia demo', 4, 1500]];
-  for (let k = 20; k >= 0; k--) { const d = addDays(today, -k); db.seed('users/demo/assets/steam/history', d, { date: d, value: 388000, items: skins.map(([n, q, v], i) => ({ k: n, n: q, v: Math.round(v * q * (1 + 0.05 * Math.sin((20 - k) / 3 + i) + (20 - k) * 0.002 * (i % 2 ? -1 : 1))), src: 'skinport' })) }); }
+  const skins = [['★ Karambit | Doppler (Factory New)', 1, 182000, 'eb4b4b'], ['★ Sport Gloves | Vice (Field-Tested)', 1, 86000, 'eb4b4b'], ['M4A1-S | Printstream (Battle-Scarred)', 1, 41000, 'eb4b4b'], ['AWP | Asiimov (Battle-Scarred)', 1, 32000, 'eb4b4b'], ['AK-47 | Redline (Field-Tested)', 1, 9000, 'd32ce6'], ['Skrzynia demo', 40, 1500, 'b0c3d9']];
+  const wave = (k, i) => 1 + 0.05 * Math.sin((20 - k) / 3 + i) + (20 - k) * 0.002 * (i % 2 ? -1 : 1);
+  const day = (k) => skins.map(([n, q, v], i) => ({ k: n, n: Math.min(q, 5), v: Math.round(v * Math.min(q, 5) * wave(k, i)), src: 'skinport' }));
+  const xt = (k) => [['NVIDIA', 7, 56000], ['S&P 500 (VUAA)', 6.6213, 58000]].map(([n, q, v], i) => ({ k: n, n: q, v: Math.round(v * q * wave(k, i + 2)), src: 'kurs' }));
+  const sum = (l) => l.reduce((s, x) => s + x.v, 0);
+  for (let k = 20; k >= 0; k--) { const d = addDays(today, -k);
+    db.seed('users/demo/assets/steam/history', d, { date: d, value: sum(day(k)), items: day(k) }); db.seed('users/demo/assets/xtb/history', d, { date: d, value: sum(xt(k)), items: xt(k) }); }
+  db.seed('users/demo/assets', 'steam', { kind: 'investment', name: 'Skiny Steam', emoji: '🔫', feed: 'steam', value: sum(day(0)), asOf: today, order: 6, detail: day(0).map((x, i) => ({ k: x.k, n: x.n, v: x.v, col: skins[i][3] })) });
+  db.seed('users/demo/assets', 'xtb', { kind: 'investment', name: 'XTB', emoji: '📈', feed: 'xtb', value: sum(xt(0)), asOf: today, order: 5 });
   put('goals', 'g1', { name: 'Poduszka bezpieczeństwa', emoji: '🛟', kind: 'cash', target: 1000000, deadline: '2027-06', order: 0 });
   put('goals', 'g2', { name: 'Samochód', emoji: '🚗', kind: 'manual', target: 2500000, saved: 150000, deadline: '2028-06', order: 1 });
 

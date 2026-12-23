@@ -59,8 +59,7 @@ registerView('money', {
       <div class="money-body m-${S.money}">${body}</div></div>`;
   },
   bind(v) {
-    v.querySelector('[data-skins] > summary')?.addEventListener('click', (e) => { e.preventDefault(); SKINS.open = !SKINS.open; render(); });
-    v.querySelector('[data-skinsall]')?.addEventListener('click', () => { SKINS.all = !SKINS.all; render(); });
+    bindInvest(v);
     if (S.money === 'history') renderHistoryList();
     v.querySelectorAll('[data-msub]').forEach((b) => b.addEventListener('click', () => { haptic(); go('money', b.dataset.msub); }));
     v.querySelector('[data-mprev]')?.addEventListener('click', () => changeMonth(-1));
@@ -217,8 +216,8 @@ function renderHome() {
     ${upcomingHTML()}
     ${goalsMiniHTML()}
     ${assetsHTML()}
+    ${investHTML()}
     ${networthHTML()}
-    ${skinsHTML()}
     </div><div class="home-col">
     <section class="panel panel-cats">
       <h2>Na co poszło</h2>
@@ -623,9 +622,6 @@ function assetsHTML() {
   const liveOf = new Map(live.list.map((p) => [p.a.id, p]));
   const cash = live.total;
   const invSum = inv.reduce((s, a) => s + (assetValue(a) || 0), 0);
-  const withBase = inv.filter((a) => a.baseValue != null && assetValue(a) != null);
-  const invDiff = withBase.reduce((s, a) => s + assetValue(a) - a.baseValue, 0);
-  const invBase = withBase.reduce((s, a) => s + a.baseValue, 0);
   const accRow = (a) => {
     const p = liveOf.get(a.id);
     if (!p) return `<button class="asset-row" data-asset="${a.id}"><span class="asset-ic">${a.emoji || '🏦'}</span><span class="tx-body"><span class="tx-title">${esc(a.name)}</span><span class="tx-sub">Kliknij, żeby wpisać saldo</span></span><span class="asset-val">—</span></button>`;
@@ -636,20 +632,11 @@ function assetsHTML() {
         ${p.due && p.after < 0 ? `<span class="tx-sub acc-due is-warn">brakuje ${moneyNum(-p.after)} zł na stałe opłaty – dorzuć</span>` : p.due ? `<span class="tx-sub">po opłatach zostanie ${moneyNum(p.after)}</span>` : `<span class="tx-sub" title="${esc(src)}">${fmtDay(p.asOf)}${p.n ? ` + ${p.n} wpisy` : ''}</span>`}</span>
       <span class="asset-val">${p.now < 0 ? '−' : ''}${moneyNum(Math.abs(p.now))}</span></button>`;
   };
-  const invRow = (a) => {
-    const val = assetValue(a);
-    const diff = a.baseValue != null && val != null ? val - a.baseValue : null;
-    return `<button class="asset-row" data-asset="${a.id}">
-      <span class="asset-ic">${a.emoji || '📈'}</span>
-      <span class="tx-body"><span class="tx-title">${esc(a.name)}${a.feed ? '<em class="acc-role">auto</em>' : ''}</span>${a.feed && a.detail?.length ? `<span class="tx-sub inv-detail">${a.detail.filter((d) => d.v != null).slice(0, 3).map((d) => `${esc(String(d.k).replace(/\s*\(.*\)$/, '').replace(/^★\s*/, ''))} ${moneyNum(d.v)}`).join(' · ')}</span>` : ''}<span class="tx-sub">${val == null ? 'Kliknij, żeby wpisać wartość' : diff != null ? `${invDiffHTML(diff, a.baseValue)} od ${fmtDay(a.baseDate)}${a.asOf && a.asOf !== a.baseDate ? `, zapis ${fmtDay(a.asOf)}` : ''}` : `wpisane ${fmtDay(a.asOf)}`}</span></span>
-      <span class="asset-val">${val == null ? '—' : moneyNum(val)}</span></button>`;
-  };
   return `<section class="panel panel-assets">
     <div class="panel-head"><h2>Na kontach</h2><button class="text-btn" data-newasset>Dodaj</button></div>
     <p class="assets-total">${splitMoney(cash)}<span class="cur">zł</span></p>
     ${live.main ? '' : '<p class="quiet small acc-note">Ustaw konto główne (kliknij konto → Rola).</p>'}
     ${accounts.map(accRow).join('') || '<p class="quiet">Zaimportuj wyciąg albo dodaj konto ręcznie.</p>'}
-    ${inv.length ? `<details class="asset-group fold-inline"><summary class="asset-group-head"><span>Inwestycje ${withBase.length ? invDiffHTML(invDiff, invBase) : ''}</span><span>${moneyNum(invSum)} ›</span></summary>${inv.map(invRow).join('')}</details>` : ''}
     ${inv.length ? `<div class="networth"><span>Razem z inwestycjami</span><b>${moneyNum(cash + invSum)} zł</b></div>` : ''}
   </section>`;
 }
@@ -685,54 +672,116 @@ function networthHTML() {
   </section>`;
 }
 
-// ---------- Ceny skinów dzień po dniu (serwer zapisuje je w assets/{id}/history przy codziennej wycenie) ----------
-const SKINS = { open: false, all: false, key: '', items: null, state: 'idle' };
-/** Punkty każdego skina: cena jednej sztuki. Tylko dni z tym samym źródłem ceny co ostatni – inne źródło ma inny przelicznik. */
-export function skinSeries(days) {
-  const by = new Map();
-  for (const d of [...days].sort((a, b) => (a.date < b.date ? -1 : 1))) {
-    for (const i of d.items || []) {
-      if (i.v == null || !(i.n > 0)) continue;
-      if (!by.has(i.k)) by.set(i.k, []);
-      by.get(i.k).push({ date: d.date, unit: i.v / i.n, value: i.v, n: i.n, src: i.src });
-    }
+// ---------- Inwestycje dzień po dniu (serwer zapisuje wycenę raz dziennie w assets/{id}/history) ----------
+const INV = {}; // feed → { open, key, state, days, items }
+const TOP_SKINS = 10;
+/** 10 najdroższych sztuk z danego dnia; reszta ekwipunku się nie liczy (tak samo liczy serwer). */
+export function topOfDay(items) {
+  const out = []; let left = TOP_SKINS;
+  for (const i of [...(items || [])].filter((x) => x.v > 0 && x.n > 0).sort((a, b) => b.v / b.n - a.v / a.n)) {
+    if (left <= 0) break;
+    const n = Math.min(i.n, left); left -= n;
+    out.push({ ...i, n, v: Math.round((i.v / i.n) * n) });
   }
-  const lastDay = days.filter((d) => d.items?.length).map((d) => d.date).sort().pop();
-  return [...by].map(([name, all]) => { const last = all[all.length - 1]; return { name, last, pts: all.filter((p) => p.src === last.src) }; })
-    .filter((x) => x.last.date === lastDay) // sprzedane skiny znikają z listy
-    .sort((a, b) => b.last.value - a.last.value);
+  return out;
 }
-async function loadSkins(a) {
-  const key = `${a.id}|${a.feedAt || a.asOf}`;
-  if (SKINS.key === key) return;
-  SKINS.key = key; SKINS.state = 'loading';
+/** Wartość całości na każdy dzień. Skiny: tylko dni z zapisanymi pozycjami, żeby stare sumy całego ekwipunku nie udawały spadku. */
+export function investDays(feed, docs) {
+  return docs.map((d) => (feed === 'steam' ? { date: d.date, v: topOfDay(d.items).reduce((s, i) => s + i.v, 0), items: topOfDay(d.items) } : { date: d.date, v: d.value, items: d.items || [] }))
+    .filter((d) => d.v > 0).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+/** Punkty każdej pozycji: cena jednej sztuki, tylko dni z tym samym źródłem ceny co ostatni (inne źródło ma inny przelicznik). */
+export function itemSeries(days) {
+  const by = new Map(), lastDay = [...days].reverse().find((d) => d.items.length)?.date;
+  for (const d of days) for (const i of d.items) {
+    if (i.v == null || !(i.n > 0)) continue;
+    if (!by.has(i.k)) by.set(i.k, []);
+    by.get(i.k).push({ date: d.date, unit: i.v / i.n, value: i.v, n: i.n, src: i.src });
+  }
+  return [...by].map(([name, all]) => { const last = all[all.length - 1]; return { name, last, pts: all.filter((p) => p.src === last.src) }; })
+    .filter((x) => x.last.date === lastDay).sort((a, b) => b.last.value - a.last.value);
+}
+async function loadInv(a) {
+  const st = INV[a.feed], key = `${a.id}|${a.feedAt || a.asOf}`;
+  if (st.key === key) return;
+  st.key = key; if (!st.days) st.state = 'loading';
   try {
     const s = await getDocs(query(userCol('assets', a.id, 'history'), where('date', '>=', addDays(todayISO(), -400))));
-    SKINS.items = skinSeries(s.docs.map((d) => d.data())); SKINS.state = 'ok';
-  } catch { SKINS.state = 'error'; }
+    st.days = investDays(a.feed, s.docs.map((d) => d.data())); st.items = itemSeries(st.days); st.state = 'ok';
+  } catch { st.state = 'error'; }
   render();
 }
+const signed = (d, p) => `<span class="${d >= 0 ? 'is-in' : 'is-warn'}">${d < 0 ? '−' : '+'}${moneyNum(Math.round(Math.abs(d)))}${p == null ? '' : ` (${d < 0 ? '−' : '+'}${pctFmt(Math.abs(p))}%)`}</span>`;
 function spark(pts) {
-  if (pts.length < 2) return '<span class="skin-spark"></span>';
-  const v = pts.slice(-120).map((p) => p.unit), min = Math.min(...v), max = Math.max(...v), W = 72, H = 26;
+  if (pts.length < 2) return '<span class="inv-spark"></span>';
+  const v = pts.slice(-120).map((p) => p.unit), min = Math.min(...v), max = Math.max(...v), W = 60, H = 26;
   const d = v.map((y, i) => `${i ? 'L' : 'M'}${(2 + (i / (v.length - 1)) * (W - 4)).toFixed(1)} ${(max === min ? H / 2 : 3 + (1 - (y - min) / (max - min)) * (H - 6)).toFixed(1)}`).join(' ');
-  return `<svg class="skin-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}" class="nw-line"/></svg>`;
+  return `<svg class="inv-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}" class="nw-line"/></svg>`;
 }
-function skinsHTML() {
-  const a = S.assets.find((x) => x.feed === 'steam');
-  if (!a) return '';
-  if (SKINS.open) loadSkins(a);
-  const L = SKINS.items || [];
-  const row = (x) => {
-    const f = x.pts[0], d = x.last.unit - f.unit, p = f.unit ? d / f.unit : 0;
-    const chg = x.pts.length < 2 ? '<span class="quiet">od dziś</span>' : `<span class="${d >= 0 ? 'is-in' : 'is-warn'}">${d < 0 ? '−' : '+'}${moneyNum(Math.round(Math.abs(d)))} (${d < 0 ? '−' : '+'}${pctFmt(Math.abs(p))}%)</span> od ${fmtDay(f.date)}`;
-    return `<div class="skin-row"><span class="tx-body"><span class="tx-title">${esc(x.name.replace(/^★\s*/, ''))}</span><span class="tx-sub">${x.last.n > 1 ? `${x.last.n} szt. · ` : ''}${chg}</span></span>${spark(x.pts)}<span class="asset-val">${moneyNum(Math.round(x.last.unit))}</span></div>`;
+const CH = { W: 640, H: 190, l: 8, r: 8, t: 26, b: 28 };
+function invChart(days, feed) {
+  const pts = days.slice(-120), last = pts[pts.length - 1];
+  if (pts.length < 2) return '<p class="quiet small inv-wait">Wykres pojawi się po drugiej dziennej wycenie.</p>';
+  const v = pts.map((d) => d.v), min = Math.min(...v), max = Math.max(...v);
+  const x = (i) => CH.l + (i / (pts.length - 1)) * (CH.W - CH.l - CH.r), y = (n) => (max === min ? CH.H / 2 : CH.t + (1 - (n - min) / (max - min)) * (CH.H - CH.t - CH.b));
+  const line = pts.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(d.v).toFixed(1)}`).join(' ');
+  const dots = pts.length <= 31 ? pts.slice(0, -1).map((d, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(d.v).toFixed(1)}" r="3" class="nw-dot"/>`).join('') : '';
+  return `<div class="inv-chart" data-invchart="${feed}"><p class="inv-tip small" aria-live="polite">${invTip(pts, pts.length - 1)}</p>
+    <svg class="nw-chart" viewBox="0 0 ${CH.W} ${CH.H}" role="img" aria-label="Wartość dzień po dniu, od ${moneyNum(min)} do ${moneyNum(max)} zł">
+      <path d="${line} L${x(pts.length - 1).toFixed(1)} ${CH.H - CH.b} L${x(0).toFixed(1)} ${CH.H - CH.b} Z" class="nw-area"/><path d="${line}" class="nw-line"/>${dots}
+      <line class="inv-cur" x1="-9" x2="-9" y1="${CH.t}" y2="${CH.H - CH.b}"/><circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="5" class="nw-dot inv-dot"/>
+      <text x="${CH.l}" y="${CH.H - 5}">${fmtDay(pts[0].date)}</text><text x="${CH.W - CH.r}" y="${CH.H - 5}" text-anchor="end">${fmtDay(last.date)}</text>
+    </svg></div>`;
+}
+function invTip(pts, i) {
+  const p = pts[i], prev = pts[i - 1];
+  return `<b>${fmtDay(p.date)}</b> · ${moneyNum(p.v)} zł${prev ? ` · ${signed(p.v - prev.v, prev.v ? (p.v - prev.v) / prev.v : null)}` : ''}`;
+}
+/** Palec albo mysz po wykresie pokazuje wartość i zmianę z danego dnia. */
+function bindInvest(v) {
+  v.querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => { const st = INV[b.dataset.inv]; st.open = !st.open; render(); }));
+  v.querySelectorAll('[data-invchart]').forEach((box) => {
+    const pts = INV[box.dataset.invchart].days.slice(-120), svg = box.querySelector('svg'), tip = box.querySelector('.inv-tip'), dot = box.querySelector('.inv-dot'), cur = box.querySelector('.inv-cur');
+    const vals = pts.map((d) => d.v), min = Math.min(...vals), max = Math.max(...vals);
+    const show = (e) => {
+      const r = svg.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * CH.W;
+      const i = Math.max(0, Math.min(pts.length - 1, Math.round(((px - CH.l) / (CH.W - CH.l - CH.r)) * (pts.length - 1))));
+      const x = CH.l + (i / (pts.length - 1)) * (CH.W - CH.l - CH.r), y = max === min ? CH.H / 2 : CH.t + (1 - (pts[i].v - min) / (max - min)) * (CH.H - CH.t - CH.b);
+      dot.setAttribute('cx', x); dot.setAttribute('cy', y); cur.setAttribute('x1', x); cur.setAttribute('x2', x); tip.innerHTML = invTip(pts, i);
+    };
+    svg.addEventListener('pointerdown', show); svg.addEventListener('pointermove', show);
+  });
+}
+const ICON_URL = (ic) => `https://community.cloudflare.steamstatic.com/economy/image/${encodeURIComponent(ic)}/128fx128f`;
+function investHTML() {
+  const list = S.assets.filter((a) => a.kind !== 'account').sort(assetSort);
+  if (!list.length) return '';
+  const sum = list.reduce((s, a) => s + (assetValue(a) || 0), 0);
+  const manual = (a) => { const val = assetValue(a), diff = a.baseValue != null && val != null ? val - a.baseValue : null;
+    return `<button class="asset-row" data-asset="${a.id}"><span class="asset-ic">${a.emoji || '📈'}</span><span class="tx-body"><span class="tx-title">${esc(a.name)}</span><span class="tx-sub">${val == null ? 'Kliknij, żeby wpisać wartość' : diff != null ? `${invDiffHTML(diff, a.baseValue)} od ${fmtDay(a.baseDate)}` : `wpisane ${fmtDay(a.asOf)}`}</span></span><span class="asset-val">${val == null ? '—' : moneyNum(val)}</span></button>`; };
+  const auto = (a) => {
+    const st = (INV[a.feed] ||= { open: false, key: '', state: 'idle', days: null, items: null });
+    loadInv(a);
+    const D = st.days || [], last = D[D.length - 1], prev = D[D.length - 2], steam = a.feed === 'steam', val = assetValue(a);
+    const detail = new Map((a.detail || []).map((d) => [d.k, d]));
+    const row = (x) => {
+      const f = x.pts[0], d = x.last.unit - f.unit, ic = detail.get(x.name), n = x.last.n;
+      const img = steam ? `<span class="skin-ic"${ic?.col ? ` style="--rar:#${esc(ic.col)}"` : ''}>${ic?.ic ? `<img src="${ICON_URL(ic.ic)}" alt="" loading="lazy" onerror="this.remove()">` : '🔫'}</span>` : `<span class="skin-ic skin-let">${esc(x.name.slice(0, 1))}</span>`;
+      const [, base, wear] = x.name.replace(/^★\s*/, '').match(/^(.*?)(?:\s*\(([^)]*)\))?$/) || [null, x.name];
+      const short = { 'Factory New': 'FN', 'Minimal Wear': 'MW', 'Field-Tested': 'FT', 'Well-Worn': 'WW', 'Battle-Scarred': 'BS' };
+      const sub = [steam ? short[wear] || wear : `${String(+n.toFixed(2)).replace('.', ',')} szt.`, steam && n > 1 ? `${n} szt.` : null, x.pts.length < 2 ? null : f.unit ? `<span class="${d >= 0 ? 'is-in' : 'is-warn'}">${d < 0 ? '−' : '+'}${pctFmt(Math.abs(d / f.unit))}%</span>` : null].filter(Boolean).join(' · ');
+      return `<div class="inv-item">${img}<span class="tx-body"><span class="tx-title">${esc(base)}</span><span class="tx-sub">${sub}</span></span>${spark(x.pts)}<span class="asset-val">${moneyNum(x.last.value)}</span></div>`;
+    };
+    const chip = (n, l) => { const iso = last && addDays(last.date, -n), p = last && [...D].reverse().find((d) => d.date <= iso); return p && p.date < last.date ? `<span>${l} ${signed(last.v - p.v, p.v ? (last.v - p.v) / p.v : null)}</span>` : ''; };
+    const body = !st.open ? '' : `<div class="inv-body">${st.state === 'error' ? '<p class="quiet small">Nie udało się wczytać historii. Odśwież stronę.</p>' : st.state !== 'ok' ? '<p class="quiet small">Wczytuję…</p>'
+      : `${invChart(D, a.feed)}<p class="nw-chg small">${[chip(7, '7 dni'), chip(30, '30 dni'), chip(365, 'rok')].join('')}</p>${(st.items || []).map(row).join('') || '<p class="quiet small">Pozycje pojawią się po następnej wycenie.</p>'}`}
+      <p class="inv-foot"><span class="quiet small">${steam ? `${TOP_SKINS} najdroższych, gotówka po prowizji. Reszta się nie liczy.` : 'Kurs z giełdy przeliczony na złote.'}</span><button class="text-btn" data-asset="${a.id}">Edytuj</button></p></div>`;
+    return `<div class="inv ${st.open ? 'is-open' : ''}"><button class="asset-row" data-inv="${a.feed}" aria-expanded="${st.open}"><span class="asset-ic">${steam ? '🔫' : '📈'}</span>
+      <span class="tx-body"><span class="tx-title">${steam ? 'Skiny CS2' : esc(a.name)}</span><span class="tx-sub">${last && prev ? `${signed(last.v - prev.v, prev.v ? (last.v - prev.v) / prev.v : null)} od ${fmtDay(prev.date)}` : `wycena ${fmtDay(a.asOf || todayISO())}`}</span></span>
+      <span class="asset-val">${val == null ? '—' : moneyNum(val)}<span class="pay-chev">${ICON.chevR}</span></span></button>${body}</div>`;
   };
-  const body = SKINS.state === 'error' ? '<p class="quiet small">Nie udało się wczytać cen. Odśwież stronę.</p>'
-    : SKINS.state !== 'ok' ? '<p class="quiet small">Wczytuję…</p>'
-    : !L.length ? '<p class="quiet small">Ceny pojedynczych skinów pojawią się po następnej wycenie. Zapisują się raz dziennie.</p>'
-    : `${(SKINS.all ? L : L.slice(0, 8)).map(row).join('')}${L.length > 8 ? `<button class="text-btn" data-skinsall>${SKINS.all ? 'Pokaż mniej' : `Wszystkie (${L.length})`}</button>` : ''}<p class="quiet small">Cena za sztukę, gotówka po prowizji.</p>`;
-  return `<section class="panel panel-skins"><details class="fold-inline" data-skins ${SKINS.open ? 'open' : ''}><summary class="asset-group-head"><span>🔫 Ceny skinów</span><span>${moneyNum(assetValue(a) || 0)} ›</span></summary>${SKINS.open ? body : ''}</details></section>`;
+  return `<section class="panel panel-invest"><div class="panel-head"><h2>Inwestycje</h2></div><p class="assets-total">${splitMoney(sum)}<span class="cur">zł</span></p>
+    ${list.map((a) => (['xtb', 'steam'].includes(a.feed) ? auto(a) : manual(a))).join('')}</section>`;
 }
 
 // Przypomnienie o wyciągu: od 1. dnia miesiąca, dopóki saldo PKO jest sprzed końca poprzedniego miesiąca
