@@ -8,6 +8,7 @@ import {
 import { db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, serverTimestamp, writeBatch } from './fs.js';
 import { parseBankFile, guessCategory, merchantKey } from './importer.js';
 import { TRIP, guessPath as guessPathTree } from './cattree.js';
+import { makeBudget } from './budget.js';
 import { catTile, catIcon, catColor, svg } from './ui.js';
 
 export { merchantKey };
@@ -458,33 +459,51 @@ const investNow = () => S.assets.filter((a) => a.kind !== 'account').reduce((t, 
 /** Podstawa celów „z gotówki”: gotówka, a po włączeniu przełącznika także inwestycje (XTB, skiny). */
 const goalBase = () => cashNow() + (S.goalsInvest ? investNow() : 0);
 
-function variableAverages() {
+// ---------- Budżet: wspólny silnik z serwerem (budget.js), wynik zapamiętany do zmiany danych ----------
+const BM = { sig: [], map: new Map(), rev: 0 };
+/** Po zmianie pojedynczego wydatku w pamięci (zanim przyjdzie z bazy). */
+export const budgetDirty = () => { BM.rev++; };
+function memo(key, fn) {
+  const sig = [S.all, S.cats, S.recurring, S.plan, S.plan.targets, S.plan.off, todayISO(), BM.rev];
+  if (sig.some((x, i) => x !== BM.sig[i])) { BM.sig = sig; BM.map.clear(); }
+  if (!BM.map.has(key)) BM.map.set(key, fn());
+  return BM.map.get(key);
+}
+const kindsOf = (month) => memo('k' + month, () => makeBudget({ tx: S.all || [], cats: S.cats, recs: S.recurring, plan: {}, today: todayISO(), month, keyOf: merchantKey }));
+/** Budżet miesiąca (domyślnie bieżącego): koperty limitów, grupy wydatków, kwota na dziś. */
+export function budgetFor(month = todayISO().slice(0, 7)) {
+  if (!S.all || !S.ready.cats) return null;
+  return memo('b' + month, () => {
+    const has = Object.values(S.plan.targets || {}).some((x) => x > 0), avg = has ? null : Object.fromEntries(variableAverages().rows.map((r) => [r.id, r.avg]));
+    return makeBudget({ tx: S.all, cats: S.cats, recs: S.recurring, plan: S.plan, today: todayISO(), month, avg, keyOf: merchantKey });
+  });
+}
+/** Grupa wydatku: daily | large | planned | trip */
+export const kindOf = (t) => (t.type === 'expense' ? kindsOf(t.date.slice(0, 7)).kinds.get(t.id) || 'daily' : null);
+const isFixedTx = (t) => kindOf(t) === 'planned';
+
+/** Średnie z 6 pełnych miesięcy: tylko to, co liczy się w limitach (bez zaplanowanych, wyjazdów i zakupów ponad 1000 zł). */
+function variableAverages() { return memo('avg', averagesNow); }
+function averagesNow() {
   const n = new Date();
   const months = [];
   for (let i = 6; i >= 1; i--) months.push(ym(new Date(n.getFullYear(), n.getMonth() - i, 1)));
-  const set = new Set(months);
-  const exp = (S.all || []).filter((t) => t.type === 'expense' && set.has(t.date.slice(0, 7)) && !isFixedTx(t) && !isFixedCat(t.categoryId) && !isTripCat(t.categoryId) && t.amount <= 100000);
-  const byCat = new Map();
-  exp.forEach((t) => {
-    const rid = rootId(t.categoryId);
-    const c = byCat.get(rid) || { sum: 0, merch: new Map() };
-    c.sum += t.amount;
-    const k = prettyName((t.merchant || t.note || '').replace(/^(https?:\/\/)?(www\.)?/i, '').replace(/\/.*$/, '').replace(/\s+[A-Z]?\d[\w.]*$/, '').replace(/\*.*$/, '').replace(/\s+(S\.?A\.?|Sp\..*|GmbH|Payments.*)$/i, '').trim());
-    if (k) c.merch.set(k, (c.merch.get(k) || 0) + t.amount);
-    byCat.set(rid, c);
+  const set = new Set(months), byCat = new Map();
+  (S.all || []).forEach((t) => {
+    if (t.type !== 'expense' || !set.has(t.date.slice(0, 7)) || t.amount > 100000) return;
+    const k = kindOf(t); if (k !== 'daily' && k !== 'large') return;
+    const rid = rootId(t.categoryId); byCat.set(rid, (byCat.get(rid) || 0) + t.amount);
   });
-  const rows = [...byCat.entries()].map(([id, c]) => {
-    const cat = catById(id);
-    const avg = Math.round(c.sum / 6);
-    const essential = ESSENTIAL_CATS.includes(cat.name);
-    return { cat, id, avg, essential, top: [...c.merch.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k),
-      suggested: essential ? avg : Math.round(avg / 2 / 1000) * 1000 };
-  }).filter((r) => r.avg >= 500 || S.plan.targets?.[r.id] != null).sort((a, b) => b.avg - a.avg);
-  // kategorie bez wydatków w ostatnich 6 mies., ale z ustawionym limitem
-  S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP && S.plan.targets?.[c.id] != null && !rows.some((r) => r.id === c.id))
-    .forEach((cat) => rows.push({ cat, id: cat.id, avg: 0, essential: ESSENTIAL_CATS.includes(cat.name), top: [], suggested: S.plan.targets[cat.id] }));
+  // gdy historia jest krótsza niż 6 miesięcy, dziel przez tyle miesięcy, ile jest danych
+  const have = Math.max(1, months.filter((m) => (S.all || []).some((t) => t.type === 'expense' && t.date.startsWith(m))).length);
+  const rows = [...byCat.entries()].map(([id, sum]) => {
+    const cat = catById(id), avg = Math.round(sum / have), essential = ESSENTIAL_CATS.includes(cat.name);
+    return { cat, id, avg, essential, suggested: Math.round((essential ? avg : avg / 2) / 1000) * 1000 };
+  }).filter((r) => !r.cat.none && (r.avg >= 500 || S.plan.targets?.[r.id] > 0)).sort((a, b) => b.avg - a.avg);
+  S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP && S.plan.targets?.[c.id] > 0 && !rows.some((r) => r.id === c.id))
+    .forEach((cat) => rows.push({ cat, id: cat.id, avg: 0, essential: ESSENTIAL_CATS.includes(cat.name), suggested: S.plan.targets[cat.id] }));
   const inc = (S.all || []).filter((t) => t.type === 'income' && set.has(t.date.slice(0, 7)));
-  return { months, rows, total: rows.reduce((s, r) => s + r.avg, 0), income: Math.round(inc.reduce((s, t) => s + t.amount, 0) / 6) };
+  return { months, rows, total: rows.reduce((s, r) => s + r.avg, 0), income: Math.round(inc.reduce((s, t) => s + t.amount, 0) / have) };
 }
 
 // Symulacja gotówki: scenariusz bazowy (jak dotąd) i z Twoimi cięciami
@@ -494,7 +513,7 @@ function simulate(horizon, v) {
   const incRec = S.recurring.filter((r) => isIncome(r) && (r.every || 0) > 0);
   const oneOff = S.recurring.filter((r) => !r.every);
   const cancelled = new Set(S.plan.cancel || []);
-  const targetOf = (row) => S.plan.targets?.[row.id] ?? row.avg;
+  const targetOf = (row) => S.plan.targets?.[row.id] || row.avg; // zero = brak limitu
   const dailyBase = v.total;
   const dailyPlan = v.rows.reduce((s, r) => s + Math.min(targetOf(r), r.avg), 0);
   let cashB = cashNow(), cashP = cashNow();
@@ -591,7 +610,6 @@ function recMatches(r, t) {
   if (r.approx || !r.amount) return true;
   return t.amount >= r.amount * 0.6 && t.amount <= r.amount * 1.4;
 }
-const isFixedTx = (t) => S.recurring.some((r) => recMatches(r, t));
 /** Która stała opłata to jest: najpierw dopasowana po nazwie, potem najbliższa kwotą (sama kategoria pasuje czasem do kilku). */
 function recOf(t) {
   const hits = S.recurring.filter((r) => recMatches(r, t));
@@ -631,7 +649,7 @@ function detectSubs() {
   const since = isoDate(new Date(n.getFullYear(), n.getMonth() - 4, 1));
   const groups = new Map();
   for (const t of S.all) {
-    if (t.type !== 'expense' || t.amount > 30000 || t.date < since || !t.merchant || isFixedTx(t)) continue;
+    if (t.type !== 'expense' || t.amount > 30000 || t.date < since || !t.merchant || S.recurring.some((r) => recMatches(r, t))) continue;
     const k = merchantKey(t.merchant);
     if (!k || ignored.has(k)) continue;
     const g = groups.get(k) || { key: k, name: t.merchant, list: [] };
@@ -868,15 +886,8 @@ async function exportData() {
 }
 
 
-/** Dzienny budżet na codzienne wydatki: suma limitów (albo średnich) / dni miesiąca – do kolorów w kalendarzu. */
-function dailyBudget(y, m) {
-  const off = limitOff();
-  const v = variableAverages();
-  const total = v.rows.filter((r) => !off.has(r.id)).reduce((s, r) => s + (S.plan.targets?.[r.id] ?? r.avg), 0);
-  return total ? total / daysInMonth(y, m) : 0;
-}
 export {
-  dailyBudget, isFixedCat as isFixedCatM, findTx, deleteTx, prettyName, resolveReview, openTxSheet, openCatSheet, openAssetSheet, openRecSheet, openGoalSheet, assetSort, ROLE_LABEL, assetValue, cashNow, investNow, goalBase,
+  isFixedCat as isFixedCatM, findTx, deleteTx, prettyName, resolveReview, openTxSheet, openCatSheet, openAssetSheet, openRecSheet, openGoalSheet, assetSort, ROLE_LABEL, assetValue, cashNow, investNow, goalBase,
   INV, loadInv, ICON_URL, TOP_SKINS, pctFmt, ym, monthsLeft, recMonthly, recActive, isIncome, limitOff, subGroups, ESSENTIAL_REC, ESSENTIAL_CATS, variableAverages, simulate, savePlan,
   recMatches, isFixedTx, recOf, CAT_FOR_REC, upcomingList, detectSubs, GOAL_PRESETS, goalPresets, funMonthly, mainIncome, saveIncome, summaryPeriods, dayDiff, startImport, runImport, exportData, loadPrices, isCurrentMonth,
 };

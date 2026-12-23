@@ -2,6 +2,7 @@
 import { S, $, $$, todayISO, parseAmount, toast, handleDbError, showSheet, hideSheets, onAction, haptic, fmt1, longDay, topPage, userDoc } from './core.js';
 import { setDoc } from './fs.js';
 import { openTxSheet } from './money.js';
+import { openBuy } from './budget-ui.js';
 import { mutateDay, newId, dayOf } from './body.js';
 import { openTaskSheet, openPasteSheet, openEventSheet } from './week.js';
 
@@ -15,6 +16,7 @@ const ACTIONS = {
   task: () => openTaskSheet(null, { due: day() }),
   event: () => openEventSheet(null, day()),
   work: () => openPasteSheet(),
+  buy: () => openBuy(),
 };
 export function quick(kind) { haptic(); hideSheets(); setTimeout(() => ACTIONS[kind]?.(), 120); }
 

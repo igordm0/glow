@@ -179,10 +179,10 @@ const CH = new Map();
 let chId = 0;
 beforeRender(() => { CH.clear(); chId = 0; });
 function ticks(min, max, zero) {
-  if (zero) min = 0;
+  if (zero) min = Math.min(0, min);
   if (max === min) { max += 1; min = zero ? 0 : min - 1; }
   const raw = (max - min) / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw * 0.999) || raw;
-  const lo = zero ? 0 : Math.floor(min / step + 1e-9) * step, hi = lo + Math.max(2, Math.ceil((max - lo) / step - 1e-9)) * step;
+  const lo = zero && min >= 0 ? 0 : Math.floor(min / step + 1e-9) * step, hi = lo + Math.max(2, Math.ceil((max - lo) / step - 1e-9)) * step;
   const out = []; for (let t = lo; t <= hi + step / 1e6; t += step) out.push(t);
   return { lo, hi, out };
 }
@@ -190,14 +190,14 @@ function ticks(min, max, zero) {
  * type: 'bars' | 'line'. pts: [{ v, l (podpis pod osią), full (podpis przy dotknięciu), on }].
  * big(v) → HTML dużej liczby; head: { l, big, s } – to, co widać bez dotykania.
  */
-export function chart({ type = 'bars', pts, color = COL.blue, h = 150, head: hd = null, big: bigFn, axis = true, tick = (v) => mr(v), goal = null, second = null, values = null, soft = true, nonzero = false }) {
+export function chart({ type = 'bars', pts, color = COL.blue, h = 150, head: hd = null, big: bigFn, axis = true, tick = (v) => mr(v), goal = null, second = null, values = null, soft = true, nonzero = false, zeroBase = false }) {
   const id = `c${++chId}`, has = pts.some((p) => p.v != null);
   CH.set(id, { pts, bigFn, type });
   const noS = hd && !hd.s && !pts.some((p) => p.s);
   const readout = hd ? `<div class="ro ${noS ? 'no-s' : ''}"><span class="ro-l">${hd.l}</span>${hd.big}<span class="ro-s">${hd.s || '&nbsp;'}</span></div>` : '';
   if (!has) return `${readout}<p class="ch-empty">No data for this period yet</p>`;
   const vals = [...pts.map((p) => p.v), ...(second ? second.pts : []), goal].filter((v) => v != null);
-  const zero = type === 'bars' && !nonzero;
+  const zero = (type === 'bars' || zeroBase) && !nonzero;
   const T = ticks(Math.min(...vals), Math.max(...vals), zero), Y = (v) => ((v - T.lo) / (T.hi - T.lo)) * 100;
   const grid = axis ? T.out.map((t) => `<span class="gr" style="bottom:${Y(t).toFixed(2)}%"><em>${tick(t)}</em></span>`).join('') : '';
   const goalL = goal != null ? `<span class="goal-l" style="bottom:${Y(goal).toFixed(2)}%"></span>` : '';

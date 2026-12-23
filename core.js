@@ -4,7 +4,7 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -23,7 +23,7 @@ export const S = {
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
   // tydzień
-  tasks: [], events: [], work: [], trips: [], context: [], weekOffset: 0, calMonth: { y: now.getFullYear(), m: now.getMonth() }, taskFilter: 'open',
+  wishes: [], tasks: [], events: [], work: [], trips: [], context: [], weekOffset: 0, calMonth: { y: now.getFullYear(), m: now.getMonth() }, taskFilter: 'open',
   ready: { cats: false, days: false, profile: false },
 };
 export { DEMO };
@@ -441,6 +441,7 @@ function subscribeAll() {
   live(userCol('assets'), (s) => { S.assets = list(s); HOOKS.monthChange.forEach((f) => f('assets')); });
   live(userCol('rules'), (s) => { S.rules = {}; s.docs.forEach((d) => { S.rules[d.id] = d.data(); }); S.ready.rules = true; HOOKS.monthChange.forEach((f) => f('rules')); });
   live(userDoc('meta', 'settings'), (s) => { if (s.exists()) applySettings(s.data()); });
+  live(userDoc('meta', 'wishlist'), (s) => { S.wishes = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'ui'), (s) => { applyUi(s.exists() ? s.data() : {}); });
   live(userCol('glowup_work'), (s) => { S.work = s.docs.map((d) => d.data()).sort((x, y) => ((x.savedAt || '') < (y.savedAt || '') ? -1 : 1)); }, true);
   live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); S.ready.days = true; }, true);

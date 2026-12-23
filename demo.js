@@ -26,7 +26,7 @@ export function seedDemo() {
   [['Nocleg', '🏨'], ['Jedzenie na wyjeździe', '🍽️'], ['Transport na wyjeździe', '🚆'], ['Atrakcje', '🎟️'], ['Inne na wyjeździe', '📦']].forEach(([name, emoji], i) => put('categories', 'trip_' + i, { type: 'expense', name, emoji, color: '#32ade6', parentId: 'trip', order: i, hidden: false }));
   put('trips', 'tr1', { name: 'Kraków', from: addDays(today, 5), to: addDays(today, 7) });
   put('glowup_context', 'c1', { date: addDays(today, -3), to: addDays(today, 10), text: 'Sesja zimowa – mniej czasu na gotowanie, więcej jedzenia na mieście', source: 'bot' });
-  put('meta', 'settings', { seeded: true, catTree: 2, palette: 2, payRate: 3150, ownName: 'Igor Dmitrowicz', plan: { targets: { food: 45000, fun: 20000 }, cancel: [] } });
+  put('meta', 'settings', { seeded: true, catTree: 2, palette: 2, payRate: 3150, ownName: 'Igor Dmitrowicz', plan: { targets: { groc: 95000, food: 60000, fun: 50000, health: 25000, trans: 45000 }, cancel: [] } });
 
   // --- operacje: 7 miesięcy ---
   const shops = {
@@ -60,7 +60,11 @@ export function seedDemo() {
   const t = (id, cat, merchant, amount, extra = {}) => put('transactions', id, { type: 'expense', amount, categoryId: cat, date: today, merchant, note: '', createdAt: { seconds: Date.now() / 1000 - Math.random() * 9000 }, ...extra });
   t('today1', 'groc', 'Żabka', 1899, { source: 'bot', necessity: 3, necessityNote: 'woda i baton przed pracą' });
   t('today2', 'food_2', 'Glovo', 4650, { source: 'bot', necessity: 2, necessityNote: 'trzeci raz w tym tygodniu', needsReview: true, reviewWith: 'today3' });
+  put('transactions', 'big1', { type: 'expense', amount: 64900, categoryId: 'fun', date: `${today.slice(0, 8)}02`, merchant: 'CSFloat', note: '', source: 'import', importId: 'big1', account: 'Revolut', createdAt: { seconds: 1 } });
+  put('transactions', 'scale1', { type: 'expense', amount: 14500, categoryId: 'health', date: `${today.slice(0, 8)}03`, merchant: 'Waga łazienkowa', note: '', source: 'bot', necessity: 4, createdAt: { seconds: 2 } });
   t('today3', 'food', 'GLOVO SP Z O O', 4650, { source: 'import', importId: 'today3', account: 'PKO •3485', needsReview: true, reviewWith: 'today2' });
+
+  put('meta', 'wishlist', { items: [{ id: 'w1', name: 'Słuchawki Sony', price: 89900, cat: null, at: addDays(today, -8), until: addDays(today, -1), status: 'wait' }, { id: 'w2', name: 'Myszka', price: 24900, cat: null, at: addDays(today, -2), until: addDays(today, 5), status: 'wait' }, { id: 'w3', name: 'Skin AWP', price: 31000, cat: null, at: addDays(today, -20), until: null, status: 'skip', doneAt: addDays(today, -13) }] });
 
   // --- majątek netto: 60 dni wyceny ---
   for (let i = 60; i >= 0; i--) { const cash = 520000 - i * 1900 + Math.round(rnd() * 24000), xtb = 742000 + (60 - i) * 720 + Math.round(Math.sin(i / 6) * 15000), steam = 352000 + Math.round(Math.cos(i / 5) * 9000) + (60 - i) * 300; put('glowup_networth', addDays(today, -i), { date: addDays(today, -i), cash: cash - 120700, parts: { xtb, steam }, total: cash - 120700 + xtb + steam }); }

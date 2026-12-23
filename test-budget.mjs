@@ -1,0 +1,73 @@
+// Testy wspólnego silnika budżetu (node --test). Dane wymyślone.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { judge, makeBudget, matchBills } from './budget.js';
+
+const cats = [
+  { id: 'food', name: 'Jedzenie' }, { id: 'shop', name: 'Zakupy spożywcze', parentId: 'food' }, { id: 'fun', name: 'Przyjemności' }, { id: 'games', name: 'Gry', parentId: 'fun' },
+  { id: 'health', name: 'Zdrowie' }, { id: 'teeth', name: 'Zęby', parentId: 'health' }, { id: 'hair', name: 'Higiena i fryzjer', parentId: 'health' }, { id: 'subs', name: 'Subskrypcje', fixed: true }, { id: 'trip', name: 'Wyjazd' }, { id: 'other', name: 'Inne' },
+];
+const recs = [{ id: 'gym', name: 'Siłownia', amount: 13000, every: 1, match: 'fabryka ciala' }, { id: 'hairR', name: 'Fryzjer', amount: 10000, every: 1, match: 'fryz', categoryId: 'hair' }, { id: 'brace', name: 'Aparat', amount: 400000, every: 0, startsOn: '2027-01', categoryId: 'health' }];
+const plan = { targets: { food: 60000, fun: 50000, health: 30000, other: 0 } };
+let n = 0;
+const t = (date, amount, categoryId, x = {}) => ({ id: 't' + n++, type: 'expense', date, amount, categoryId, merchant: '', ...x });
+const B = (tx, o = {}) => makeBudget({ tx, cats, recs, plan, today: '2026-12-22', ...o });
+
+test('przekroczona koperta nie zabiera pieniędzy z innych', () => {
+  const b = B([t('2026-12-02', 90000, 'games'), t('2026-12-05', 40000, 'shop')]);
+  const fun = b.env.find((e) => e.id === 'fun'), food = b.env.find((e) => e.id === 'food');
+  assert.equal(b.daysLeft, 10);
+  assert.equal(fun.over, 40000); assert.equal(fun.perDay, 0); assert.equal(fun.status, 'over'); assert.equal(fun.large, 90000);
+  assert.equal(food.left, 20000); assert.equal(food.perDay, 2000);
+  assert.equal(b.perDay, 2000 + 3000); // jedzenie 200 zł + zdrowie 300 zł na 10 dni
+  assert.equal(b.over, 40000); assert.equal(b.left, 50000);
+});
+test('podkategorie liczą się do limitu kategorii głównej, dzisiejsze wydatki schodzą z dzisiejszej kwoty', () => {
+  const b = B([t('2026-12-22', 3500, 'shop')]);
+  assert.equal(b.perDay, 14000); assert.equal(b.todaySpent, 3500); assert.equal(b.leftToday, 10500);
+  assert.equal(b.tomorrow, Math.round((56500 + 50000 + 30000) / 9));
+});
+test('zaplanowane i wyjazdy są poza limitami', () => {
+  const b = B([t('2026-12-03', 13000, 'health', { merchant: 'FABRYKA CIAŁA' }), t('2026-12-04', 25000, 'teeth'), t('2026-12-05', 5500, 'subs'), t('2026-12-06', 8000, 'trip'), t('2026-12-07', 4000, 'health')]);
+  assert.equal(b.env.find((e) => e.id === 'health').spent, 4000);
+  assert.deepEqual([b.buckets.planned.sum, b.buckets.trip.sum, b.buckets.daily.sum, b.buckets.large.sum], [43500, 8000, 4000, 0]);
+  assert.equal(b.total, 55500);
+});
+test('grupy sumują się do całości miesiąca', () => {
+  const b = B([t('2026-12-01', 1234, 'shop'), t('2026-12-02', 84134, 'games'), t('2026-12-03', 700, 'other'), t('2026-12-04', 999, null), t('2026-11-30', 5000, 'shop'), t('2026-12-25', 5000, 'shop')]);
+  assert.equal(Object.values(b.buckets).reduce((s, x) => s + x.sum, 0), b.total);
+  assert.equal(b.total, 1234 + 84134 + 700 + 999);
+  assert.deepEqual(b.rest.map((r) => r.id), [null, 'other']); // zero w limicie = brak limitu
+});
+test('przełączniki Igora: wydatek i kategoria poza limitem', () => {
+  const x = t('2026-12-02', 90000, 'games', { noLimit: true });
+  assert.equal(B([x]).env.find((e) => e.id === 'fun').spent, 0);
+  assert.equal(B([x]).buckets.planned.sum, 90000);
+  const c2 = cats.map((c) => (c.id === 'teeth' ? { ...c, noLimit: false } : c.id === 'games' ? { ...c, noLimit: true } : c));
+  const b = B([t('2026-12-02', 5000, 'teeth'), t('2026-12-02', 6000, 'games')], { cats: c2 });
+  assert.equal(b.env.find((e) => e.id === 'health').spent, 5000); assert.equal(b.env.find((e) => e.id === 'fun').spent, 0);
+  assert.equal(B([t('2026-12-02', 5000, 'teeth', { noLimit: false })]).env.find((e) => e.id === 'health').spent, 5000);
+});
+test('sama kategoria pasuje do opłaty tylko raz, a jednorazowa tylko w swoim miesiącu', () => {
+  const a = t('2026-12-02', 9000, 'hair'), b = t('2026-12-10', 10000, 'hair'), c = t('2026-10-10', 390000, 'health'), d = t('2027-01-10', 390000, 'health');
+  assert.deepEqual([...matchBills([a, b], recs)], [[b.id, 'hairR']]);
+  assert.equal(matchBills([c], recs).size, 0); assert.equal(matchBills([d], recs).get(d.id), 'brace');
+  assert.equal(matchBills([{ ...b, notFixed: true }], recs).size, 0);
+});
+test('stary miesiąc, ostatni dzień miesiąca i brak limitów', () => {
+  const old = B([t('2026-11-10', 70000, 'shop')], { month: '2026-11' });
+  assert.equal(old.daysLeft, 0); assert.equal(old.perDay, 0); assert.equal(old.env.find((e) => e.id === 'food').over, 10000); assert.equal(old.cum.at(-1), 70000);
+  const last = B([t('2026-12-31', 1000, 'shop')], { today: '2026-12-31' });
+  assert.equal(last.daysLeft, 1); assert.equal(last.perDay, 140000); assert.equal(last.tomorrow, null);
+  assert.equal(B([], { plan: {} }).env.length, 0);
+  const s = B([], { plan: {}, avg: { food: 60000, other: 100 } });
+  assert.equal(s.suggested, true); assert.deepEqual(s.env.map((e) => e.id), ['food']);
+});
+
+test('Can I Buy It: mieści się, lepiej poczekać, odpuść', () => {
+  const env = { left: 20000, limit: 50000, spent: 30000 };
+  assert.equal(judge({ price: 6000, env, cash: 300000, low: 100000, monthly: 200000 }).v, 'yes');
+  assert.notEqual(judge({ price: 45000, env, cash: 300000, low: 100000, monthly: 200000 }).v, 'yes');
+  assert.equal(judge({ price: 400000, env, cash: 300000, low: 100000, monthly: 200000 }).v, 'no');
+  assert.equal(judge({ price: 240000, env, cash: 300000, low: 100000, monthly: 200000 }).v, 'no');
+});
