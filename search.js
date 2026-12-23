@@ -13,7 +13,7 @@ import { COL, tile, catTile, recTile, goalTile, zl, zr, to, act, row, card, list
 // ---------- Ekrany i akcje, po angielsku i po polsku ----------
 const W = [
   ['Cash Ahead', 'trend', COL.blue, to('forecast'), 'prognoza gotowka przyszlosc forecast month by month'], ['Can I Buy It?', 'bag', COL.pink, act('buyNew'), 'czy kupic zakup kupno'], ['Budget', 'card', COL.green, to('budget'), 'budzet na dzis limity today'], ['Limits', 'plan', COL.indigo, to('limits'), 'limity'], ['Set New Limits', 'plan', COL.indigo, to('newlimits'), 'nowe limity propozycja'],
-  ['Payments', 'card', COL.gray, to('payments'), 'wydatki platnosci historia transakcje'], ['Accounts', 'bank', COL.gray, to('accounts'), 'konta saldo bank'], ['Investments', 'trend', COL.blue, to('investments'), 'inwestycje xtb skiny'], ['Net Worth', 'trend', COL.blue, to('networth'), 'majatek'], ['Subscriptions', 'loop', COL.purple, to('subscriptions'), 'subskrypcje oplaty rachunki raty'],
+  ['Payments', 'card', COL.gray, to('payments'), 'wydatki platnosci historia transakcje'], ['Accounts', 'bank', COL.gray, to('accounts'), 'konta saldo bank'], ['Investments', 'trend', COL.blue, to('investments'), 'inwestycje xtb skiny'], ['Net Worth', 'trend', COL.blue, to('networth'), 'majatek'], ['Fixed Payments', 'lock', COL.gray, to('subscriptions'), 'subskrypcje subscriptions stale oplaty rachunki raty fryzjer dentysta prawie wydane almost spent'],
   ['Income', 'in', COL.green, to('income'), 'wyplata przychod godziny pensja'], ['One-Time Expenses', 'bolt', '#F08C00', to('oneoffs'), 'jednorazowe aparat'], ['Goals', 'flag', COL.orange, to('goals'), 'cele oszczednosci auto mieszkanie'], ['Plan', 'plan', COL.indigo, to('plan'), 'plan'], ['Reports', 'chart', COL.green, to('reports'), 'raporty statystyki'], ['Year', 'target', COL.green, to('year'), 'rok 2027 cel roku'],
   ['Money Owed', 'people', '#F08C00', to('owed'), 'dlugi kto wisi pozyczka oddac'], ['Waiting List', 'clock', '#F08C00', to('wishes'), 'lista zachcianek poczekaj'], ['Rate Payments', 'star', '#F0AD00', to('rateall'), 'ocen wydatki ocenianie'], ['Bank Statements', 'down', COL.green, to('statements'), 'wyciagi import csv'], ['Categories', 'tag', COL.orange, to('categories'), 'kategorie'],
   ['Sleep', 'moon', COL.teal, to('sleep'), 'sen spanie'], ['Weight', 'scale', COL.purple, to('weight'), 'waga'], ['Body Fat', 'scale', COL.orange, to('fat'), 'tluszcz'], ['Steps', 'walk', COL.orange, to('steps'), 'kroki'], ['Gym', 'gym', COL.pink, to('gym'), 'silownia trening'], ['Patterns', 'spark', COL.indigo, to('patterns'), 'zaleznosci'], ['Body Photos', 'camera', COL.gray, to('photos'), 'zdjecia'],
@@ -137,7 +137,8 @@ registerPage('export', {
 });
 
 // ---------- Co nowego ----------
-export const NEWS = { v: '2.2', items: [
+export const NEWS = { v: '2.3', items: [
+  ['lock', COL.gray, 'Fixed Payments', 'Things you have to pay are split from subscriptions you could cancel. What has not been paid yet counts as almost spent.', to('subscriptions')],
   ['trend', COL.blue, 'Cash Ahead', 'Your cash for the next 12 months, counted from your real schedule. Move a big cost or split it and see the effect.', to('forecast')],
   ['moon', COL.indigo, 'Close the Day', 'Half a minute in the evening: mood, journal, habits, tomorrow.', to('close')],
   ['search', COL.gray, 'Search and Quick Add', 'Type 35 żabka or jutro oddać projekt. On a computer press Cmd K or Ctrl K.', to('find')],

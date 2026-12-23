@@ -8,6 +8,7 @@
 //    zaplanowanych kategorii (zęby), wyjazdów i pojedynczych zakupów ponad 1000 zł. Inaczej to samo schodziłoby dwa razy.
 // 3. Bieżący miesiąc liczy się od dziś: tylko opłaty, które jeszcze nie zeszły, i reszta dni.
 import { isPlannedCat, matchBills, plainKey, twinMap } from './budget.js';
+import { guessPath } from './cattree.js';
 
 export const ymAdd = (ym, k) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 const dimOf = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
@@ -70,8 +71,8 @@ export function usualBills({ tx, cats, recs, today }) {
   const inPlan = (g) => active.some((r) => isIncome(r) === (g.type === 'income') && r.amount >= g.amount * 0.1 && ((r.match && g.key.includes(r.match)) || plainKey(r.name).split(' ').some((a) => g.key.split(' ').some((b) => like(a, b)))));
   return [...G.values()].filter((g) => !g.now && new Set(g.l.map((t) => t.date.slice(0, 7))).size === 3).map((g) => ({ key: g.key, name: g.name, amount: mid(g.l.map((t) => t.amount)), day: mid(g.l.map((t) => +t.date.slice(8, 10))), type: g.type })).filter((g) => g.amount >= 5000 && g.day + 5 >= day && !inPlan(g));
 }
-/** Kiedy schodzą opłaty roczne: Map(id → miesiąc 'MM' ostatniej płatności). Bez historii kwota rozkłada się na 12 miesięcy. */
-const yearlyMonths = (tx, recs) => new Map(recs.filter((r) => !isIncome(r) && r.every === 12).map((r) => [r.id, tx.filter((t) => t.type === 'expense' && (t.fixedOf === r.id || (!t.notFixed && named(r, t)))).map((t) => t.date).sort().pop()?.slice(5, 7)]).filter(([, m]) => m));
+/** Kiedy schodzą opłaty roczne: Map(id → miesiąc 'RRRR-MM' ostatniej płatności). Bez historii kwota rozkłada się na 12 miesięcy. */
+const yearlyMonths = (tx, recs) => new Map(recs.filter((r) => !isIncome(r) && r.every === 12).map((r) => [r.id, tx.filter((t) => t.type === 'expense' && (t.fixedOf === r.id || (!t.notFixed && named(r, t)))).map((t) => t.date).sort().pop()?.slice(0, 7)]).filter(([, m]) => m));
 
 /**
  * Godziny w DSC: (miesiąc) => { h, sched, est, plan }. shifts [{date, hours}], offs [daty wolne], salaries – kwoty ostatnich wypłat (gr),
@@ -112,7 +113,7 @@ export function cashForecast({ today, cash, recs, daily, hours, payRate, months 
       if (!(r.every > 0) || skip.has(r.id) || (r.startsOn && m < r.startsOn.slice(0, 7)) || (r.endsOn && m > r.endsOn.slice(0, 7))) continue;
       if (!i && paid.has(r.id)) continue;
       if (isIncome(r)) { if (r === pay || (!i && day > 20)) continue; items.push({ id: r.id, name: r.name, amount: Math.round((r.amount || 0) / r.every), kind: 'inc' }); }
-      else if (yearly.has(r.id)) { if (yearly.get(r.id) === m.slice(5) && i) items.push({ id: r.id, name: r.name, amount: r.amount || 0, kind: 'bill', every: 12, full: true }); }
+      else if (yearly.has(r.id)) { if (yearly.get(r.id).slice(5) === m.slice(5) && m > yearly.get(r.id)) items.push({ id: r.id, name: r.name, amount: r.amount || 0, kind: 'bill', every: 12, full: true }); }
       else items.push({ id: r.id, name: r.name, amount: r.every === 1 ? r.amount || 0 : Math.round(((r.amount || 0) / r.every) * share), kind: 'bill', ...(r.every > 1 ? { every: r.every } : {}) });
     }
     for (const r of recs) if (isIncome(r) && !(r.every > 0) && r.startsOn?.slice(0, 7) === m && (i || !paid.has(r.id))) items.push({ id: r.id, name: r.name, amount: r.amount || 0, kind: 'inc' });
@@ -172,3 +173,29 @@ export function lowWith(rows, usual, total, from) {
 }
 /** Najłagodniejsze cięcie, przy którym gotówka nie schodzi poniżej zera; gdy żadne nie wystarcza – najmocniejsze. */
 export const pickCut = ({ rows, usual, from, ...p }) => Object.keys(CUT).find((cut) => lowWith(rows, usual, proposeLimits({ ...p, cut }).reduce((s, r) => s + r.limit, 0), from).v >= 0) || 'hard';
+
+// ---------- Stałe opłaty: „prawie wydane” ----------
+/** Subskrypcja (można zrezygnować) czy stała opłata (trzeba zapłacić, np. rata, dentysta, fryzjer)? Wybór Igora (pole kind) wygrywa z nazwą. */
+export const isSub = (r) => (r.kind ? r.kind === 'sub' : (guessPath(r.name || '', 'expense') || '').startsWith('Subskrypcje'));
+/**
+ * Stałe opłaty jednego miesiąca. Niezapłacone traktujemy jak prawie wydane pieniądze. tx – operacje po zwrotach.
+ * { items: [{ r, id, name, kind: 'must' | 'sub' | 'once' | 'usual', amount, paid, tx, day, fixedDay }], due, paid, total, n, done, by: { must: { due, paid, total, n, done }… } }
+ */
+export function fixedMonth({ today, month = today.slice(0, 7), tx, cats, recs, keyOf = null, skipUsual = [] }) {
+  const inM = tx.filter((t) => t.type === 'expense' && t.date?.slice(0, 7) === month), bills = matchBills(inM, recs, keyOf), year = yearlyMonths(tx, recs), dim = dimOf(month), of = new Map();
+  for (const t of inM) { const id = bills.get(t.id); if (id) of.set(id, [...(of.get(id) || []), t]); }
+  const items = [];
+  for (const r of recs) {
+    if (isIncome(r)) continue;
+    const l = of.get(r.id) || [], live = (!r.startsOn || r.startsOn.slice(0, 7) <= month) && (!r.endsOn || r.endsOn.slice(0, 7) >= month);
+    if (!(r.every === 1 ? live : r.every > 1 ? l.length || (live && year.get(r.id)?.slice(5) === month.slice(5) && month > year.get(r.id)) : r.startsOn?.slice(0, 7) === month)) continue;
+    const t = [...l].sort((a, b) => Math.abs(a.amount - r.amount) - Math.abs(b.amount - r.amount))[0] || null;
+    const last = t || r.day ? null : tx.filter((x) => x.type === 'expense' && x.date < `${month}-01` && (x.fixedOf === r.id || (!x.notFixed && (named(r, x) || (keyOf && r.match && (keyOf(x.merchant || '') || '').includes(r.match)))))).map((x) => x.date).sort().pop();
+    const day = t ? +t.date.slice(8, 10) : r.day ? Math.min(r.day, dim) : last ? Math.min(+last.slice(8, 10), dim) : null;
+    items.push({ r, id: r.id, name: r.name, kind: !(r.every > 0) ? 'once' : isSub(r) ? 'sub' : 'must', amount: t ? t.amount : r.amount || 0, paid: !!t, tx: t, day, fixedDay: !!r.day });
+  }
+  if (month === today.slice(0, 7)) for (const u of usualBills({ tx, cats, recs, today })) if (u.type === 'expense' && !skipUsual.includes(`${month}:${u.key}`)) items.push({ r: null, id: `u:${u.key}`, key: u.key, name: u.name, kind: 'usual', amount: u.amount, paid: false, tx: null, day: u.day, fixedDay: false });
+  items.sort((a, b) => a.paid - b.paid || (a.day ?? 99) - (b.day ?? 99) || b.amount - a.amount);
+  const sum = (l) => { const p = l.filter((x) => x.paid), S = (q) => q.reduce((s, x) => s + x.amount, 0); return { paid: S(p), due: S(l) - S(p), total: S(l), n: l.length, done: p.length }; };
+  return { items, ...sum(items), by: Object.fromEntries(['must', 'sub', 'once', 'usual'].map((k) => [k, sum(items.filter((x) => x.kind === k))])) };
+}

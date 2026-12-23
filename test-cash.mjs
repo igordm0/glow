@@ -1,7 +1,7 @@
 // Testy wspólnej prognozy gotówki (dane zmyślone): node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cashForecast, cashPlan, everydayFilter, firstBelow, hoursModel, isSalary, limitedSpend, lowPoint, lowWith, pickCut, proposeLimits, usualBills, usualSpend, ymAdd } from './cash.js';
+import { cashForecast, cashPlan, everydayFilter, firstBelow, fixedMonth, isSub, hoursModel, isSalary, limitedSpend, lowPoint, lowWith, pickCut, proposeLimits, usualBills, usualSpend, ymAdd } from './cash.js';
 
 const cats = [{ id: 'j', name: 'Jedzenie' }, { id: 'z', name: 'Zdrowie' }, { id: 'zz', name: 'Zęby', parentId: 'z' }, { id: 'd', name: 'Dom i rachunki' }, { id: 's', name: 'Subskrypcje', fixed: true }, { id: 'w', name: 'Wyjazd' }];
 const recs = [{ id: 'pay', name: 'Wypłata', type: 'income', every: 1, amount: 500000 }, { id: 'ren', name: 'Stypendium', type: 'income', every: 1, amount: 90000, startsOn: '2027-01' }, { id: 'net', name: 'Netflix', every: 1, amount: 5000, match: 'netflix' }, { id: 'rok', name: 'Domena', every: 12, amount: 12000 },
@@ -74,4 +74,18 @@ test('propozycja limitów: potrzebne jak zwykle, reszta mniej, drobne do „Inne
   assert.equal(proposeLimits({ by, cats: C, cut: 'hard' })[1].limit, 72000);
   const rows = [{ m: '2026-12', end: 50000 }, { m: '2027-01', end: -30000 }, { m: '2027-02', end: 20000 }], q = { rows, usual: 190000, from: '2027-01', by, cats: C };
   assert.deepEqual(lowWith(rows, 190000, 150000, '2027-01'), { v: 10000, m: '2027-01' }); assert.equal(pickCut(q), 'hard'); assert.equal(pickCut({ ...q, usual: 250000 }), 'easy');
+});
+
+test('stałe opłaty: podział na trzeba / można zrezygnować, zapłacone i prawie wydane', () => {
+  const R = [{ id: 'f', name: 'Fryzjer', every: 1, amount: 10000 }, { id: 'n', name: 'Netflix', every: 1, amount: 5500, match: 'netflix' }, { id: 'g', name: 'Siłownia', every: 1, amount: 13000, kind: 'sub' }, { id: 'rt', name: 'Rata za telefon', every: 1, amount: 28800, day: 27, endsOn: '2027-08' },
+    { id: 'dz', name: 'Disney+', every: 12, amount: 34990, match: 'disney' }, { id: 'ap', name: 'Aparat dolny', every: 0, amount: 400000, startsOn: '2027-01' }, { id: 'st', name: 'Wypłata', type: 'income', every: 1, amount: 1 }];
+  assert.deepEqual(R.slice(0, 5).map(isSub), [false, true, true, false, true]);
+  const e = (date, amount, merchant, categoryId = 's') => ({ id: date + merchant, type: 'expense', amount, date, merchant, categoryId });
+  const tx = [e('2026-12-14', 5700, 'NETFLIX.COM'), e('2026-11-28', 5500, 'NETFLIX.COM'), e('2026-11-03', 34990, 'Disney Plus'), ...['2026-09-24', '2026-10-22', '2026-11-24'].map((d) => e(d, 100000, 'MAMA', 'd'))];
+  const x = fixedMonth({ today: '2026-12-23', tx, cats, recs: R });
+  assert.deepEqual(x.items.map((i) => [i.id, i.kind, i.paid, i.amount, i.day]), [['u:mama', 'usual', false, 100000, 24], ['rt', 'must', false, 28800, 27], ['g', 'sub', false, 13000, null], ['f', 'must', false, 10000, null], ['n', 'sub', true, 5700, 14]]);
+  assert.equal(x.due, 151800); assert.equal(x.paid, 5700); assert.deepEqual(x.by.sub, { paid: 5700, due: 13000, total: 18700, n: 2, done: 1 });
+  assert.equal(fixedMonth({ today: '2026-12-23', tx, cats, recs: R, skipUsual: ['2026-12:mama'] }).due, 51800);
+  assert.ok(fixedMonth({ today: '2026-12-23', month: '2027-01', tx, cats, recs: R }).items.some((i) => i.id === 'ap' && i.kind === 'once'));
+  assert.ok(fixedMonth({ today: '2027-11-02', tx, cats, recs: R }).items.some((i) => i.id === 'dz' && !i.paid)); // opłata roczna wraca po roku
 });

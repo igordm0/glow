@@ -481,3 +481,7 @@ kbd { font: 600 13px/18px var(--font); padding: 2px 8px; border-radius: 6px; bac
 .side-find { display: none; }
 @media (min-width: 900px) { .side-find { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 12px; color: var(--label2); background: var(--fill2); } .side-find svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; } .side-find span { flex: 1; } .lh-r .icon-btn { display: none; } .body-two > * { min-width: 0; } }
 .btn-soft:disabled { opacity: .35; }
+/* Stałe opłaty: prawie wydane */
+.two.almost { margin-top: -2px; width: calc(100% - 32px); margin-right: 16px; padding: 11px 0 14px; } .two.almost:active { opacity: .5; }
+.paid-i { flex: none; display: grid; color: var(--in); } .stats.gap { margin-top: 14px; }
+.lr-t.is-dash { stroke: color-mix(in srgb, var(--c) 75%, var(--card)); stroke-dasharray: 2.5 3; }

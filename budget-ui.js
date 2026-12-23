@@ -14,21 +14,24 @@ export const LARGE_C = '#F08C00';
 export const GROUPS = [
   ['daily', 'Everyday', COL.blue, 'cart', 'Food, transport, small things. These count in your limits.'],
   ['large', 'Large', LARGE_C, 'box', 'Single payments of 200 zł or more. They count in your limits too.'],
-  ['planned', 'Planned', COL.purple, 'loop', 'Subscriptions, bills, the dentist and anything you took out of the limits.'],
+  ['planned', 'Fixed', COL.purple, 'loop', 'Fixed payments, subscriptions, the dentist and anything you took out of the limits.'],
   ['trip', 'Trips', COL.teal, 'plane', 'Payments made during trips.'],
 ];
 /** Pasek podzielony na części, z odstępami między kolorami. */
 export const splitBar = (parts, cls = '') => { const t = parts.reduce((s, p) => s + p.v, 0); return t ? `<span class="split ${cls}" aria-hidden="true">${parts.filter((p) => p.v > 0).map((p) => `<i style="flex:${Math.max(p.v / t, 0.012).toFixed(4)};--c:${p.c}"></i>`).join('')}</span>` : ''; };
 
 /** Kółko limitu: ile już poszło, kreska = ile miesiąca minęło. */
-export function ring({ ratio, color, over, pace = null, size = 60, w = 7, inner = '' }) {
+export function ring({ ratio, color, over, pace = null, size = 60, w = 7, inner = '', dash = false }) {
   const r = (size - w) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, ratio)), a = pace == null ? 0 : pace * 2 * Math.PI - Math.PI / 2, m = size / 2, x = (k) => (m + Math.cos(a) * k).toFixed(1), y = (k) => (m + Math.sin(a) * k).toFixed(1);
-  return `<span class="lring" style="width:${size}px;height:${size}px;--c:${over ? COL.red : color}"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" aria-hidden="true"><circle class="lr-t" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}"/>${p > 0 ? `<circle class="lr-f" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${m} ${m})"/>` : ''}${pace != null && !over ? `<path class="lr-p" d="M${x(r - w / 2 - 1.5)} ${y(r - w / 2 - 1.5)}L${x(r + w / 2 + 1.5)} ${y(r + w / 2 + 1.5)}"/>` : ''}</svg><span>${inner}</span></span>`;
+  return `<span class="lring" style="width:${size}px;height:${size}px;--c:${over ? COL.red : color}"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" aria-hidden="true"><circle class="lr-t ${dash ? 'is-dash' : ''}" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}"/>${p > 0 ? `<circle class="lr-f" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${m} ${m})"/>` : ''}${pace != null && !over ? `<path class="lr-p" d="M${x(r - w / 2 - 1.5)} ${y(r - w / 2 - 1.5)}L${x(r + w / 2 + 1.5)} ${y(r + w / 2 + 1.5)}"/>` : ''}</svg><span>${inner}</span></span>`;
 }
 const envRing = (e, b, size, w) => ring({ ratio: e.ratio, color: catColor(e.id), over: e.over > 0, pace: b.cur ? b.day / b.dim : null, size, w, inner: `<span style="color:${e.over ? 'var(--red)' : catColor(e.id)}">${svg(catIcon(e.id), size > 90 ? 34 : size < 55 ? 20 : 22, 2.2)}</span>` });
 /** Kafel limitu na ekranie Money. */
 export const limitTile = (e, b) => `<button class="card lim"${to('category', { id: e.id })}><span class="lim-h">${envRing(e, b, 58, 7)}<em class="${e.status === 'over' ? 'is-warn' : ''}">${Math.round(e.ratio * 100)}%</em></span><b>${esc(e.name)}</b><span class="lim-v ${e.over ? 'is-warn' : ''}">${mr(e.over || e.left)}<i>zł ${e.over ? 'over' : 'left'}</i></span><small>${mr(e.spent)} of ${mr(e.limit)}</small></button>`;
 export { envRing };
+/** Stałe opłaty: kolor neutralny, bo tu się nie wybiera. Kreskowanie = jeszcze nie zeszło, ale prawie wydane. */
+export const FIX_C = '#8E8E93', FIX_H = 'repeating-linear-gradient(135deg, #8E8E93 0 2.5px, transparent 2.5px 5.5px)';
+export const fixRing = (f, size, w) => ring({ ratio: f.total ? f.paid / f.total : 1, color: FIX_C, over: false, size, w, dash: f.due > 0, inner: `<span style="color:${FIX_C}">${svg(f.due ? 'lock' : 'tick', size > 90 ? 34 : size < 55 ? 20 : 22, 2.2)}</span>` });
 
 // ---------- Today's Budget ----------
 /** Najważniejsze liczby na dziś: używa ich Summary, widżet i bot liczą tak samo (budget.js). */

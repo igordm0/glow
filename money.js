@@ -9,7 +9,7 @@ import { db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, server
 import { parseBankFile, guessCategory, merchantKey } from './importer.js';
 import { TRIP, guessPath as guessPathTree } from './cattree.js';
 import { makeBudget, netTx } from './budget.js';
-import { cashPlan } from './cash.js';
+import { cashPlan, fixedMonth } from './cash.js';
 import { catTile, catIcon, catColor, svg } from './ui.js';
 
 export { merchantKey };
@@ -300,7 +300,7 @@ export function liveAccounts(withDue = true) {
   const main = accs.find((a) => a.role === 'main') || null;
   const subs = accs.find((a) => a.role === 'subs') || main;
   const byName = new Map(accs.map((a) => [a.name, a]));
-  const per = new Map(accs.map((a) => [a.id, { a, start: a.value, asOf: (a.asOf || todayISO()).slice(0, 10), delta: 0, n: 0, due: 0, txs: [] }]));
+  const per = new Map(accs.map((a) => [a.id, { a, start: a.value, asOf: (a.asOf || todayISO()).slice(0, 10), delta: 0, n: 0, due: 0, txs: [], dueList: [] }]));
   for (const t of S.all || S.txCur || []) {
     let acc = t.account ? byName.get(t.account) : null;
     if (t.account && !acc) continue; // konto, którego nie śledzisz (np. walutowe)
@@ -315,12 +315,11 @@ export function liveAccounts(withDue = true) {
     const sign = t.type === 'income' ? 1 : t.type === 'expense' ? -1 : t.amountSign === '+' ? 1 : -1;
     p.delta += sign * (t.amount || 0); p.n++; p.txs.push(t);
   }
-  // stałe opłaty, które jeszcze zejdą w tym miesiącu
-  const n = new Date();
-  if (withDue && S.month.y === n.getFullYear() && S.month.m === n.getMonth()) {
-    upcomingList().filter((x) => !x.paid).forEach((x) => {
-      const acc = (x.r.accountId && per.get(x.r.accountId)?.a) || subs;
-      if (acc) per.get(acc.id).due += x.amount;
+  // stałe opłaty, które jeszcze zejdą w tym miesiącu: „prawie wydane”
+  if (withDue) {
+    fixedNow().items.filter((x) => !x.paid).forEach((x) => {
+      const acc = (x.r?.accountId && per.get(x.r.accountId)?.a) || (x.r ? subs : main);
+      if (acc) { const p = per.get(acc.id); p.due += x.amount; p.dueList.push(x); }
     });
   }
   const list = [...per.values()].map((p) => ({ ...p, now: p.start + p.delta, after: p.start + p.delta - p.due }));
@@ -639,23 +638,10 @@ const CAT_FOR_REC = (r) => {
   const name = /rata|telefon|mam|rachunk/i.test(r.name) ? 'Dom i rachunki' : /ortodont|aparat|zęb|higien|fryz|siłown/i.test(r.name) ? 'Zdrowie' : 'Subskrypcje';
   return S.cats.find((c) => c.name === name && c.type === 'expense')?.id || null;
 };
-function upcomingList() {
-  const n = new Date();
-  const m = `${S.month.y}-${pad(S.month.m + 1)}`;
-  const items = [];
-  for (const r of S.recurring) {
-    if (isIncome(r)) continue;
-    const monthly = (r.every || 0) === 1 && recActive(r, m);
-    const yearly = r.every === 12 && r.match && S.all?.some((t) => recMatches(r, t) && +t.date.slice(5, 7) === S.month.m + 1);
-    const once = !r.every && r.startsOn === m;
-    if (!monthly && !yearly && !once) continue;
-    const paidTx = S.tx.filter((t) => recMatches(r, t)).sort((a, b) => Math.abs(a.amount - r.amount) - Math.abs(b.amount - r.amount))[0];
-    const prevTx = [...(S.all || [])].filter((t) => recMatches(r, t) && t.date < `${m}-01`).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
-    const day = paidTx ? +paidTx.date.slice(8, 10) : r.day ? Math.min(r.day, daysInMonth(S.month.y, S.month.m)) : prevTx ? Math.min(+prevTx.date.slice(8, 10), daysInMonth(S.month.y, S.month.m)) : null;
-    items.push({ r, amount: r.every === 12 || !r.every ? r.amount : r.amount, paid: !!paidTx, paidTx, day });
-  }
-  return items.sort((a, b) => (a.paid - b.paid) || (a.day ?? 99) - (b.day ?? 99));
-}
+/** Stałe opłaty miesiąca (domyślnie bieżącego): co zapłacone, a co jest „prawie wydane”. Liczy cash.js, tak samo bot. */
+export const fixedNow = (month = todayISO().slice(0, 7)) => memo(`fix${month}`, () => fixedMonth({ today: todayISO(), month, tx: netTx(S.all || [], S.cats), cats: S.cats, recs: S.recurring, keyOf: merchantKey, skipUsual: S.plan.skipUsual || [] }));
+/** Opłaty oglądanego miesiąca z planu (bez podpowiedzianych przelewów do domu). */
+const upcomingList = () => fixedNow(`${S.month.y}-${pad(S.month.m + 1)}`).items.filter((x) => x.r).map((x) => ({ r: x.r, amount: x.r.amount, paid: x.paid, paidTx: x.tx, day: x.day }));
 /** Opłaty z ustalonym albo zwykłym dniem, które wypadają danego dnia i nie są jeszcze zapłacone: [{ r, day }]. Do kalendarza. */
 export function dueOn(date) {
   const m = date.slice(0, 7), d = +date.slice(8, 10), dim = daysInMonth(+m.slice(0, 4), +m.slice(5, 7) - 1); if (date < todayISO()) return [];

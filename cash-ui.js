@@ -56,7 +56,7 @@ registerPage('forecast', {
       ${sec('Counted From')}${list([
         row({ t: 'Cash today', v: zr(now), lead: tile('bank', COL.gray), attrs: to('accounts') }),
         row({ t: 'Pay', sub: 'Hours from your schedule', v: `${zr(rows[1].items.find((x) => x.kind === 'pay')?.amount || 0)}`, lead: tile('work', COL.indigo), attrs: to('income') }),
-        row({ t: 'Bills', v: `${zr(rows[1].bills)} / month`, lead: tile('loop', COL.purple), attrs: to('subscriptions') }),
+        row({ t: 'Fixed payments', sub: 'Every month', v: zr(rows[1].bills), lead: tile('lock', COL.gray), attrs: to('subscriptions') }),
         row({ t: 'One-time expenses', v: costs.length ? zr(costs.reduce((s, r) => s + r.amount, 0)) : '', lead: tile('bolt', '#F08C00'), attrs: to('oneoffs') }),
         out > 0 && row({ t: 'Without any pay', sub: 'How long your cash would last', v: now > 0 ? `${fmt1(now / out)} months` : '0 months', lead: tile('shield', COL.teal) }),
       ])}

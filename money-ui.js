@@ -5,14 +5,14 @@ import {
 } from './core.js';
 import { setDoc, updateDoc, addDoc } from './fs.js';
 import { isPlannedCat } from './budget.js';
-import { isSalary } from './cash.js';
+import { isSalary, isSub } from './cash.js';
 import * as M from './money.js';
 import {
   COL, tile, catTile, catColor, recTile, goalTile, mr, zl, zr, signedZl, pct1, tone, P, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, stats, head, monthPick, chart, spark, onChange, svg, CHEV,
 } from './ui.js';
 
 import { cashAlert, owedOpen, priceRows, staleBanks } from './cash-ui.js';
-import { GROUPS, splitBar, limitTile, envRing, NEC, toRate, worthCard, mainYear, yearData, recYear } from './budget-ui.js';
+import { FIX_C, FIX_H, GROUPS, splitBar, limitTile, envRing, NEC, toRate, worthCard, mainYear, yearData, recYear } from './budget-ui.js';
 
 const { merchantKey, prettyName, recMonthly, isIncome, assetValue } = M;
 const sum = (l) => l.reduce((a, t) => a + cost(t), 0);
@@ -75,12 +75,11 @@ registerView('money', {
     const b = M.budgetFor(mKey());
     if (!b) return `${head('Money', { right: monthControl() })}<div class="skel"></div><div class="skel"></div>`;
     const cur = b.cur, { exp, inc, bal } = totals(S.tx), G = GROUPS.map(([k, t, c]) => ({ k, t, c, v: b.buckets[k].sum })).filter((g) => g.v > 0);
-    const out = outside(b), recent = S.tx.filter((t) => !isXfer(t)).slice(0, 4), live = withCurrentMonth(M.liveAccounts), iv = M.investNow();
-    const monthly = S.recurring.filter((r) => !isIncome(r) && M.recActive(r, M.ym(new Date()))).reduce((a, r) => a + recMonthly(r), 0);
+    const out = outside(b), recent = S.tx.filter((t) => !isXfer(t)).slice(0, 4), live = withCurrentMonth(M.liveAccounts), iv = M.investNow(), fx = M.fixedNow(mKey());
     const rv = reviewList().length, sb = staleBanks(), ca = cashAlert(), goals = S.goals.filter((g) => g.target), y = mainYear(), yd = yearData(y), nr = toRate().length, owe = owedOpen().reduce((a, o) => a + (o.dir === 'in' ? o.amount : -o.amount), 0);
     return `${head('Money', { right: monthControl() })}
-      ${card(`<button class="hero-btn"${to('month')}><span>${big(mr(exp), 'zł', 'x34')}<small>Spent${cur ? ' this month' : `, ${monthName(mKey())}`}</small></span>${CHEV}</button>
-        ${G.length ? `<div class="pad-x">${splitBar(G, 'fat')}</div><div class="groups">${G.map((g) => `<button${to('group', { k: g.k })}><span><i style="--c:${g.c}"></i>${g.t}</span><b>${mr(g.v)} zł</b></button>`).join('')}</div>` : '<p class="ch-empty">No payments yet</p>'}
+      ${card(`<button class="hero-btn"${to('month')}><span>${big(mr(exp), 'zł', 'x34')}<small>Spent${cur ? ' this month' : `, ${monthName(mKey())}`}${cur && fx.due ? `, ${zr(fx.due)} more almost spent` : ''}</small></span>${CHEV}</button>
+        ${G.length ? `<div class="pad-x">${splitBar(cur && fx.due ? [...G, { v: fx.due, c: FIX_H }] : G, 'fat')}</div><div class="groups">${G.map((g) => `<button${to('group', { k: g.k })}><span><i style="--c:${g.c}"></i>${g.t}</span><b>${mr(g.v)} zł</b></button>`).join('')}${cur && fx.due ? `<button${to('subscriptions')}><span><i style="--c:${FIX_H}"></i>Almost spent</span><b>${mr(fx.due)} zł</b></button>` : ''}</div>` : '<p class="ch-empty">No payments yet</p>'}
         <button class="two"${to('month')}><span>Income<b class="is-in">${inc ? '+' : ''}${mr(inc)} zł</b></span><span>${bal >= 0 ? 'Left over' : 'Over income'}<b class="${bal < 0 ? 'is-warn' : ''}">${mr(Math.abs(bal))} zł</b></span></button>`)}
       ${list([
         rv && row({ t: `${n1(rv, 'payment')} to review`, lead: tile('alert', COL.orange), attrs: to('review') }),
@@ -91,7 +90,8 @@ registerView('money', {
       ${b.env.length ? `<button class="card left"${to(cur ? 'budget' : 'limits')}><span><small>${cur ? `Left until ${dayMonth(b.dim, S.month.m)}` : `Limits, ${monthName(mKey())}`}</small>${big(mr(cur ? b.left : b.spent), cur ? 'zł' : `of ${mr(b.limit)} zł`)}</span>${cur ? `<span class="left-d"><small>${b.leftToday < 0 ? 'Over today' : 'For today'}</small><b class="${b.leftToday < 0 ? 'is-warn' : ''}">${mr(Math.abs(b.leftToday))} zł</b></span>` : ''}${CHEV}</button><div class="grid2">${b.env.map((e) => limitTile(e, b)).join('')}</div>`
         : list([row({ t: 'Set your first limit', sub: 'And see how much you can spend each day', lead: tile('plan', COL.indigo), attrs: to('limits') })])}
       ${b.env.length && cur ? note('The small mark on each ring shows how much of the month has passed.') : ''}
-      ${out.length ? sec('Outside Limits') + list(out.map((x) => row({ t: esc(x.name), sub: x.planned ? 'Planned' : x.trip ? 'Trip' : 'No limit', v: zr(x.sum), lead: catTile(x.id), attrs: to('category', { id: x.id }) }))) : ''}
+      ${fx.n && cur ? sec('Fixed Payments', link('Show All', to('subscriptions'))) + list(FIXK.filter(([k]) => fx.by[k].n).map(([k, t, , ic, c]) => { const g = fx.by[k]; return row({ t, sub: g.done === g.n ? 'All paid' : `${g.done} of ${g.n} paid`, v: g.due ? zr(g.due) : zr(g.paid), vsub: g.due ? 'to pay' : '', vcls: g.due ? 'ink' : '', lead: tile(ic, c), attrs: to('subscriptions') }); })) : ''}
+      ${out.length ? sec('Outside Limits') + list(out.map((x) => row({ t: esc(x.name), sub: x.planned ? 'Fixed' : x.trip ? 'Trip' : 'No limit', v: zr(x.sum), lead: catTile(x.id), attrs: to('category', { id: x.id }) }))) : ''}
       ${recent.length ? sec('Latest Payments', link('Show All', to('payments'))) + list(recent.map((t) => payRow(t))) : ''}
       ${sec('Decide')}
       ${list([
@@ -105,7 +105,6 @@ registerView('money', {
       ${list([
         row({ t: 'Accounts', v: zr(live.total), lead: tile('bank', COL.gray), attrs: to('accounts') }),
         row({ t: 'Investments', v: iv ? zr(iv) : '', lead: tile('trend', COL.blue), attrs: to('investments') }),
-        row({ t: 'Subscriptions', v: monthly ? `${zr(monthly)} / month` : '', lead: tile('loop', COL.purple), attrs: to('subscriptions') }),
         row({ t: 'Goals', v: goals.length ? `${goals.length}` : '', lead: tile('flag', COL.orange), attrs: to('goals') }),
         row({ t: 'Money Owed', v: owe ? zr(owe) : '', lead: tile('people', '#F08C00'), attrs: to('owed') }),
         row({ t: 'Plan', lead: tile('plan', COL.indigo), attrs: to('plan') }),
@@ -284,8 +283,8 @@ registerPage('accounts', {
   render() {
     const live = withCurrentMonth(M.liveAccounts), of = new Map(live.list.map((p) => [p.a.id, p]));
     const accs = S.assets.filter((a) => a.kind === 'account').sort(M.assetSort);
-    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Total</span>${big(moneyNum(live.total), 'zł', 'x34')}<span class="ro-s">${live.due ? `${zr(live.total - live.due)} after this month’s bills` : 'All bills paid this month'}</span></div></div>`)}
-      ${list(accs.map((a) => { const p = of.get(a.id); return row({ t: esc(a.name), sub: p?.due && p.after < 0 ? `<span class="is-warn">${zr(-p.after)} short for bills</span>` : a.role ? M.ROLE_LABEL[a.role] : p ? fmtDay(p.asOf) : 'Tap to add the balance', v: p ? zl(p.now) : '', lead: tile(/revolut/i.test(a.name) ? 'card' : 'bank', /revolut/i.test(a.name) ? COL.dark : /credit/i.test(a.name) ? '#00857C' : '#1B3A6B'), attrs: to('account', { id: a.id }) }); })) || card('<p class="ch-empty">Import a statement or add an account.</p>')}
+    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Total</span>${big(moneyNum(live.total), 'zł', 'x34')}<span class="ro-s">${live.due ? '&nbsp;' : 'All fixed payments are paid'}</span></div>${live.due ? `${splitBar([{ v: Math.max(0, live.total - live.due), c: COL.green }, { v: live.due, c: FIX_H }], 'fat')}<div class="stats top0 gap"><div><span>Really yours</span><b class="${live.total - live.due < 0 ? 'is-warn' : ''}">${zr(live.total - live.due)}</b></div><div><span>Almost spent</span><b>${zr(live.due)}</b></div></div>` : ''}</div>`)}
+      ${list(accs.map((a) => { const p = of.get(a.id); return row({ t: esc(a.name), sub: p?.due && p.after < 0 ? `<span class="is-warn">${zr(-p.after)} short for fixed payments</span>` : a.role ? M.ROLE_LABEL[a.role] : p ? fmtDay(p.asOf) : 'Tap to add the balance', v: p ? zl(p.now) : '', lead: tile(/revolut/i.test(a.name) ? 'card' : 'bank', /revolut/i.test(a.name) ? COL.dark : /credit/i.test(a.name) ? '#00857C' : '#1B3A6B'), attrs: to('account', { id: a.id }) }); })) || card('<p class="ch-empty">Import a statement or add an account.</p>')}
       ${note('Balance from the last statement plus everything added since.')}
       ${list([row({ t: 'Net Worth', v: zr(live.total + M.investNow()), lead: tile('trend', COL.blue), attrs: to('networth') }), row({ t: 'Import Statements', lead: tile('down', COL.green), attrs: to('statements') })])}`;
   },
@@ -297,9 +296,9 @@ registerPage('account', {
     const a = S.assets.find((x) => x.id === id); if (!a) return missing();
     return withCurrentMonth(() => {
       const live = M.liveAccounts(), p = live.list.find((x) => x.a.id === id);
-      const due = M.upcomingList().filter((x) => !x.paid && ((x.r.accountId && live.list.some((q) => q.a.id === x.r.accountId) ? x.r.accountId : live.subs?.id) === id));
+      const due = p?.dueList || [];
       const own = new Set((p?.txs || []).map((t) => t.id)), tx = (S.all || []).filter((t) => t.account === a.name || own.has(t.id)).sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 8);
-      return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Balance</span>${big(p ? moneyNum(p.now) : '—', 'zł', 'x34')}<span class="ro-s">${p?.due ? (p.after < 0 ? `<b class="is-warn">${zr(-p.after)} short for this month’s bills</b>` : `${zr(p.after)} after this month’s bills`) : '&nbsp;'}</span></div></div>`)}
+      return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Balance</span>${big(p ? moneyNum(p.now) : '—', 'zł', 'x34')}<span class="ro-s">${p?.due ? (p.after < 0 ? `<b class="is-warn">${zr(-p.after)} short for fixed payments</b>` : `${zr(p.after)} really yours, ${zr(p.due)} almost spent`) : '&nbsp;'}</span></div></div>`)}
       ${list([p && row({ t: a.auto ? 'Last statement' : 'Entered', sub: longDay(p.asOf), v: zl(p.start) }), p?.n && row({ t: 'Since then', sub: n1(p.n, 'payment'), v: signedZl(p.delta) }), row({ t: 'Used for', v: a.role ? M.ROLE_LABEL[a.role] : 'Other', attrs: act('editAsset', { id }), chev: true })])}
       ${due.length ? sec('Still to Pay') + list(due.map(recRow)) : ''}
       ${tx.length ? sec('Latest Payments') + list(tx.map((t) => payRow(t, 'date'))) : ''}`;
@@ -410,24 +409,36 @@ registerPage('networth', {
 });
 
 // ---------- Subskrypcje i stałe opłaty ----------
+/** Rodzaje: [klucz, nazwa, opis, ikona, kolor]. Podział robi isSub (cash.js), Igor może go zmienić przy każdej opłacie. */
+const FIXK = [
+  ['must', 'Stałe opłaty', 'These have to be paid, so there is nothing to save here. Glow treats this money as gone from the first day of the month.', 'lock', COL.gray],
+  ['sub', 'Subskrypcje', 'These you could cancel.', 'loop', COL.purple],
+  ['once', 'Jednorazowe', 'Big costs planned for this month.', 'bolt', '#F08C00'],
+  ['usual', 'Zwykle co miesiąc', 'Not in your plan, but you sent it in each of the last 3 months. Tap to leave it out this month.', 'house', COL.teal],
+];
 /** Kiedy opłata: ustalony dzień płatności jest pewny, dzień zgadnięty z poprzedniego miesiąca jest „około”. */
-const recWhen = (x) => { const n = new Date(), d = n.getDate(), on = x.day && dayMonth(x.day, n.getMonth()); return x.paid ? `Paid ${longDay(x.paidTx.date)}` : !x.day ? 'This month' : x.day < d ? `Expected ${on}, check it` : x.day === d ? 'Today' : x.r.day ? `Due ${on}` : `Around ${on}`; };
-function recRow(x) { return row({ t: esc(x.r.name), sub: recWhen(x), v: zl(x.paid ? x.paidTx.amount : x.amount), lead: recTile(x.r), attrs: to('recurring', { id: x.r.id }) }); }
+const recWhen = (x) => { const n = new Date(), d = n.getDate(), on = x.day && dayMonth(x.day, n.getMonth()), tx = x.tx || x.paidTx; return x.paid ? `Paid ${longDay(tx.date)}` : !x.day ? 'Not paid yet' : x.day < d ? `Expected ${on}, check it` : x.day === d ? 'Today' : x.fixedDay || x.r?.day ? `Due ${on}` : `Around ${on}`; };
+const recRow = (x) => row({ t: esc(x.name || x.r.name), sub: recWhen(x), v: zl(x.amount), vcls: x.paid ? '' : 'ink', lead: x.r ? recTile(x.r) : tile('house', COL.teal), attrs: x.r ? to('recurring', { id: x.r.id }) : act('skipUsual', { key: x.key, name: x.name }), chev: true, after: x.paid ? `<span class="paid-i">${svg('tick', 18, 2.8)}</span>` : '' });
 registerPage('subscriptions', {
-  title: 'Subscriptions',
+  title: 'Fixed Payments',
   right: () => pill('Add', act('newRec')),
   render() {
-    const up = withCurrentMonth(M.upcomingList), now = M.ym(new Date()), due = up.filter((x) => !x.paid), paid = up.filter((x) => x.paid), seen = new Set(up.map((x) => x.r.id));
-    const active = S.recurring.filter((r) => !isIncome(r) && M.recActive(r, now)), monthly = active.reduce((a, r) => a + recMonthly(r), 0);
-    const later = S.recurring.filter((r) => !isIncome(r) && !seen.has(r.id) && (r.every ? !r.endsOn || r.endsOn >= now : (r.startsOn || '') >= now)).sort((a, b) => (a.startsOn || '').localeCompare(b.startsOn || ''));
-    const det = M.detectSubs(), left = due.reduce((a, x) => a + x.amount, 0);
-    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Every month</span>${big(mr(monthly), 'zł', 'x34')}<span class="ro-s">${left ? `${zr(left)} left to pay this month` : 'Everything paid this month'}</span></div></div>`)}
+    if (!S.all) return '<p class="ch-empty">Loading…</p>';
+    const f = M.fixedNow(), now = M.ym(new Date()), seen = new Set(f.items.map((x) => x.id)), active = S.recurring.filter((r) => !isIncome(r) && M.recActive(r, now)), per = (l) => l.reduce((a, r) => a + recMonthly(r), 0), subs = active.filter(isSub);
+    const later = S.recurring.filter((r) => !isIncome(r) && !seen.has(r.id) && (r.every ? !r.endsOn || r.endsOn >= now : (r.startsOn || '') >= now)).sort((a, b) => (a.startsOn || '').localeCompare(b.startsOn || '')), det = M.detectSubs();
+    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${f.due ? 'Almost spent this month' : MONTHS[+now.slice(5) - 1]}</span>${big(mr(f.due || f.paid), 'zł', 'x44')}<span class="ro-s">${f.due ? `${zr(f.paid)} of ${zr(f.total)} already paid` : 'Everything is paid'}</span></div>${splitBar([{ v: f.paid, c: FIX_C }, { v: f.due, c: FIX_H }], 'fat')}
+        ${stats([['Stałe / month', zr(per(active.filter((r) => !isSub(r))))], ['Subskrypcje / month', zr(per(subs))]])}</div>`)}
+      ${f.due ? note('The striped part has not left your account yet, but it will. That is why Glow takes it off what is really yours.') : ''}
       ${priceRows()}
-      ${due.length ? sec('Still to Pay') + list(due.map(recRow)) : ''}
-      ${paid.length ? sec('Paid') + list(paid.map(recRow)) : ''}
-      ${later.length ? sec('Later') + list(later.map((r) => row({ t: esc(r.name), sub: r.startsOn && r.startsOn > now ? `From ${monthYear(r.startsOn).toLowerCase()}`.replace('From', r.every ? 'From' : 'In') : r.every === 12 ? 'Once a year' : '', v: zl(r.amount), lead: recTile(r), attrs: to('recurring', { id: r.id }) }))) : ''}
+      ${FIXK.map(([k, t, d]) => { const l = f.items.filter((x) => x.kind === k), g = f.by[k]; return l.length ? `${sec(t, `<span class="sec-v">${zr(g.total)}</span>`)}${list(l.map(recRow))}${note(k === 'sub' ? `${d} Together they cost ${zr(per(subs) * 12)} a year.` : d)}` : ''; }).join('')}
+      ${later.length ? sec('Later') + list(later.map((r) => row({ t: esc(r.name), sub: [r.every ? (isSub(r) ? 'Subskrypcja' : 'Stała opłata') : 'Jednorazowo', r.startsOn && r.startsOn > now ? `${r.every ? 'from ' : ''}${monthYear(r.startsOn).toLowerCase()}` : r.every === 12 ? 'once a year' : ''].filter(Boolean).join(', '), v: zl(r.amount), lead: recTile(r), attrs: to('recurring', { id: r.id }) }))) : ''}
       ${det.length ? sec('Found in Your Payments') + det.map((s) => card(`${row({ t: esc(prettyName(s.name)), sub: s.months > 1 ? `In ${s.months} of the last months` : `Last paid ${fmtDay(s.last)}`, v: `about ${zr(s.amount)}`, lead: recTile({ name: s.name }) })}<div class="pad btns"><button class="btn-fill"${act('subAdd', { key: s.key, name: prettyName(s.name), amount: s.amount })}>Add</button><button class="btn-soft"${act('subSkip', { key: s.key })}>Not a Subscription</button></div>`, 'list')).join('') : ''}`;
   },
+});
+onAction('recKind', async ({ id }) => {
+  const r = S.recurring.find((x) => x.id === id); if (!r) return; const cur = isSub(r) ? 'sub' : 'must';
+  const kind = await choose({ title: r.name, text: 'What kind of payment is it?', items: [{ label: 'Stała opłata: it has to be paid', value: 'must', on: cur === 'must' }, { label: 'Subskrypcja: I could cancel it', value: 'sub', on: cur === 'sub' }] });
+  if (!kind || kind === cur) return; r.kind = kind; M.budgetDirty(); renderNow(); updateDoc(userDoc('recurring', id), { kind }).catch(handleDbError);
 });
 registerPage('recurring', {
   title: '',
@@ -441,6 +452,7 @@ registerPage('recurring', {
     return `<div class="pay-hero">${recTile(r, 'xl')}<h2>${esc(r.name)}</h2>${big(`${inc ? '+' : ''}${moneyNum(r.amount)}`, 'zł', 'x44')}<p>${every}${x && !x.paid && x.day ? `, ${recWhen(x).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : ''}</p></div>
       ${list([
         x && row({ t: 'This month', v: x.paid ? `Paid ${fmtDay(x.paidTx.date)}` : 'Not paid yet', vcls: x.paid ? 'is-in' : '', attrs: x.paid ? to('payment', { id: x.paidTx.id }) : '' }),
+        !inc && r.every && row({ t: 'Type', v: isSub(r) ? 'Subskrypcja' : 'Stała opłata', attrs: act('recKind', { id }), chev: true }),
         !inc && row({ t: 'Account', v: acc ? esc(acc.name) : 'Default', attrs: act('editRec', { id }), chev: true }),
         r.startsOn && row({ t: r.every ? 'From' : 'When', v: monthYear(r.startsOn) }),
         r.endsOn && row({ t: 'Until', v: monthYear(r.endsOn) }),
@@ -452,7 +464,7 @@ registerPage('recurring', {
       ${!r.every && !inc && r.startsOn ? list([`<label class="row"><span class="row-in"><span class="row-t">Count as a ${+r.startsOn.slice(0, 4) - 1} cost<small>Then it doesn’t touch your ${r.startsOn.slice(0, 4)} savings</small></span><input type="checkbox" class="switch" data-change="recYear" data-id="${id}" ${recYear(r) === +r.startsOn.slice(0, 4) - 1 ? 'checked' : ''}></span></label>`]) : ''}
       ${!r.every && !inc && (r.startsOn || '') >= M.ym(new Date()) ? list([row({ t: 'Move or pay in parts', sub: 'See what it does to your cash', lead: tile('trend', COL.blue), attrs: to('move', { id }) })]) : ''}
       ${x && !x.paid ? wide('Mark as Paid', act('payNow', { id })) : ''}
-      ${!inc && r.every && !r.debt ? list([`<label class="row"><span class="row-in"><span class="row-t">Plan without it<small>${off ? `Adds ${zr(recMonthly(r) * 12)} a year to your plan` : 'See your plan if you cancel'}</small></span><input type="checkbox" class="switch" data-change="planOff" data-id="${id}" ${off ? 'checked' : ''}></span></label>`]) : ''}
+      ${!inc && r.every && isSub(r) ? list([`<label class="row"><span class="row-in"><span class="row-t">Plan without it<small>${off ? `Adds ${zr(recMonthly(r) * 12)} a year to your plan` : 'See your plan if you cancel'}</small></span><input type="checkbox" class="switch" data-change="planOff" data-id="${id}" ${off ? 'checked' : ''}></span></label>`]) : ''}
       ${hist.length ? sec('Payments') + list(hist.slice(0, 12).map((t) => row({ t: longDay(t.date), v: zl(t.amount), attrs: to('payment', { id: t.id }) }))) : ''}`;
   },
 });
@@ -516,7 +528,7 @@ registerPage('plan', {
       ${card(`<div class="pad">${chart({ type: 'line', color: COL.blue, h: 160, pts, tick: (v) => (Math.abs(v) >= 100000 ? `${fmt1(v / 100000)}k` : mr(v)), second: gain > 0 ? { pts: [now, ...sim.rows.map((r) => r.cashB)] } : null, head: { l: 'Cash in 2 years', big: big(mr(at(24).cashP), 'zł'), s: gain > 0 ? '<span class="lgd"><i></i>Your plan</span><span class="lgd is-2"><i></i>As before</span>' : '' }, big: (x) => big(mr(x), 'zł') })}</div>`)}
       ${list([
         row({ t: 'Limits', v: `${zr(tot)} / month`, lead: tile('plan', COL.indigo), attrs: to('limits') }),
-        row({ t: 'Subscriptions', v: cancel ? `${cancel} switched off` : '', lead: tile('loop', COL.purple), attrs: to('subscriptions') }),
+        row({ t: 'Fixed Payments', v: cancel ? `${cancel} switched off` : '', lead: tile('lock', COL.gray), attrs: to('subscriptions') }),
         row({ t: 'Goals', lead: tile('flag', COL.orange), attrs: to('goals') }),
         row({ t: 'Income', v: `${zr(r1.inc)} in ${MONTHS[+r1.m.slice(5) - 1].toLowerCase()}`, lead: tile('in', COL.green), attrs: to('income') }),
         row({ t: 'One-Time Expenses', v: once.length ? zr(once.reduce((s, r) => s + r.amount, 0)) : '', lead: tile('bolt', COL.red), attrs: to('oneoffs') }),
