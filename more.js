@@ -3,6 +3,7 @@ import { S, $, esc, fmt, registerPage, onAction, userDoc, userCol, toast, handle
 import { setDoc, addDoc, updateDoc, deleteDoc, getDocs, query, where, writeBatch, db, serverTimestamp, signOutUser } from './fs.js';
 import { COL, tile, to, act, row, list, card, sec, note, pill, wide, empty, onChange } from './ui.js';
 import { staleBanks } from './cash-ui.js';
+import { pushOn } from './push.js';
 
 registerPage('settings', {
   title: 'Settings',
@@ -20,6 +21,7 @@ registerPage('settings', {
         `<label class="row">${tile('work', COL.indigo)}<span class="row-in"><span class="row-t">Pay per hour</span><span class="num-wrap"><input class="num-in" inputmode="decimal" value="${fmt((S.payRate || 3150) / 100, 2)}" data-change="payRate" aria-label="Pay per hour"><i>zł</i></span></span></label>`,
       ])}${note('Your name is used to recognise transfers between your own accounts.')}
       ${list([
+        row({ t: 'Notifications', v: pushOn() ? 'On' : '', lead: tile('bell', COL.red), attrs: to('push') }),
         row({ t: 'iPhone Widget', lead: tile('phone', COL.dark), attrs: to('widget') }),
         row({ t: 'Apple Pay Shortcut', lead: tile('card', COL.dark), attrs: to('applepay') }),
         row({ t: 'Shortcuts and Links', lead: tile('bolt', COL.dark), attrs: to('keys') }),

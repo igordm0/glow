@@ -9,7 +9,7 @@ import { db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, server
 import { parseBankFile, guessCategory, merchantKey } from './importer.js';
 import { TRIP, guessPath as guessPathTree } from './cattree.js';
 import { makeBudget, netTx } from './budget.js';
-import { cashPlan, fixedMonth } from './cash.js';
+import { cashPlan, fixedMonth, ymAdd } from './cash.js';
 import { catTile, catIcon, catColor, svg } from './ui.js';
 
 export { merchantKey };
@@ -281,7 +281,7 @@ $('#cat-remove').addEventListener('click', async () => {
     }
     if (S.plan.targets && ids.some((id) => id in S.plan.targets)) {
       const targets = { ...S.plan.targets }; ids.forEach((id) => { targets[id] = null; }); // null = brak limitu (merge w Firestore nie usuwa kluczy)
-      S.plan.targets = targets; await savePlan();
+      S.plan.targets = targets; if (S.plan.next?.targets) S.plan.next = { ...S.plan.next, targets: { ...S.plan.next.targets, ...Object.fromEntries(ids.map((id) => [id, null])) } }; await savePlan();
     }
     S.allLoadedAt = 0; freshAll();
     toast(`Deleted. ${n1(txs.length, 'payment')} moved to ${targetName}`);
@@ -470,7 +470,7 @@ const BM = { sig: [], map: new Map(), rev: 0 };
 /** Po zmianie pojedynczego wydatku w pamięci (zanim przyjdzie z bazy). */
 export const budgetDirty = () => { BM.rev++; };
 function memo(key, fn) {
-  const sig = [S.all, S.cats, S.recurring, S.plan, S.plan.targets, S.plan.off, S.plan.cancel, S.plan.skipUsual, S.work, S.assets, S.payRate, S.hoursPlan, S.spendK, todayISO(), BM.rev];
+  const sig = [S.all, S.cats, S.recurring, S.plan, S.plan.targets, S.plan.off, S.plan.cancel, S.plan.skipUsual, S.plan.next, S.work, S.assets, S.payRate, S.hoursPlan, S.spendK, todayISO(), BM.rev];
   if (sig.some((x, i) => x !== BM.sig[i])) { BM.sig = sig; BM.map.clear(); }
   if (!BM.map.has(key)) BM.map.set(key, fn());
   return BM.map.get(key);
@@ -521,7 +521,7 @@ function averagesNow() {
 export function cashNowPlan(moves = null) {
   const base = memo('cash', () => cashPlan({
     today: todayISO(), cash: cashNow(), tx: netTx(S.all || [], S.cats), cats: S.cats, recs: S.recurring, shifts: workShifts(), offs: (S.work || []).flatMap((w) => w.off || []), payRate: S.payRate || 3150, hoursPlan: S.hoursPlan, months: 24,
-    cancel: S.plan.cancel || [], budget: budgetFor(), keyOf: merchantKey, fallbackPay: variableAverages().income, skipUsual: S.plan.skipUsual || [], k: S.spendK || 1,
+    cancel: S.plan.cancel || [], budget: budgetFor(), nextBudget: budgetFor(ymAdd(todayISO().slice(0, 7), 1)), keyOf: merchantKey, fallbackPay: variableAverages().income, skipUsual: S.plan.skipUsual || [], k: S.spendK || 1,
   }));
   return moves ? { ...base, ...base.withMoves(moves) } : base; // próba przesunięcia nie liczy średnich od nowa, więc kilkadziesiąt wariantów idzie od razu
 }

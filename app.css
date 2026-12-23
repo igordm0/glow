@@ -485,3 +485,7 @@ kbd { font: 600 13px/18px var(--font); padding: 2px 8px; border-radius: 6px; bac
 .two.almost { margin-top: -2px; width: calc(100% - 32px); margin-right: 16px; padding: 11px 0 14px; } .two.almost:active { opacity: .5; }
 .paid-i { flex: none; display: grid; color: var(--in); } .stats.gap { margin-top: 14px; }
 .lr-t.is-dash { stroke: color-mix(in srgb, var(--c) 75%, var(--card)); stroke-dasharray: 2.5 3; }
+/* 2.4: koszt auta, wiadomości */
+.groups > div { padding: 8px 10px; } .groups.in { padding: 10px 0 0; margin: 0 -10px -6px; }
+.msg { display: grid; gap: 8px; font-size: 16px; line-height: 23px; } .msg p { overflow-wrap: anywhere; } .msg code { font-size: 14px; }
+#ex-name { flex: 0 1 68%; }

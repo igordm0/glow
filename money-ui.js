@@ -11,7 +11,7 @@ import {
   COL, tile, catTile, catColor, recTile, goalTile, mr, zl, zr, signedZl, pct1, tone, P, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, stats, head, monthPick, chart, spark, onChange, svg, CHEV,
 } from './ui.js';
 
-import { cashAlert, owedOpen, priceRows, staleBanks } from './cash-ui.js';
+import { cashAlert, nextLimitsRow, owedOpen, priceRows, staleBanks } from './cash-ui.js';
 import { FIX_C, FIX_H, GROUPS, splitBar, limitTile, envRing, NEC, toRate, worthCard, mainYear, yearData, recYear } from './budget-ui.js';
 
 const { merchantKey, prettyName, recMonthly, isIncome, assetValue } = M;
@@ -97,6 +97,7 @@ registerView('money', {
       ${list([
         row({ t: 'Cash Ahead', v: ca ? `<span class="is-warn">${zr(ca.usual.v)}</span>` : 'Above zero', vsub: ca ? `in ${MONTHS[+ca.usual.m.slice(5) - 1].toLowerCase()}` : 'all year', lead: tile('trend', COL.blue), attrs: to('forecast') }),
         row({ t: 'Can I Buy It?', lead: tile('bag', COL.pink), attrs: act('buyNew'), chev: true }),
+        row({ t: 'Car', sub: 'What it costs and when you can afford it', lead: tile('car', COL.blue), attrs: to('car') }),
         S.wishes.length && row({ t: 'Waiting List', v: `${S.wishes.filter((w) => w.status === 'wait').length || ''}`, lead: tile('clock', '#F08C00'), attrs: to('wishes') }),
         row({ t: 'Rate Payments', v: nr ? `${nr}` : 'All done', lead: tile('star', '#F0AD00'), attrs: to('rateall') }),
         row({ t: String(y), v: yd.started ? `${zr(yd.saved)} saved` : `Goal ${zr(yd.target)}`, lead: tile('target', COL.green), attrs: to('year') }),
@@ -509,6 +510,7 @@ registerPage('goal', {
       ${i.target ? card(`<div class="pad">${bar(i.pct, i.pct >= 1 ? COL.green : COL.blue, 'fat')}</div>`) : ''}
       ${list([i.left && row({ t: 'Still to save', v: zr(i.left) }), i.eta && row({ t: 'Expected', v: i.eta }), g.deadline && row({ t: 'Deadline', v: monthYear(g.deadline) }), i.need && row({ t: 'Needed per month', v: zr(i.need), vcls: i.need > plan ? 'is-warn' : '' }), row({ t: 'Counted from', v: g.kind === 'cash' ? (S.goalsInvest ? 'Cash and investments' : 'Cash on accounts') : 'What you enter' })])}
       ${note(i.faster || (g.kind === 'manual' && i.eta && i.eta !== 'Reached' ? 'If everything left over each month goes here.' : ''))}
+      ${/\bauto\b|samoch/.test(norm(g.name || '')) ? list([row({ t: 'Count the Car', sub: 'Monthly cost, loan and when you can afford it', lead: tile('car', COL.blue), attrs: to('car') })]) : ''}
       ${g.kind === 'manual' ? wide('Update Saved Amount', act('editGoal', { id })) : ''}`;
   },
 });
@@ -546,7 +548,8 @@ registerPage('limits', {
     const free = S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && !isTripCat(c.id) && !on.some((r) => r.id === c.id));
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">All limits together</span>${big(mr(tot), 'zł', 'x34')}<span class="ro-s">${tot < avg ? `<span class="is-in">${zr(avg - tot)} less</span> than you usually spend` : 'About what you usually spend'}</span></div></div>`)}
       ${list(on.map((r) => { const own = S.plan.targets?.[r.id] || null; return `<label class="row">${catTile(r.id)}<span class="row-in"><span class="row-t">${esc(r.cat.name)}<small>Average ${zr(r.avg)}</small></span><span class="num-wrap ${own == null ? 'is-avg' : ''}"><input class="num-in" inputmode="decimal" value="${mr(own ?? r.avg)}" data-change="limit" data-id="${r.id}" aria-label="Limit for ${esc(r.cat.name)}"><i>zł</i></span></span></label>`; }))}
-      ${wide('Propose New Limits', to('newlimits'))}
+      ${nextLimitsRow()}
+      ${S.plan.next?.month > M.ym(new Date()) ? '' : wide('Propose New Limits', to('newlimits'))}
       ${note('Clear the field to remove a limit. Gray amounts are your 6-month average. “Inne” also covers categories without a limit of their own.')}
       ${free.length ? sec('No Limit') + list(free.map((c) => row({ t: esc(c.name), lead: catTile(c.id), attrs: act('limitOn', { id: c.id }), after: `<span class="add-i">${svg('cross', 18, 2.4)}</span>` }))) : ''}`;
   },
@@ -562,7 +565,7 @@ onAction('limitMenu', async () => {
   const x = await choose({ items: [{ label: 'Propose New Limits', value: 's' }, { label: 'New Category', value: 'n' }, { label: 'Clear the Whole Plan', value: 'r', danger: true }] });
   if (x === 'n') M.openCatSheet(null, 'expense');
   if (x === 's') openPage('newlimits', {});
-  if (x === 'r') { S.plan = { targets: Object.fromEntries(Object.keys(S.plan.targets || {}).map((k) => [k, null])), cancel: [], off: [] }; renderNow(); M.savePlan(); }
+  if (x === 'r') { S.plan = { targets: Object.fromEntries(Object.keys(S.plan.targets || {}).map((k) => [k, null])), cancel: [], off: [], next: null }; renderNow(); M.savePlan(); }
 });
 /** Wypłata z godzin: co przyszło i czego się spodziewać. Godziny w miesiącu bez całego grafiku można wpisać samemu (widzi je też bot). */
 registerPage('income', {

@@ -2,10 +2,10 @@
 import {
   DEMO, db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
 } from './fs.js';
-import { matchRefunds } from './budget.js';
+import { matchRefunds, promotePlan } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -19,7 +19,7 @@ export const S = {
   month: { y: now.getFullYear(), m: now.getMonth() },
   filter: { type: 'all', cat: null, q: '' },
   ownName: '', imp: null, assets: [], recurring: [], prices: {}, networth: [], goalsInvest: false,
-  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, hoursPlan: {}, spendK: 1, owed: [], // hoursPlan i spendK wspólne z botem // planDb: plan tak, jak ostatnio przyszedł z bazy
+  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, hoursPlan: {}, spendK: 1, owed: [], study: [], studySet: {}, push: null, inbox: [], car: null, // hoursPlan i spendK wspólne z botem // planDb: plan tak, jak ostatnio przyszedł z bazy
   all: null, sumPeriod: 'last12', trend: null,
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
@@ -187,6 +187,7 @@ const CHEV_BACK = '<svg width="11" height="19" viewBox="0 0 11 19" aria-hidden="
 export function renderNow() {
   if (!S.user) return;
   renderWaiting = false;
+  if (S.plan.next) S.plan = promotePlan(S.plan, todayISO().slice(0, 7)) || S.plan;
   BEFORE.forEach((f) => f());
   const v = $('#view'), top = topPage();
   document.body.dataset.tab = S.tab;
@@ -451,8 +452,9 @@ async function ensureRoles(meta) {
 }
 function applySettings(m) {
   S.ownName = m.ownName || S.user.displayName || '';
-  if (m.plan) { S.planDb = JSON.parse(JSON.stringify(m.plan)); S.plan = { targets: {}, cancel: [], ...m.plan }; }
+  if (m.plan) { S.planDb = JSON.parse(JSON.stringify(m.plan)); S.plan = { targets: {}, cancel: [], ...m.plan }; S.plan = promotePlan(S.plan, todayISO().slice(0, 7)) || S.plan; }
   if (m.ignoredSubs) S.ignoredSubs = m.ignoredSubs;
+  S.car = m.car || null;
   if (m.payRate) S.payRate = m.payRate;
   S.hoursPlan = m.hoursPlan || {}; S.spendK = m.spendK > 0.5 && m.spendK < 2 ? m.spendK : 1;
   S.goalsInvest = !!m.goalsInvest;
@@ -468,6 +470,9 @@ function subscribeAll() {
   live(userCol('rules'), (s) => { S.rules = {}; s.docs.forEach((d) => { S.rules[d.id] = d.data(); }); S.ready.rules = true; HOOKS.monthChange.forEach((f) => f('rules')); });
   live(userDoc('meta', 'settings'), (s) => { if (s.exists()) applySettings(s.data()); });
   live(userDoc('meta', 'wishlist'), (s) => { S.wishes = s.exists() ? s.data().items || [] : []; }, true);
+  live(userDoc('meta', 'study'), (s) => { const d = s.exists() ? s.data() : {}; S.study = d.items || []; S.studySet = { max: d.max || 4, skip: d.skip || [] }; }, true);
+  live(userDoc('meta', 'push'), (s) => { S.push = s.exists() ? s.data() : null; }, true);
+  live(userDoc('meta', 'inbox'), (s) => { S.inbox = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'owed'), (s) => { S.owed = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'ui'), (s) => { applyUi(s.exists() ? s.data() : {}); });
   live(userCol('glowup_work'), (s) => { S.work = s.docs.map((d) => d.data()).sort((x, y) => ((x.savedAt || '') < (y.savedAt || '') ? -1 : 1)); }, true);

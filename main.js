@@ -6,7 +6,7 @@ try {
   if (DEMO) { const { seedDemo } = await import('./demo.js'); seedDemo(); document.body.classList.add('is-demo'); }
   const core = await import('./core.js');
   await Promise.all([import('./money.js'), import('./money-ui.js'), import('./body.js'), import('./week.js')]);
-  await Promise.all([import('./today.js'), import('./more.js'), import('./add.js'), import('./cash-ui.js'), import('./daily.js'), import('./search.js')]);
+  await Promise.all([import('./today.js'), import('./more.js'), import('./add.js'), import('./cash-ui.js'), import('./daily.js'), import('./search.js'), import('./car-ui.js'), import('./study-ui.js'), import('./push.js')]);
   // przełączanie zakładek
   // kliknięcie zakładki zawsze wraca do „teraz”: bieżący tydzień / bieżący miesiąc / dzisiejszy dzień
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {

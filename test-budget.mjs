@@ -1,7 +1,7 @@
 // Testy wspólnego silnika budżetu (node --test). Dane wymyślone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, makeBudget, matchBills, matchRefunds, netTx, twinMap } from './budget.js';
+import { judge, limitPatch, makeBudget, matchBills, matchRefunds, netTx, promotePlan, twinMap } from './budget.js';
 
 const cats = [
   { id: 'food', name: 'Jedzenie' }, { id: 'shop', name: 'Zakupy spożywcze', parentId: 'food' }, { id: 'fun', name: 'Przyjemności' }, { id: 'games', name: 'Gry', parentId: 'fun' },
@@ -105,4 +105,20 @@ test('podwójne kategorie w bazie liczą się jako jedna', () => {
   const tx = [['a', 1000, 's1'], ['b', 2000, 's2'], ['c', 400, 't2'], ['d', 500, 'zz']].map(([id, amount, categoryId]) => ({ id, type: 'expense', amount, categoryId, date: '2026-12-10', merchant: '' }));
   const b = makeBudget({ tx, cats, plan: { targets: { j2: 20000, i: 10000 } }, today: '2026-12-22' });
   assert.deepEqual(b.env.map((e) => [e.id, e.spent]), [['j2', 3000], ['i', 400]]); assert.equal(b.buckets.planned.sum, 500);
+});
+
+test('limity na następny miesiąc: do końca miesiąca działają stare, od 1. dnia nowe', () => {
+  const cats = [{ id: 'j', name: 'Jedzenie' }, { id: 'z', name: 'Zdrowie' }], plan = { targets: { j: 60500, z: 25000 }, off: ['x'], next: { month: '2027-01', targets: { j: 50000 } } };
+  const b = (today, month) => makeBudget({ tx: [], cats, plan, today, ...(month ? { month } : {}) }).env.map((e) => [e.id, e.limit]);
+  assert.deepEqual(b('2026-12-31'), [['j', 60500], ['z', 25000]]); assert.deepEqual(b('2027-01-01'), [['j', 50000]]); assert.deepEqual(b('2026-12-23', '2027-01'), [['j', 50000]]);
+  assert.equal(promotePlan(plan, '2026-12'), null); assert.deepEqual(promotePlan(plan, '2027-01'), { targets: { j: 50000, z: null }, off: [], next: null });
+});
+
+test('zmiana jednego limitu: od zaraz, z wyprzedzeniem i po wejściu nowych', () => {
+  const plan = { targets: { j: 50000, z: 20000 } };
+  assert.deepEqual(limitPatch(plan, { main: 'j', ids: ['j', 'j2'], amount: 60500, today: '2026-12-23' }), [[['plan', 'targets', 'j'], 60500]]);
+  assert.deepEqual(limitPatch(plan, { main: 'j', amount: 45000, from: '2027-01', today: '2026-12-23' }), [[['plan', 'next', 'month'], '2027-01'], [['plan', 'next', 'targets', 'j'], 45000], [['plan', 'next', 'targets', 'z'], 20000]]);
+  const two = { ...plan, next: { month: '2027-01', targets: { j: 45000, z: 20000 } } };
+  assert.deepEqual(limitPatch(two, { main: 'z', amount: 0, from: '2027-01', today: '2026-12-23' }).slice(1), [[['plan', 'next', 'targets', 'j'], 45000], [['plan', 'next', 'targets', 'z'], null]]);
+  assert.deepEqual(limitPatch(two, { main: 'z', amount: 10000, today: '2027-01-05' }), [[['plan', 'next', 'targets', 'z'], 10000]]);
 });

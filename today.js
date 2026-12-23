@@ -9,6 +9,7 @@ import { envRing, fixRing, budgetToday, wishesReady, yearData } from './budget-u
 import { cashAlert, limitsDue, owedMatch, owedOpen, priceChanges, staleBanks } from './cash-ui.js';
 import { dayClosed, dayStreak, closeDate, habits, habitRow } from './daily.js';
 import { newsUnseen, NEWS } from './search.js';
+import { studyAlert } from './study-ui.js';
 import { reviewCount, inRange, worthNow } from './money-ui.js';
 import { openSummary, pendingSummary, pendingYear } from './insights.js';
 import { weightInfo, gymDays, lastSleep } from './body.js';
@@ -27,7 +28,7 @@ registerView('today', {
     const b = budgetToday(), shift = shiftOn(today), next = workShifts().find((s) => s.date > today);
     const due = tasksForDay(today), late = openTasks().filter((t) => t.due && t.due < today).length;
     const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek;
-    const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges();
+    const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges(), st = studyAlert();
     const W = worthPoints(), wl = W[W.length - 1], wk = wl && [...W].reverse().find((x) => x.date <= addDays(wl.date, -7)), wd = wk ? worthNow() - wk.v : null, worth = S.assets.length ? worthNow() : 0;
     const f = S.all ? M.fixedNow() : { n: 0 }, cash = S.all && S.assets.some((a) => a.kind === 'account' && a.value != null) ? M.liveAccounts(false) : null;
     const mainL = (b?.env || []).filter((e) => e.name !== 'Inne'), lims = f.n ? [...mainL, ...(b?.env || []).filter((e) => e.name === 'Inne')].slice(0, 3) : (b?.env || []).slice(0, 4); // „Inne” jest na ekranie Money
@@ -52,6 +53,7 @@ budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="
       ${hb.length && !hide.has('nawyki') ? sec('Habits', `<span class="sec-v">${hb.filter((h) => d.habits?.[h.id]).length} of ${hb.length}</span>`) + list(hb.map((h) => habitRow(h))) : ''}
       ${alerts([
         evening && !hide.has('dziennik') && row({ t: closed ? 'Day Closed' : 'Close the Day', sub: closed ? (dayStreak() > 1 ? `${dayStreak()} days in a row` : 'See you tomorrow') : 'Mood, journal and a look at tomorrow', lead: tile(closed ? 'tick' : 'moon', closed ? COL.green : COL.indigo), attrs: to('close') }),
+        st && row({ ...st, lead: tile('cap', COL.purple), attrs: to('study') }),
         ca && row({ t: `Cash below zero: ${MONTHS[+ca.first.m.slice(5) - 1].toLowerCase()}`, sub: `Down to ${zr(ca.usual.v)}. See what helps`, lead: tile('trend', COL.red), attrs: to('forecast') }),
         py && row({ t: `Your ${py} Recap`, sub: 'The whole year in a few cards', lead: tile('spark', COL.indigo), attrs: act('recap', { ym: py }), chev: true }),
         ps && row({ t: `Recap: ${ps.label}`, lead: tile('spark', COL.indigo), attrs: act('recap', { ym: ps.ym }), chev: true }),

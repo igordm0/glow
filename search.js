@@ -18,6 +18,7 @@ const W = [
   ['Money Owed', 'people', '#F08C00', to('owed'), 'dlugi kto wisi pozyczka oddac'], ['Waiting List', 'clock', '#F08C00', to('wishes'), 'lista zachcianek poczekaj'], ['Rate Payments', 'star', '#F0AD00', to('rateall'), 'ocen wydatki ocenianie'], ['Bank Statements', 'down', COL.green, to('statements'), 'wyciagi import csv'], ['Categories', 'tag', COL.orange, to('categories'), 'kategorie'],
   ['Sleep', 'moon', COL.teal, to('sleep'), 'sen spanie'], ['Weight', 'scale', COL.purple, to('weight'), 'waga'], ['Body Fat', 'scale', COL.orange, to('fat'), 'tluszcz'], ['Steps', 'walk', COL.orange, to('steps'), 'kroki'], ['Gym', 'gym', COL.pink, to('gym'), 'silownia trening'], ['Patterns', 'spark', COL.indigo, to('patterns'), 'zaleznosci'], ['Body Photos', 'camera', COL.gray, to('photos'), 'zdjecia'],
   ['Close the Day', 'moon', COL.indigo, to('close'), 'zamknij dzien wieczor podsumowanie nastroj'], ['Habits', 'check', COL.green, to('habits'), 'nawyki'], ['Year Goals', 'flag', COL.blue, to('ygoals'), 'cele na rok postanowienia'], ['Day by Day', 'cal', COL.blue, to('yearmap'), 'rok w kratkach mapa heatmap'], ['Tasks', 'check', COL.orange, to('tasks'), 'zadania'], ['Work', 'work', COL.indigo, to('work'), 'praca grafik dsc'],
+  ['Car', 'car', COL.blue, to('car'), 'auto samochod oc paliwo rata kredyt ile kosztuje'], ['Exams', 'cap', COL.purple, to('study'), 'egzamin egzaminy sesja kolokwium obrona praca inzynierska projekt nauka studia plan nauki deadline'], ['Notifications', 'bell', COL.red, to('push'), 'powiadomienia push iphone'], ['Messages', 'bell', COL.gray, to('inbox'), 'wiadomosci skrzynka od bota'],
   ['Trips', 'plane', '#32ADE6', to('trips'), 'wyjazdy podroz'], ['Data Sources', 'cloud', COL.blue, to('sources'), 'zrodla danych swiezosc'], ['Export', 'doc', COL.blue, to('export'), 'eksport kopia backup csv json'], ['Settings', 'gear', COL.gray, to('settings'), 'ustawienia'], ['What’s New', 'spark', COL.indigo, to('news'), 'nowosci'], ['Shortcuts', 'phone', COL.dark, to('keys'), 'skroty klawiatura'],
   ['Hide Amounts', 'shield', COL.gray, act('hideMoney'), 'ukryj kwoty prywatnosc'],
 ];
@@ -119,7 +120,7 @@ onAction('exportAll', async () => {
   try {
     toast('Preparing your data…', 8000); const out = { exportedAt: new Date().toISOString(), version: APP_VERSION };
     for (const c of COLS) out[c] = (await getDocs(userCol(c))).docs.map(plainDoc);
-    for (const [k, p] of [['settings', ['meta', 'settings']], ['ui', ['meta', 'ui']], ['wishlist', ['meta', 'wishlist']], ['owed', ['meta', 'owed']], ['profile', ['glowup_meta', 'profile']]]) { const d = await getDoc(userDoc(...p)); if (d.exists()) out[k] = d.data(); }
+    for (const [k, p] of [['settings', ['meta', 'settings']], ['ui', ['meta', 'ui']], ['wishlist', ['meta', 'wishlist']], ['owed', ['meta', 'owed']], ['study', ['meta', 'study']], ['profile', ['glowup_meta', 'profile']]]) { const d = await getDoc(userDoc(...p)); if (d.exists()) out[k] = d.data(); }
     save(`glow-${todayISO()}.json`, JSON.stringify(out, null, 1), 'application/json'); toast(`${n1(COLS.reduce((s, c) => s + out[c].length, 0), 'record')} exported`);
   } catch (e) { handleDbError(e); }
 });
@@ -137,7 +138,11 @@ registerPage('export', {
 });
 
 // ---------- Co nowego ----------
-export const NEWS = { v: '2.3', items: [
+export const NEWS = { v: '2.4', items: [
+  ['bell', COL.red, 'Notifications', 'Glow can now write to your iPhone by itself, without Discord. You choose what about.', to('push')],
+  ['cap', COL.purple, 'Exams', 'Exams, projects and your defence with a countdown, and a study plan that fits around your shifts.', to('study')],
+  ['car', COL.blue, 'Car', 'What a car really takes each month, and the first month you can afford it.', to('car')],
+  ['plan', COL.indigo, 'Limits From the 1st', 'New limits for next month wait for its first day. Until then the old ones stay.', to('limits')],
   ['lock', COL.gray, 'Fixed Payments', 'Things you have to pay are split from subscriptions you could cancel. What has not been paid yet counts as almost spent.', to('subscriptions')],
   ['trend', COL.blue, 'Cash Ahead', 'Your cash for the next 12 months, counted from your real schedule. Move a big cost or split it and see the effect.', to('forecast')],
   ['moon', COL.indigo, 'Close the Day', 'Half a minute in the evening: mood, journal, habits, tomorrow.', to('close')],
@@ -158,5 +163,11 @@ registerPage('news', {
 });
 
 // ---------- Linki: ?open=find, ?quick=35 żabka ----------
-const P = new URLSearchParams(location.search), OPEN = { find: 'find', buy: 'buy', close: 'close', cash: 'forecast', budget: 'budget', habits: 'habits', owed: 'owed', rate: 'rateall', limits: 'newlimits', year: 'yearmap', goals: 'ygoals', sources: 'sources' };
-hook('afterLogin', () => { const o = OPEN[P.get('open')], q = P.get('quick'); if (q) openPage('find', { q }); else if (o) openPage(o, {}); if (q || o) { const u = new URL(location.href); u.searchParams.delete('open'); u.searchParams.delete('quick'); try { history.replaceState(history.state, '', u); } catch { /* brak */ } } });
+const OPEN = { find: 'find', buy: 'buy', close: 'close', cash: 'forecast', budget: 'budget', habits: 'habits', owed: 'owed', rate: 'rateall', limits: 'newlimits', year: 'yearmap', goals: 'ygoals', sources: 'sources', study: 'study', car: 'car', push: 'push', inbox: 'inbox', tasks: 'tasks', work: 'work', payments: 'payments', bills: 'subscriptions', weight: 'weight', sleep: 'sleep', gym: 'gym' };
+/** Otwiera ekran z linku (?open=…, z powiadomienia także ?open=inbox&id=…). Zwraca true, gdy był co otworzyć. */
+export function openLink(url) {
+  const p = new URL(url, location.href).searchParams, o = OPEN[p.get('open')], q = p.get('quick'), id = p.get('id');
+  if (q) openPage('find', { q }); else if (o === 'inbox' && id) openPage('message', { id }); else if (o) openPage(o, {});
+  return !!(q || o);
+}
+hook('afterLogin', () => { if (openLink(location.href)) { const u = new URL(location.href); ['open', 'quick', 'id'].forEach((k) => u.searchParams.delete(k)); try { history.replaceState(history.state, '', u); } catch { /* brak */ } } });

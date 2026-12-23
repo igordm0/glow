@@ -10,6 +10,7 @@ import { netTx } from './budget.js';
 import { COL, tile, catTile, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, chart, onChange } from './ui.js';
 
 const inMonth = (m) => MONTHS[+m.slice(5) - 1].toLowerCase(), cap = (s) => s[0].toUpperCase() + s.slice(1);
+const GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
 const axis = (v) => (Math.abs(v) >= 100000 ? `${v < 0 ? '−' : ''}${fmt1(Math.abs(v) / 100000)}k` : mr(v));
 
 // ---------- Cash Ahead ----------
@@ -119,7 +120,7 @@ const proposed = () => proposeLimits({ by: usualNow().by, cats: S.cats, targets:
 onAction('nlCut', ({ k }) => { NL.k = k; NL.own = {}; renderNow(); });
 registerPage('newlimits', {
   title: ({ m }) => `Limits, ${inMonth(m || limitsMonth())}`,
-  enter: ({ m }) => { NL.own = {}; if (S.all) { const p = M.cashNowPlan(); NL.k = pickCut({ rows: year(p, 'usual'), usual: p.daily.usual, from: m || limitsMonth(), by: p.by, cats: S.cats, targets: S.plan.targets || {} }); } },
+  enter: ({ m }) => { const nx = S.plan.next; NL.own = nx?.month === (m || limitsMonth()) ? Object.fromEntries(Object.entries(nx.targets || {}).filter(([, v]) => v > 0)) : {}; if (S.all) { const p = M.cashNowPlan(); NL.k = pickCut({ rows: year(p, 'usual'), usual: p.daily.usual, from: m || limitsMonth(), by: p.by, cats: S.cats, targets: S.plan.targets || {} }); } },
   render({ m = limitsMonth() }) {
     if (!S.all) return '<p class="ch-empty">Loading…</p>';
     const rows = proposed(); if (!rows.length) return empty('plan', 'Not Enough Data', 'Come back after your first full month.');
@@ -130,19 +131,25 @@ registerPage('newlimits', {
       ${list(rows.map((r) => `<label class="row">${catTile(r.id)}<span class="row-in"><span class="row-t">${esc(catById(r.id).name)}<small>Usually ${zr(r.usual)}${r.now ? `, limit now ${zr(r.now)}` : ''}</small></span><span class="num-wrap"><input class="num-in" inputmode="decimal" value="${mr(r.limit)}" data-change="nlOwn" data-id="${r.id}" aria-label="Limit for ${esc(catById(r.id).name)}"><i>zł</i></span></span></label>`))}
       ${list([row({ t: `Left over, ${inMonth(next.m)}`, sub: 'After bills and these limits', v: zr(left), vcls: left < 0 ? 'is-warn' : 'is-in' }), next.once && row({ t: 'One-time costs', sub: 'On top of that', v: `−${zr(next.once)}`, attrs: to('oneoffs') }), row({ t: 'Lowest cash ahead', sub: monthYear(sim.m), v: zr(sim.v), vcls: sim.v < 0 ? 'is-warn' : 'ink', attrs: to('forecast') })])}
       ${sim.v < 0 ? note(NL.k === 'hard' ? 'Limits alone are not enough here. Move a big cost in Cash Ahead as well.' : 'Your cash still goes below zero. Try Strict or move a big cost in Cash Ahead.') : ''}
-      ${wide('Use These Limits', act('nlSave', { m }), 'is-fill')}
+      ${wide(m > todayISO().slice(0, 7) ? `Use From 1 ${GEN[+m.slice(5) - 1]}` : 'Use These Limits', act('nlSave', { m }), 'is-fill')}
       ${note('Food, health, transport and studies stay as they really are, the rest goes down. You can change every amount above.')}
       ${wide('Keep My Current Limits', act('nlKeep', { m }))}`;
   },
 });
 onChange('nlOwn', (v, el) => { NL.own[el.dataset.id] = Math.max(0, parseAmount(v)); renderNow(); });
 onAction('nlSave', ({ m }) => {
-  const rows = proposed(), was = { targets: { ...(S.plan.targets || {}) }, off: [...(S.plan.off || [])], limitsFor: S.plan.limitsFor || null }, ids = new Set(rows.map((r) => r.id));
-  const targets = Object.fromEntries(Object.keys(was.targets).map((k) => [k, null])); rows.forEach((r) => { targets[r.id] = r.limit || null; });
-  S.plan = { ...S.plan, targets, off: was.off.filter((x) => !ids.has(x)), limitsFor: m }; M.savePlan(); back();
-  toast(`New limits: ${zr(rows.reduce((s, r) => s + r.limit, 0))} a month`, 7000, () => { S.plan = { ...S.plan, ...was, targets: { ...Object.fromEntries(rows.map((r) => [r.id, null])), ...was.targets } }; renderNow(); M.savePlan(); });
+  const rows = proposed(), cur = todayISO().slice(0, 7), sum = zr(rows.reduce((s, r) => s + r.limit, 0)), nulls = (o) => Object.fromEntries(Object.keys(o || {}).map((k) => [k, null])), set = Object.fromEntries(rows.map((r) => [r.id, r.limit || null]));
+  const was = { targets: { ...(S.plan.targets || {}) }, off: [...(S.plan.off || [])], limitsFor: S.plan.limitsFor || null, next: S.plan.next || null };
+  // limity na przyszły miesiąc czekają w plan.next, bieżący miesiąc zostaje bez zmian
+  if (m > cur) S.plan = { ...S.plan, next: { month: m, targets: { ...nulls(S.plan.next?.targets), ...set } }, limitsFor: m };
+  else S.plan = { ...S.plan, targets: { ...nulls(was.targets), ...set }, off: was.off.filter((x) => !(x in set)), limitsFor: m };
+  M.savePlan(); back();
+  toast(m > cur ? `${sum} a month, from 1 ${GEN[+m.slice(5) - 1]}` : `New limits: ${sum} a month`, 7000, () => { S.plan = { ...S.plan, ...was, ...(m > cur ? {} : { targets: { ...nulls(set), ...was.targets } }), next: was.next && m > cur ? { ...was.next, targets: { ...nulls(set), ...was.next.targets } } : was.next }; renderNow(); M.savePlan(); });
 });
-onAction('nlKeep', ({ m }) => { S.plan = { ...S.plan, limitsFor: m }; M.savePlan(); back(); toast('Your limits stay as they are'); });
+onAction('nlDrop', async () => { const nx = S.plan.next; if (!nx || !await ask('Keep today’s limits next month?', 'Drop the New Ones')) return; S.plan = { ...S.plan, next: null }; renderNow(); M.savePlan(); toast('Dropped', 6000, () => { S.plan = { ...S.plan, next: nx }; renderNow(); M.savePlan(); }); });
+/** Zapowiedź limitów z następnego miesiąca, na ekran Limits. */
+export const nextLimitsRow = () => { const nx = S.plan.next; return nx?.month > todayISO().slice(0, 7) ? list([row({ t: `From 1 ${GEN[+nx.month.slice(5) - 1]}`, sub: Object.entries(nx.targets || {}).filter(([, v]) => v > 0).map(([id, v]) => `${esc(catById(id).name)} ${mr(v)}`).join(', '), v: zr(Object.values(nx.targets || {}).reduce((s, v) => s + (v || 0), 0)), lead: tile('cal', COL.indigo), attrs: to('newlimits', { m: nx.month }) }), row({ t: 'Drop these new limits', attrs: act('nlDrop'), cls: 'is-link', chev: false })]) : ''; };
+onAction('nlKeep', ({ m }) => { S.plan = { ...S.plan, limitsFor: m, ...(S.plan.next?.month === m ? { next: null } : {}) }; M.savePlan(); back(); toast('Your limits stay as they are'); });
 
 // ---------- Ceny subskrypcji: plan kontra ostatnia płatność ----------
 /** [{ r, was, now, date }] – opłaty, za które ostatnio zeszło co innego, niż jest w planie. */

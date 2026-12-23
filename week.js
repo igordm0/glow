@@ -7,6 +7,7 @@ import { addDoc, setDoc, updateDoc, serverTimestamp } from './fs.js';
 import { mutateDay } from './body.js';
 import { payRow } from './money-ui.js';
 import { dueOn, removeDoc } from './money.js';
+import { examOn, studyRows } from './study-ui.js';
 import { COL, tile, recTile, svg, zl, zr, hm, to, act, big, row, list, card, sec, note, pill, wide, link, empty, seg, stats, head, chart, onChange } from './ui.js';
 
 // ---------- Daty tygodnia ----------
@@ -196,17 +197,17 @@ registerView('week', {
     for (let i = 0; i < 42; i++) {
       const d = addDays(start, i), inM = d.startsWith(key);
       if (i >= 35 && !inM) break;
-      const s = inM && shiftOn(d), g = inM && trained(S.days[d]), t = inM && S.tasks.some((x) => x.due === d && x.status === 'open'), e = inM && (eventsOn(d).length || tripOnDay(d));
+      const s = inM && shiftOn(d), g = inM && trained(S.days[d]), t = inM && S.tasks.some((x) => x.due === d && x.status === 'open'), e = inM && (eventsOn(d).length || tripOnDay(d) || examOn(d));
       const what = [s && 'work', g && 'gym', t && 'tasks', e && 'event'].filter(Boolean);
       cells.push(`<button class="cd ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''}" aria-label="${longDay(d)}${what.length ? `, ${what.join(', ')}` : ''}"${act('calDay', { d })}><b>${+d.slice(8)}</b><span>${s ? `<i style="--c:${COL.indigo}"></i>` : ''}${g ? `<i style="--c:${COL.pink}"></i>` : ''}${t ? `<i style="--c:${COL.orange}"></i>` : ''}${e ? `<i style="--c:${COL.green}"></i>` : ''}</span></button>`);
     }
     const s = shiftOn(sel), sp = sel <= today ? daySpent(sel) : 0, dd = S.days[sel], tr = tripOnDay(sel), sh = workShifts(key), H = hrs(sh);
-    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), s && shiftRow(s), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...dueOn(sel).map(billRow), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
+    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), s && shiftRow(s), ...studyRows(sel).map((x) => x[1]), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...dueOn(sel).map(billRow), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
     return `${head(MONTHS[S.calMonth.m], { over: String(S.calMonth.y), right: arrows('calMove') })}
       ${card(`<div class="cal"><div class="cal-w">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<span>${WD[i]}</span>`).join('')}</div><div class="cal-g">${cells.join('')}</div></div>`)}
       ${sec(dayName(sel), sp ? `<span class="sec-v">${zl(sp)} spent</span>` : '')}
       ${list([...rows, !rows.length && row({ t: `<span class="dim">${isOffDay(sel) ? 'Day off, nothing planned' : 'Nothing planned'}</span>` }), row({ t: 'Day Details', attrs: to('day', { date: sel }), cls: 'is-link' })])}
-      ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), attrs: to('work') }), row({ t: 'All tasks', v: `${openTasks().length}`, attrs: to('tasks') }), row({ t: 'Year, day by day', attrs: to('yearmap', { y: Math.min(S.calMonth.y, +today.slice(0, 4)) }) }), key <= today.slice(0, 7) && row({ t: 'Month recap', attrs: act('recap', { ym: key }), chev: true })])}`;
+      ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), attrs: to('work') }), row({ t: 'All tasks', v: `${openTasks().length}`, attrs: to('tasks') }), row({ t: 'Exams and deadlines', v: S.study.filter((x) => !x.done && x.date >= today).length || '', attrs: to('study') }), row({ t: 'Year, day by day', attrs: to('yearmap', { y: Math.min(S.calMonth.y, +today.slice(0, 4)) }) }), key <= today.slice(0, 7) && row({ t: 'Month recap', attrs: act('recap', { ym: key }), chev: true })])}`;
   },
 });
 
@@ -223,6 +224,7 @@ registerPage('day', {
     if (s) T.push([toMin(s.start), shiftRow(s)]);
     (dd.gymVisits || []).forEach((v) => v.start && T.push([toMin(v.start), row({ t: 'Gym', sub: v.end ? `${Math.max(0, toMin(v.end) - toMin(v.start))} min` : 'Now', v: `${v.start}${v.end ? ` – ${v.end}` : ''}`, lead: tile('gym', COL.pink), attrs: to('workout', { date }) })]));
     (dd.workouts || []).filter(() => !(dd.gymVisits || []).length).forEach((w) => T.push([w.time ? toMin(w.time) : 1439, row({ t: esc(w.title), sub: w.durationMin ? `${w.durationMin} min` : 'Workout', v: w.time || '', lead: tile('gym', COL.pink), attrs: to('workout', { date }) })]));
+    T.push(...studyRows(date));
     eventsOn(date).forEach((e) => T.push([e.start && !e.allDay ? toMin(e.start) : -1, eventRow(e)]));
     T.sort((a, b) => a[0] - b[0]);
     const tasks = tasksOn(date), body = [dd.sleepH && !dd.sleepEnd && row({ t: 'Sleep', v: hm(dd.sleepH), attrs: to('sleep') }), dd.weightKg && row({ t: 'Weight', v: `${fmt1(dd.weightKg)} kg`, attrs: to('weight') }), dd.bodyFat && row({ t: 'Body fat', v: `${fmt1(dd.bodyFat)}%`, attrs: to('fat') }), dd.steps && row({ t: 'Steps', v: fmt(dd.steps), attrs: to('steps') }), dd.mood != null && row({ t: 'Mood', v: `${dd.mood} of 5` }), dd.energy != null && row({ t: 'Energy', v: `${dd.energy} of 5` })].filter(Boolean);

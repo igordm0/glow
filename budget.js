@@ -90,11 +90,28 @@ export function isPlannedCat(cat, root) {
   return PLANNED_DEFAULT.includes(cat.name);
 }
 
+/** Plan obowiązujący w danym miesiącu. Limity ustawione z wyprzedzeniem (plan.next = { month, targets }) wchodzą dopiero od swojego miesiąca. */
+export const planFor = (plan, month) => (plan?.next?.month && month >= plan.next.month ? { ...plan, targets: plan.next.targets || {}, off: [] } : plan || {});
+/** Gdy nadejdzie miesiąc z plan.next: plan po przejściu na nowe limity (stare klucze = null, bo zapis scala mapy). Inaczej null. */
+export const promotePlan = (plan, month) => (plan?.next?.month && month >= plan.next.month ? { ...plan, targets: { ...Object.fromEntries(Object.keys(plan.targets || {}).map((k) => [k, null])), ...plan.next.targets }, off: [], next: null } : null);
+
+/**
+ * Zmiana jednego limitu jako lista [ścieżka, wartość | null = usuń]. ids – kopie tej samej kategorii, main – ta, która trzyma limit.
+ * from = miesiąc bieżący: od zaraz. Późniejszy: cały zestaw obecnych limitów z tą zmianą czeka w plan.next.
+ */
+export function limitPatch(plan, { main, ids = [main], amount, from, today }) {
+  const cur = today.slice(0, 7), nx = plan?.next?.month ? plan.next : null, live = nx && cur >= nx.month, active = planFor(plan, cur).targets || {};
+  if (!from || from <= cur) { const p = live ? ['plan', 'next', 'targets'] : ['plan', 'targets']; return [[[...p, main], amount || null], ...ids.filter((x) => x !== main && active[x] != null).map((x) => [[...p, x], null])]; }
+  const base = nx && !live ? nx.targets || {} : active, set = Object.fromEntries(Object.entries({ ...base, ...Object.fromEntries(ids.map((x) => [x, null])), [main]: amount || null }).filter(([, v]) => v > 0));
+  return [[['plan', 'next', 'month'], from], ...[...new Set([...Object.keys(nx?.targets || {}), ...Object.keys(set)])].map((k) => [['plan', 'next', 'targets', k], set[k] || null])];
+}
+
 /**
  * tx – wydatki (dowolny zakres, silnik sam bierze miesiąc), cats – kategorie, recs – stałe opłaty, plan – meta/settings.plan (kwoty w groszach).
  * avg – opcjonalne średnie { idKategorii: grosze }, używane tylko wtedy, gdy nie ma ani jednego limitu.
  */
-export function makeBudget({ tx, cats, recs = [], plan = {}, today, month = today.slice(0, 7), avg = null, keyOf = null }) {
+export function makeBudget({ tx, cats, recs = [], plan: rawPlan = {}, today, month = today.slice(0, 7), avg = null, keyOf = null }) {
+  const plan = planFor(rawPlan, month);
   const raw = new Map(cats.map((c) => [c.id, c])), twins = twinMap(cats, plan.targets), byId = new Map(cats.map((c) => [c.id, raw.get(twins.get(c.id))])), root = (id) => { const c = byId.get(id); return c?.parentId ? byId.get(c.parentId) || c : c; };
   const cur = today.slice(0, 7) === month, past = month < today.slice(0, 7);
   const dim = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate(), day = cur ? +today.slice(8, 10) : past ? dim : 0, daysLeft = cur ? dim - day + 1 : past ? 0 : dim;

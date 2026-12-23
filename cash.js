@@ -135,20 +135,22 @@ export const lowPoint = (rows) => rows.reduce((a, r, i) => (r.end < a.v ? { v: r
 export const firstBelow = (rows, limit = 0) => rows.find((r) => r.end < limit) || null;
 
 /**
- * Całość z surowych danych: strona i bot wołają tylko to. tx – operacje po odjęciu zwrotów (netTx), budget – wynik makeBudget bieżącego miesiąca (albo null),
+ * Całość z surowych danych: strona i bot wołają tylko to. tx – operacje po odjęciu zwrotów (netTx), budget i nextBudget – wynik makeBudget tego i następnego miesiąca (albo null),
  * k – poprawka z rozliczonych prognoz (bot), pass – { hours, extra, recs } dla „co jeśli”. Zwraca { usual, limits, daily, by, hours, typical, home }.
  */
-export function cashPlan({ today, cash, tx, cats, recs, shifts = [], offs = [], payRate, hoursPlan = {}, months = 12, moves = {}, cancel = [], budget = null, keyOf = null, fallbackPay = 0, skipUsual = [], k = 1 }) {
+export function cashPlan({ today, cash, tx, cats, recs, shifts = [], offs = [], payRate, hoursPlan = {}, months = 12, moves = {}, cancel = [], budget = null, nextBudget = budget, keyOf = null, fallbackPay = 0, skipUsual = [], k = 1 }) {
   const cur = today.slice(0, 7), now = tx.filter((t) => t.date?.slice(0, 7) === cur), isDay = everydayFilter(cats, recs), u = usualSpend(tx, isDay, cur), inc = now.filter((t) => t.type === 'income');
   const salaries = tx.filter(isSalary).sort((a, b) => (a.date < b.date ? -1 : 1)).map((t) => t.amount), pay = salaryRec(recs);
   const hours = hoursModel({ shifts, offs, salaries, payRate, plan: hoursPlan, fallback: pay?.amount || fallbackPay });
   const paid = new Set(matchBills(now.filter((t) => t.type === 'expense'), recs, keyOf).values());
   for (const r of recs) if (isIncome(r) && r !== pay && inc.some((t) => !isSalary(t) && (named(r, t) || (t.amount >= r.amount * 0.6 && t.amount <= r.amount * 1.5)))) paid.add(r.id);
   const home = usualBills({ tx, cats, recs, today }), usual = home.filter((x) => !skipUsual.includes(`${cur}:${x.key}`));
-  const total = Math.round(u.total * k), kept = Math.min(total, Math.round(limitedSpend(u.by, budget) * k)), day = +today.slice(8, 10), rest = (dimOf(cur) - day + 1) / dimOf(cur);
+  const total = Math.round(u.total * k), kept = Math.min(total, Math.round(limitedSpend(u.by, nextBudget || budget) * k)), day = +today.slice(8, 10), rest = (dimOf(cur) - day + 1) / dimOf(cur);
   const args = { today, cash, recs, hours, payRate, months, paid, gotPay: inc.some(isSalary), moves, usual, yearly: yearlyMonths(tx, recs) }, run = (daily, dailyNow, skip, mv = moves) => cashForecast({ ...args, daily, dailyNow, skip, moves: mv });
   const both = (mv) => ({ usual: run(total, null, new Set(), mv), limits: run(kept, budget?.env?.length ? Math.min(budget.left, total * rest) : null, new Set(cancel), mv) });
-  return { ...both(moves), withMoves: both, daily: { usual: total, limits: kept }, by: u.by, hours, typical: hours.typical, home, paid, isDay, args };
+  /** Dowolna próba: what('usual' | 'limits', { recs, months, cash }) – np. zakup auta z miesięcznymi kosztami. */
+  const what = (mode, over = {}) => cashForecast({ ...args, daily: mode === 'limits' ? kept : total, dailyNow: mode === 'limits' && budget?.env?.length ? Math.min(budget.left, total * rest) : null, skip: new Set(mode === 'limits' ? cancel : []), ...over });
+  return { ...both(moves), withMoves: both, what, daily: { usual: total, limits: kept }, by: u.by, hours, typical: hours.typical, home, paid, isDay, args };
 }
 
 const NEED = ['Jedzenie', 'Zdrowie', 'Transport', 'Studia i nauka'];

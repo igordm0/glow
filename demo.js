@@ -166,4 +166,23 @@ export function seedDemo() {
     });
     put('glowup_work', `${y}-W${pad(w)}`, { year: y, week: w, monday: m, shifts, off, totalHours: shifts.reduce((s, x) => s + x.hours, 0), savedAt: m });
   });
+
+  // --- studia: egzaminy, projekt, obrona ---
+  const D = (n) => addDays(today, n);
+  put('meta', 'study', { max: 4, skip: [], items: [
+    { id: 'e1', name: 'Przetwarzanie obrazów', kind: 'project', date: D(16), time: '12:00', hours: 14, log: { [D(-3)]: 2, [D(-1)]: 1.5 } },
+    { id: 'e2', name: 'Sieci komputerowe', kind: 'exam', date: D(33), time: '10:00', hours: 20, log: { [D(-2)]: 1 } },
+    { id: 'e3', name: 'Inżynieria oprogramowania', kind: 'exam', date: D(37), time: '09:00', hours: 16, log: {} },
+    { id: 'e4', name: 'Obrona', kind: 'defence', date: D(62), time: '11:00', hours: 12, log: {} },
+    { id: 'e0', name: 'Bazy danych', kind: 'exam', date: D(-20), time: null, hours: 12, log: { [D(-24)]: 6, [D(-22)]: 6 }, done: true, grade: '4,5' },
+  ] });
+  // --- powiadomienia ---
+  const at = (n, h, m) => { const d = new Date(`${D(n)}T${pad(h)}:${pad(m)}:00`); return d.toISOString(); };
+  put('meta', 'push', { key: 'demo', demo: false, kinds: {} });
+  put('meta', 'inbox', { items: [
+    { id: 'i1', at: at(0, 9, 0), kind: 'work', title: 'Praca', text: '💼 Za 60 min zmiana w DSC: **10:00–20:00** (10 h).' },
+    { id: 'i2', at: at(0, 8, 0), kind: 'day', title: 'Poranek', text: '**Poranek**\n😴 Sen: 7 h 10 min, 23:40–6:50\n💳 Wczoraj: 54,20 zł, 3 płatności\n📚 Nauka: 2 h, Przetwarzanie obrazów\n✅ Zadania: 2' },
+    { id: 'i3', at: at(-1, 21, 0), kind: 'day', title: 'Dzień w liczbach', text: '**Dzień w liczbach**\n💳 Wydane: **54,20 zł**\n🎯 Zostało w limitach: 412 zł' },
+    { id: 'i4', at: at(-1, 16, 22), kind: 'limits', title: 'Limity', text: '🟠 **Blisko limitu:** Jedzenie – 412 z 500 zł, zostało 88 zł.' },
+  ] });
 }
