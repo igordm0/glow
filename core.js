@@ -4,16 +4,15 @@ import {
 } from './fs.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '1.11.1';
+export const APP_VERSION = '2.0.0';
 
 // ---------- Stan ----------
 const now = new Date();
 export const S = {
   ui: {}, // wygląd z meta/ui (ustawiany też przez bota): kolejność i ukryte karty, kolor, zakładka startowa
   user: null,
-  tab: 'today',
-  money: 'overview',          // przegląd | history | plan | summary
-  more: 'settings',           // settings | categories | import
+  tab: 'today',               // today (Summary) | money | body | week (Calendar)
+  stack: [],                  // otwarte ekrany szczegółów: [{ name, params }]
   // finanse
   cats: [], rules: {}, tx: [], prevTx: [], txCur: [],
   month: { y: now.getFullYear(), m: now.getMonth() },
@@ -50,7 +49,7 @@ export const money = (g) => `${moneyNum(g)} zł`;
 /** Kwota bez groszy, gdy są zerowe: 1 250 zł */
 export const moneyShort = (g) => { const s = moneyNum(g); return s.endsWith(',00') ? s.slice(0, -3) : s; };
 export const splitMoney = (g) => { const [int, dec] = moneyNum(g).split(','); return `${int}<span class="dec">,${dec}</span>`; };
-export const fmt = (n, dec = 0) => (n ?? 0).toLocaleString('pl-PL', { maximumFractionDigits: dec, minimumFractionDigits: dec });
+export const fmt = (n, dec = 0) => (n ?? 0).toLocaleString('pl-PL', { maximumFractionDigits: dec, minimumFractionDigits: dec, useGrouping: 'always' });
 export const fmt1 = (n) => fmt(n, 1).replace(/,0$/, '');
 export function parseAmount(str) {
   let s = String(str || '').replace(/\s| /g, '').replace(/[^\d,.\-]/g, '');
@@ -59,19 +58,23 @@ export function parseAmount(str) {
   const v = Math.round(Math.abs(parseFloat(s)) * 100);
   return Number.isFinite(v) ? v : 0;
 }
-export const MONTH_LOC = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
-export const MONTH_SHORT = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
-export const MONTH_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
-export const MONTH_NOM = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
-export const WD_SHORT = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
-export const WD_LONG = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
-export const fmtDay = (iso) => (iso ? new Date(iso.slice(0, 10) + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : '');
-export const shortDate = (s) => new Date(s + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
-export const plural = (n, one, few, many) => (n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many);
+// Interfejs jest po angielsku; po polsku zostają wydatki, kategorie i to, co Igor sam wpisał.
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const MON = MONTHS.map((m) => m.slice(0, 3));
+export const WDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const WD = WDAYS.map((d) => d.slice(0, 3));
+export const dowOf = (iso) => new Date(iso + 'T12:00:00').getDay();
+/** 23 Dec (z rokiem, gdy nie bieżący) */
+export const fmtDay = (iso) => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${+d} ${MON[+m - 1]}${+y === new Date().getFullYear() || Math.abs(dayDiff(iso.slice(0, 10), todayISO())) < 120 ? '' : ` ${y}`}`; };
+/** 23 December */
+export const longDay = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-'); return `${+d} ${MONTHS[+m - 1]}${+y === new Date().getFullYear() || Math.abs(dayDiff(iso.slice(0, 10), todayISO())) < 120 ? '' : ` ${y}`}`; };
+/** Today / Yesterday / Tomorrow / Wednesday, 23 December */
+export const dayName = (iso) => { const n = dayDiff(todayISO(), iso); return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : n === 1 ? 'Tomorrow' : `${WDAYS[dowOf(iso)]}, ${longDay(iso)}`; };
+export const n1 = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export const norm = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l');
 
 // Kategorie
-export const catById = (id) => S.cats.find((c) => c.id === id) || { name: 'Bez kategorii', emoji: '❔', color: '#8e8e93' };
+export const catById = (id) => S.cats.find((c) => c.id === id) || { name: 'Bez kategorii', none: true, emoji: '❔', color: '#8e8e93' };
 /** Kategoria główna dla podkategorii (albo ona sama). */
 export const rootId = (id) => S.cats.find((c) => c.id === id)?.parentId || id;
 export const rootCat = (id) => catById(rootId(id));
@@ -105,8 +108,8 @@ export function toast(msg, ms = 2200) {
 }
 export function handleDbError(e) {
   console.error(e);
-  if (e?.code === 'permission-denied') toast('To konto nie ma dostępu do danych.');
-  else toast('Błąd: ' + (e?.message || e?.code || e));
+  if (e?.code === 'permission-denied') toast('This account has no access to the data.');
+  else toast('Something went wrong: ' + (e?.message || e?.code || e));
 }
 export const haptic = () => { try { navigator.vibrate?.(8); } catch { /* brak */ } };
 
@@ -127,63 +130,146 @@ export function hideSheets() {
   document.body.classList.remove('sheet-open');
 }
 
-// ---------- Widoki ----------
-const VIEWS = {};
-export function registerView(tab, def) { VIEWS[tab] = def; }
-const TITLES = { today: 'Dziś', money: 'Pieniądze', body: 'Forma', week: 'Kalendarz', more: 'Ustawienia' };
+/** Okno wyboru w stylu iOS (action sheet). Zwraca wybraną wartość albo null. */
+export function choose({ title = '', text = '', items = [], cancel = 'Cancel' }) {
+  return new Promise((done) => {
+    const el = document.createElement('div');
+    el.className = 'as-wrap';
+    el.innerHTML = `<div class="as" role="dialog" aria-modal="true" tabindex="-1"><div class="as-box">${title || text ? `<div class="as-head">${title ? `<b>${esc(title)}</b>` : ''}${text ? `<span>${esc(text)}</span>` : ''}</div>` : ''}
+      ${items.map((x, i) => `<button data-i="${i}" class="${x.danger ? 'is-danger' : ''} ${x.on ? 'is-on' : ''}">${esc(x.label)}</button>`).join('')}</div><button class="as-cancel" data-i="-1">${esc(cancel)}</button></div>`;
+    const end = (v) => { el.classList.remove('open'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 280); done(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) end(+b.dataset.i < 0 ? null : items[+b.dataset.i].value ?? items[+b.dataset.i].label); else if (!e.target.closest('.as')) end(null); });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
+    el.querySelector('.as').focus({ preventScroll: true });
+  });
+}
+export const ask = async (title, action, text = '') => (await choose({ title, text, items: [{ label: action, value: true, danger: true }] })) === true;
 
-let renderQueued = false;
+// ---------- Widoki ----------
+// Cztery zakładki (VIEWS) i ekrany szczegółów (PAGES), które wchodzą z prawej jak w iOS.
+// Stos ekranów siedzi w historii przeglądarki, więc działa też gest „wstecz” od krawędzi.
+const VIEWS = {}, PAGES = {};
+export function registerView(tab, def) { VIEWS[tab] = def; }
+export function registerPage(name, def) { PAGES[name] = def; }
+export const topPage = () => S.stack[S.stack.length - 1] || null;
+const TAB_TITLES = { today: 'Summary', money: 'Money', body: 'Body', week: 'Calendar' };
+
+const BEFORE = [];
+export const beforeRender = (fn) => BEFORE.push(fn);
+let renderQueued = false, renderWaiting = false;
+/** Nie przerysowuj, gdy Igor właśnie coś wpisuje na ekranie – zrób to po wyjściu z pola. */
+const typing = () => { const a = document.activeElement; return !!a && $('#view')?.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/checkbox|radio|file|month/.test(a.type))); };
 export function render() {
   if (!S.user || renderQueued) return;
   renderQueued = true;
-  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+  requestAnimationFrame(() => { renderQueued = false; if (typing()) { renderWaiting = true; return; } renderNow(); });
 }
+document.addEventListener('focusout', () => { if (renderWaiting) setTimeout(() => { if (renderWaiting && !typing()) { renderWaiting = false; renderNow(); } }, 80); });
+
+const CHEV_BACK = '<svg width="11" height="19" viewBox="0 0 11 19" aria-hidden="true"><path d="M9.5 1.5l-8 8 8 8"/></svg>';
 export function renderNow() {
   if (!S.user) return;
-  const v = $('#view');
-  const def = VIEWS[S.tab];
+  renderWaiting = false;
+  BEFORE.forEach((f) => f());
+  const v = $('#view'), top = topPage();
   document.body.dataset.tab = S.tab;
-  $$('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
-  $$('.side-sub').forEach((b) => b.classList.toggle('active', S.tab === 'money' && b.dataset.money === S.money));
-  $('#nav-title').textContent = def?.title?.() || TITLES[S.tab] || '';
-  if (!def) return;
-  v.innerHTML = def.render();
-  def.bind?.(v);
-  bindCommon(v);
+  document.body.classList.toggle('is-detail', !!top);
+  $$('.tab').forEach((b) => b.classList.toggle('active', (b.dataset.tab === 'more' ? top?.name === 'settings' : b.dataset.tab === S.tab && !(S.stack[0]?.name === 'settings'))));
+  if (top) {
+    const def = PAGES[top.name], out = def.render(top.params) || '';
+    const title = typeof def.title === 'function' ? def.title(top.params) : def.title || '';
+    const prev = S.stack[S.stack.length - 2], prevT = prev ? PAGES[prev.name].title : TAB_TITLES[S.tab];
+    const right = def.right?.(top.params) || '';
+    v.innerHTML = `<div class="page detail p-${top.name}"><header class="nav-head"><button class="nav-back" data-do="back" aria-label="Back${typeof prevT === 'string' ? ` to ${prevT}` : ''}">${CHEV_BACK}</button><h1 class="nav-title">${title}</h1><div class="nav-right">${right}</div></header>${out}</div>`;
+    document.title = `Glow`;
+    def.bind?.(v, top.params);
+  } else {
+    const def = VIEWS[S.tab];
+    $('#nav-title').textContent = TAB_TITLES[S.tab] || '';
+    if (!def) return;
+    v.innerHTML = def.render();
+    def.bind?.(v);
+  }
 }
 
+// --- przejścia ---
+const scrollAt = {};
+let poppedByButton = false;
+const hist = (push) => { try { history[push ? 'pushState' : 'replaceState']({ glow: 1, tab: S.tab, stack: S.stack }, ''); } catch { /* brak */ } };
+function animate(kind, fn) {
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || calm || !kind || window.innerWidth >= 900 || document.hidden) { fn(); return; }
+  const root = document.documentElement;
+  root.dataset.nav = kind;
+  try { document.startViewTransition(fn).finished.finally(() => { if (root.dataset.nav === kind) delete root.dataset.nav; }); } catch { fn(); }
+}
+const show = (y) => { renderNow(); window.scrollTo({ top: y, behavior: 'instant' }); onScroll(); };
+/** Otwórz ekran szczegółów, np. openPage('payment', { id }). */
+export function openPage(name, params = {}) {
+  if (!PAGES[name]) return;
+  const top = topPage();
+  if (top && top.name === name && JSON.stringify(top.params) === JSON.stringify(params)) return;
+  scrollAt[S.stack.length] = window.scrollY;
+  S.stack = [...S.stack, { name, params }];
+  hist(true);
+  animate('push', () => show(0));
+}
+/** Podmień parametry bieżącego ekranu (np. inny miesiąc), bez nowego kroku wstecz. */
+export function setParams(p) {
+  if (!S.stack.length) return;
+  const top = topPage();
+  S.stack = [...S.stack.slice(0, -1), { name: top.name, params: { ...top.params, ...p } }];
+  hist(false); renderNow();
+}
+export function back() {
+  if (!S.stack.length) return;
+  poppedByButton = true;
+  history.back();
+}
+window.addEventListener('popstate', (e) => {
+  const st = e.state;
+  if (!st?.glow || !S.user) { poppedByButton = false; return; }
+  hideSheets();
+  const deeper = (st.stack || []).length > S.stack.length;
+  S.tab = st.tab; S.stack = (st.stack || []).filter((x) => PAGES[x.name]);
+  const y = deeper ? 0 : scrollAt[S.stack.length] || 0;
+  animate(poppedByButton ? 'pop' : null, () => show(y));
+  poppedByButton = false;
+});
+/** Zakładka albo dawna nazwa miejsca (używana też przez stare linki). */
+const PLACES = { history: 'payments', plan: 'plan', summary: 'reports', categories: 'categories', import: 'import', settings: 'settings' };
 export function go(tab, sub) {
-  if (tab === 'more' && !sub) sub = 'settings';
-  const changed = tab !== S.tab || (sub && ((tab === 'money' && sub !== S.money) || (tab === 'more' && sub !== S.more)));
-  S.tab = tab;
-  if (tab === 'money' && sub) S.money = sub;
-  if (tab === 'more' && sub) S.more = sub;
-  if (changed) { renderNow(); window.scrollTo({ top: 0 }); onScroll(); } else render();
+  if (tab === 'more') { S.stack = []; scrollAt[0] = 0; openPage(PLACES[sub] || 'settings'); return; }
+  if (!VIEWS[tab]) tab = 'today';
+  S.tab = tab; S.stack = [];
+  hist(false);
+  show(0);
+  if (PLACES[sub]) openPage(PLACES[sub]);
 }
 
-/** Nagłówek strony w stylu iOS: duży tytuł + awatar. */
+// --- jeden nasłuch na wszystkie stuknięcia: data-open="ekran" i data-do="akcja", parametry w data-p ---
+const ACTIONS = { back: () => back(), tab: ({ tab, sub }) => go(tab, sub) };
+export const onAction = (name, fn) => { ACTIONS[name] = fn; };
+const paramsOf = (el) => { try { return JSON.parse(el.dataset.p || '{}'); } catch { return {}; } };
+document.addEventListener('click', (e) => {
+  const el = e.target.closest?.('[data-open], [data-do]');
+  if (!el || el.disabled) return;
+  haptic();
+  if (el.dataset.do) ACTIONS[el.dataset.do]?.(paramsOf(el), el, e);
+  else openPage(el.dataset.open, paramsOf(el));
+});
 export function initials() {
   const n = (S.user?.displayName || 'Glow').trim().split(/\s+/);
   return esc(((n[0]?.[0] || '') + (n.length > 1 ? n.at(-1)[0] : '')).toUpperCase() || 'G');
 }
-export function pageHead(title, { sub = '', right = '' } = {}) {
-  return `<header class="large-head">
-    <div class="lh-text">${sub ? `<p class="lh-sub">${sub}</p>` : ''}<h1 class="large-title">${title}</h1></div>
-    <div class="lh-right">${right}<button class="avatar-btn" data-go="more" aria-label="Ustawienia"><span class="monogram">${initials()}</span></button></div>
-  </header>`;
-}
-
-/** Wspólne akcje w każdym widoku (data-atrybuty). */
-const COMMON = [];
-export function onCommon(fn) { COMMON.push(fn); }
-function bindCommon(v) {
-  v.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { haptic(); go(b.dataset.go, b.dataset.sub); }));
-  COMMON.forEach((fn) => fn(v));
-}
 
 // Kompaktowy pasek przy przewijaniu (jak w iOS)
-function onScroll() { document.body.classList.toggle('scrolled', window.scrollY > 44); }
+function onScroll() { document.body.classList.toggle('scrolled', window.scrollY > 40); }
 window.addEventListener('scroll', onScroll, { passive: true });
+try { history.scrollRestoration = 'manual'; } catch { /* brak */ }
 
 // ---------- Logowanie i subskrypcje ----------
 let unsub = [];
@@ -193,7 +279,7 @@ export function hook(name, fn) { HOOKS[name].push(fn); }
 export function startAuth() {
   $('#btn-login').addEventListener('click', async () => {
     $('#login-error').classList.add('hidden');
-    try { await signIn(); } catch (e) { showLoginError('Nie udało się zalogować: ' + (e.message || e.code)); }
+    try { await signIn(); } catch (e) { showLoginError('Could not sign in: ' + (e.message || e.code)); }
   });
   onUser(async (user) => {
     unsub.forEach((u) => u()); unsub = [];
@@ -204,6 +290,7 @@ export function startAuth() {
     $('#login').classList.add('hidden');
     $('#app').classList.remove('hidden');
     try { await ensureSeed(); } catch (e) { handleDbError(e); return; }
+    hist(false);
     subscribeAll();
     renderNow();
     HOOKS.afterLogin.forEach((fn) => fn());
@@ -449,32 +536,19 @@ export const shiftEnded = (s, n = new Date()) => {
   return e > st && n.getHours() * 60 + n.getMinutes() >= e;
 };
 export const hrs = (list) => Math.round(list.reduce((t, s) => t + (s.hours || 0), 0) * 10) / 10;
-export const hFmt = (h) => `${String(h).replace('.', ',')} h`;
+export const hFmt = (h) => `${fmt1(h)} h`;
 export const rateZl = () => (S.payRate || 3150) / 100;
-
-// ---------- Ikony (SF Symbols-podobne, rysowane SVG) ----------
-export const ICON = {
-  today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>',
-  money: '<svg viewBox="0 0 24 24"><rect x="2.8" y="6" width="18.4" height="13" rx="3"/><path d="M2.8 10h18.4"/><path d="M16 15h2"/><path d="M6 6V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/></svg>',
-  body: '<svg viewBox="0 0 24 24"><path d="M12 21c-4.4 0-7-2.8-7-6.6 0-3.9 3.2-5.6 3.9-9.4 2.4 1.4 3.3 3.6 3.3 5.4 1-.6 1.8-1.9 2-3.2 2.4 1.9 3.8 4.4 3.8 7.2 0 3.8-2.6 6.6-6 6.6z"/></svg>',
-  week: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3.2"/><path d="M3 9.5h18M8 2.8v3.4M16 2.8v3.4"/><path d="m8.6 15 2.2 2.2 4.6-4.6"/></svg>',
-  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  chevL: '<svg viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg>',
-  chevR: '<svg viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg>',
-  check: '<svg viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"/></svg>',
-  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg>',
-};
 
 // ===== Wygląd ustawiany z bota (meta/ui) =====
 let uiStarted = false;
 export function applyUi(ui) {
   S.ui = ui || {};
   const root = document.documentElement;
-  if (/^#[0-9a-f]{6}$/i.test(S.ui.accent || '')) root.style.setProperty('--blue', S.ui.accent); else root.style.removeProperty('--blue');
+  if (/^#[0-9a-f]{6}$/i.test(S.ui.accent || '')) root.style.setProperty('--link', S.ui.accent); else root.style.removeProperty('--link');
   root.classList.toggle('ui-compact', !!S.ui.compact);
   if (!uiStarted) {
     uiStarted = true;
-    if (S.ui.startTab && S.ui.startTab !== 'today' && S.tab === 'today' && !location.hash) go(S.ui.startTab);
+    if (S.ui.startTab && S.ui.startTab !== 'today' && S.tab === 'today' && !S.stack.length && !location.hash && VIEWS[S.ui.startTab]) go(S.ui.startTab);
   }
   render();
 }
@@ -494,7 +568,7 @@ function reportError(err, src = '') {
     if (errSent.has(sig) || errSent.size >= 5) return;
     errSent.add(sig);
     try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* brak */ }
-    addDoc(userCol('glowup_errors'), { at: Date.now(), msg, stack, sig, page: `${S.tab}${S.money && S.tab === 'money' ? '/' + S.money : ''}`, version: APP_VERSION, ua: navigator.userAgent.slice(0, 120) }).catch(() => {});
+    addDoc(userCol('glowup_errors'), { at: Date.now(), msg, stack, sig, page: [S.tab, ...S.stack.map((x) => x.name)].join('/'), version: APP_VERSION, ua: navigator.userAgent.slice(0, 120) }).catch(() => {});
   } catch { /* zgłaszanie nie może psuć aplikacji */ }
 }
 window.addEventListener('error', (e) => reportError(e.error || e.message, `${e.filename || ''}:${e.lineno || ''}`));

@@ -1,11 +1,11 @@
 // ===== Glow – zdjęcie sylwetki raz w miesiącu =====
 // Zdjęcie jest zmniejszane w telefonie (ok. 100–200 KB) i zapisywane w Firestore: users/{uid}/glowup_photos/{RRRR-MM}.
 // Widzisz je tylko Ty (reguły bazy). Wczytywane dopiero po wejściu w Formę – nie zużywa odczytów przy każdym otwarciu.
-import { S, esc, todayISO, fmt1, userCol, userDoc, toast, handleDbError, render, DEMO } from './core.js';
+import { S, esc, todayISO, fmt1, MONTHS, userCol, userDoc, toast, handleDbError, render, DEMO, ask } from './core.js';
+import { empty } from './ui.js';
 import { getDocs, setDoc, deleteDoc } from './fs.js';
 
-const MONTH_NOM = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
-const label = (ym) => `${MONTH_NOM[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
+const label = (ym) => `${MONTHS[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
 const P = { list: null, loading: false, base: null };
 
 async function load() {
@@ -39,30 +39,20 @@ async function compress(file) {
   return out;
 }
 
-const figure = (p, cap) => `<figure class="ph-fig"><img src="${p.img}" alt="Zdjęcie: ${esc(label(p.id))}"><figcaption><b>${esc(cap || label(p.id))}</b>${p.weightKg ? `<span>${fmt1(p.weightKg)} kg${p.bodyFat ? ` · ${fmt1(p.bodyFat)}%` : ''}</span>` : ''}</figcaption></figure>`;
+const figure = (p, cap) => `<figure class="ph-fig"><img src="${p.img}" alt="Photo from ${esc(label(p.id))}"><figcaption><b>${esc(cap || label(p.id))}</b>${p.weightKg ? `<span>${fmt1(p.weightKg)} kg${p.bodyFat ? ` · ${fmt1(p.bodyFat)}%` : ''}</span>` : ''}</figcaption></figure>`;
 
-export function photoCardHTML() {
+export function photosPage() {
   const ym = todayISO().slice(0, 7);
   if (P.list === null && DEMO) P.list = [];
-  if (P.list === null) { load(); return `<section class="card ph-card"><div class="card-head"><h2>Zdjęcie sylwetki</h2></div><p class="quiet">Wczytuję…</p></section>`; }
-  const list = P.list || [];
-  const cur = list.find((p) => p.id === ym);
-  const others = list.filter((p) => p.id !== ym);
+  if (P.list === null) { load(); return '<p class="ch-empty">Loading…</p>'; }
+  const list = P.list || [], cur = list.find((p) => p.id === ym), others = list.filter((p) => p.id !== ym);
   const base = others.find((p) => p.id === P.base) || others[0] || null; // domyślnie najstarsze – widać całą drogę
-  const input = `<input type="file" accept="image/*" id="ph-file" hidden>`;
-  let body;
-  if (cur && base) {
-    body = `<div class="ph-compare">${figure(base)}${figure(cur, 'teraz')}</div>
-      ${others.length > 1 ? `<div class="ph-chips">${others.map((p) => `<button class="chip ${p.id === base.id ? 'active' : ''}" data-phbase="${p.id}">${esc(label(p.id))}</button>`).join('')}</div>` : ''}`;
-  } else if (cur) {
-    body = `<div class="ph-single">${figure(cur)}</div><p class="quiet small">Pierwsze zdjęcie zrobione. W przyszłym miesiącu zobaczysz je obok nowego.</p>`;
-  } else {
-    body = `${base ? `<div class="ph-single">${figure(list.at(-1))}</div>` : ''}
-      <button class="ph-add" data-phadd>📷 Dodaj zdjęcie za ${esc(MONTH_NOM[+ym.slice(5) - 1])}</button>
-      <p class="quiet small">Zawsze w tym samym miejscu i świetle, rano. Widzisz je tylko Ty.</p>`;
-  }
-  return `<section class="card ph-card"><div class="card-head"><h2>Zdjęcie sylwetki</h2>${cur ? `<button class="text-btn" data-phadd>Zmień</button>` : '<span class="quiet small">raz w miesiącu</span>'}</div>
-    ${body}${input}${cur ? `<button class="text-btn danger ph-del" data-phdel="${cur.id}">Usuń zdjęcie za ${esc(label(cur.id))}</button>` : ''}</section>`;
+  const month = MONTHS[+ym.slice(5) - 1];
+  return `<input type="file" accept="image/*" id="ph-file" hidden>
+    ${cur && base ? `<div class="ph-compare">${figure(base)}${figure(cur, 'Now')}</div>${others.length > 1 ? `<div class="ph-chips">${others.map((p) => `<button class="${p.id === base.id ? 'on' : ''}" data-phbase="${p.id}">${esc(label(p.id))}</button>`).join('')}</div>` : ''}`
+      : list.length ? `<div class="ph-single">${figure(cur || list[list.length - 1])}</div>` : empty('camera', 'One Photo a Month', 'Same place, same light, in the morning. Only you can see it.')}
+    <button class="wide-btn ${cur ? '' : 'is-fill'}" data-phadd>${cur ? `Replace the ${month} Photo` : `Add the ${month} Photo`}</button>
+    ${cur ? `<button class="wide-btn is-danger" data-phdel="${cur.id}">Delete the ${month} Photo</button>` : ''}`;
 }
 
 export function bindPhotos(v) {
@@ -71,22 +61,19 @@ export function bindPhotos(v) {
   file?.addEventListener('change', async () => {
     const f = file.files?.[0]; if (!f) return;
     const ym = todayISO().slice(0, 7);
-    toast('Zapisuję zdjęcie…');
+    toast('Saving…');
     try {
       const img = await compress(f);
       const doc = { img, at: new Date().toISOString(), ...latestBody() };
-      if (DEMO) { P.list = [...(P.list || []).filter((p) => p.id !== ym), { id: ym, ...doc }].sort((a, b) => (a.id < b.id ? -1 : 1)); render(); toast('Zapisane (demo)'); return; }
+      if (DEMO) { P.list = [...(P.list || []).filter((p) => p.id !== ym), { id: ym, ...doc }].sort((a, b) => (a.id < b.id ? -1 : 1)); render(); toast('Saved'); return; }
       await setDoc(userDoc('glowup_photos', ym), doc);
       P.list = [...(P.list || []).filter((p) => p.id !== ym), { id: ym, ...doc }].sort((a, b) => (a.id < b.id ? -1 : 1));
-      toast('Zdjęcie zapisane'); render();
+      toast('Saved'); render();
     } catch (e) { handleDbError(e); }
   });
   v.querySelectorAll('[data-phbase]').forEach((b) => b.addEventListener('click', () => { P.base = b.dataset.phbase; render(); }));
   v.querySelectorAll('[data-phdel]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('Usunąć to zdjęcie na zawsze?')) return;
+    if (!await ask('Delete this photo?', 'Delete Photo', 'This can’t be undone.')) return;
     try { if (!DEMO) await deleteDoc(userDoc('glowup_photos', b.dataset.phdel)); P.list = (P.list || []).filter((p) => p.id !== b.dataset.phdel); render(); } catch (e) { handleDbError(e); }
   }));
 }
-
-/** Czy w tym miesiącu brakuje zdjęcia (tylko jeśli już wczytane). */
-export const photoMissing = () => P.list !== null && !(P.list || []).some((p) => p.id === todayISO().slice(0, 7));

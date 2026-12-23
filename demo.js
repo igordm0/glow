@@ -62,6 +62,9 @@ export function seedDemo() {
   t('today2', 'food_2', 'Glovo', 4650, { source: 'bot', necessity: 2, necessityNote: 'trzeci raz w tym tygodniu', needsReview: true, reviewWith: 'today3' });
   t('today3', 'food', 'GLOVO SP Z O O', 4650, { source: 'import', importId: 'today3', account: 'PKO •3485', needsReview: true, reviewWith: 'today2' });
 
+  // --- majątek netto: 60 dni wyceny ---
+  for (let i = 60; i >= 0; i--) { const cash = 520000 - i * 1900 + Math.round(rnd() * 24000), xtb = 742000 + (60 - i) * 720 + Math.round(Math.sin(i / 6) * 15000), steam = 352000 + Math.round(Math.cos(i / 5) * 9000) + (60 - i) * 300; put('glowup_networth', addDays(today, -i), { date: addDays(today, -i), cash: cash - 120700, parts: { xtb, steam }, total: cash - 120700 + xtb + steam }); }
+
   // --- plan: koszty stałe i wpływy ---
   const rec = [
     ['wyplata', 'income', '💼', 'Wypłata DSC', 400000, 1, { note: 'ok. 127 h × 31,50 zł' }], ['renta', 'income', '🏛️', 'Renta rodzinna', 93000, 1, { startsOn: '2027-01', endsOn: '2028-09' }],

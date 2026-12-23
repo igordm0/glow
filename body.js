@@ -1,37 +1,14 @@
-// ===== Glow – Forma (glow up: jedzenie, woda, trening, sen, nawyki, progres) =====
+// ===== Glow – Body: sen, waga, siłownia, kroki =====
 import {
-  S, $, esc, todayISO, addDays, fmt, fmt1, shortDate, norm, pageHead, registerView, render, renderNow, userDoc, toast, handleDbError,
-  startDate, isLive, dayNumber, counts, bodyGoals, score, emptyDay, haptic, ICON, plural, WD_LONG,
+  S, esc, todayISO, addDays, fmt, fmt1, norm, MONTHS, MON, WDAYS, WD, dowOf, fmtDay, longDay, dayName, n1, registerView, registerPage, renderNow, render, userDoc, onAction, counts, bodyGoals, emptyDay,
 } from './core.js';
-import { setDoc, increment } from './fs.js';
-import { segmented } from './money.js';
-import { correlationsCard } from './insights.js';
-import { photoCardHTML, bindPhotos } from './photos.js';
+import { setDoc } from './fs.js';
+import { correlations } from './insights.js';
+import { photosPage, bindPhotos } from './photos.js';
+import { COL, to, act, big, hm, hmBig, row, list, card, sec, note, seg, hcard, head, chart, spark, minibars, pill, empty, tile } from './ui.js';
 
 export const dayOf = (d) => S.days[d] || { ...emptyDay(d) };
-const dayTitle = (d) => (d === todayISO() ? 'Dziś' : d === addDays(todayISO(), -1) ? 'Wczoraj' : new Date(d + 'T12:00:00').toLocaleDateString('pl-PL', { weekday: 'long' }));
-
-export function phaseBadge() {
-  if (isLive()) return `<span class="pill pill-live">Dzień ${dayNumber()}</span>`;
-  const left = 1 - dayNumber();
-  return `<span class="pill">Beta · start za ${left} ${plural(left, 'dzień', 'dni', 'dni')}</span>`;
-}
-
-export function streak() {
-  let n = 0, d = todayISO();
-  if (score(S.days[d]).total < 60) d = addDays(d, -1);
-  while (counts(d) && score(S.days[d]).total >= 60) { n++; d = addDays(d, -1); }
-  return n;
-}
-
-// ---------- Zapis ----------
-export async function addWater(ml, date = todayISO()) {
-  haptic();
-  try {
-    await setDoc(userDoc('glowup_days', date), { date, waterMl: increment(ml), updatedAt: new Date().toISOString() }, { merge: true });
-    toast(`+${ml} ml wody 💧`);
-  } catch (e) { handleDbError(e); }
-}
+export const newId = () => Math.random().toString(36).slice(2, 10);
 /** Zmiana dnia na stronie – ten sam kształt danych co w bocie (z przeliczeniem sum). */
 export async function mutateDay(date, fn) {
   const d = { ...emptyDay(date), ...JSON.parse(JSON.stringify(S.days[date] || {})) };
@@ -43,371 +20,190 @@ export async function mutateDay(date, fn) {
   S.days[date] = d; render();
   await setDoc(userDoc('glowup_days', date), d);
 }
-export const newId = () => Math.random().toString(36).slice(2, 10);
-export async function toggleHabit(date, id) {
-  haptic();
-  const val = !S.days[date]?.habits?.[id];
-  S.days[date] = { ...dayOf(date), habits: { ...(S.days[date]?.habits || {}), [id]: val } };
-  render();
-  try { await setDoc(userDoc('glowup_days', date), { date, habits: { [id]: val }, updatedAt: new Date().toISOString() }, { merge: true }); } catch (e) { handleDbError(e); }
-}
 
-// ---------- Pierścień ----------
-export function ring(pct, { size = 132, stroke = 14, color = 'var(--pink)', track = 'var(--ring-track)', label = '', sub = '' } = {}) {
-  const r = (size - stroke) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
-  return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>
-  </svg>${label ? `<div class="ring-label"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>` : ''}</div>`;
+// ---------- Serie ----------
+const avg = (a) => { const v = a.filter((x) => x != null && x > 0); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0; };
+const mondayOf = (iso) => addDays(iso, -((dowOf(iso) + 6) % 7));
+const trained = (d) => !!(d?.workouts?.length || d?.gymVisits?.length);
+const keysOf = (f) => Object.keys(S.days).filter((k) => k <= todayISO() && f(S.days[k])).sort();
+const TERM = [['W', 'Week'], ['M', 'Month'], ['6M', '6 Months'], ['Y', 'Year']];
+const T = { sleep: 'W', weight: 'M', fat: 'M', steps: 'W', gym: '6M', lift: 'Y' };
+onAction('term', ({ w, k }) => { T[w] = k; renderNow(); });
+/** Punkty wykresu dla okresu: dni (tydzień, miesiąc) albo średnie z tygodni / miesięcy. mode: 'avg' | 'sum' */
+function termPoints(term, f, mode = 'avg') {
+  const today = todayISO(), agg = (a) => { const v = a.filter((x) => x != null); return !v.length ? null : mode === 'sum' ? v.reduce((s, x) => s + x, 0) : v.reduce((s, x) => s + x, 0) / v.length; };
+  const val = (d) => (d <= today ? f(S.days[d], d) : null);
+  if (term === 'W' || term === 'M') {
+    const n = term === 'W' ? 7 : 30;
+    return Array.from({ length: n }, (_, i) => { const d = addDays(today, i - n + 1); return { d, v: val(d), l: term === 'W' ? WD[dowOf(d)][0] : fmtDay(d), full: dayName(d), on: d === today, days: 1 }; });
+  }
+  if (term === '6M') {
+    const s = mondayOf(addDays(today, -25 * 7));
+    return Array.from({ length: 26 }, (_, i) => { const a = addDays(s, i * 7), ds = Array.from({ length: 7 }, (_, k) => addDays(a, k)); return { d: a, v: agg(ds.map(val)), l: MON[+a.slice(5, 7) - 1], full: `${fmtDay(a)} – ${fmtDay(ds[6])}`, on: a <= today && ds[6] >= today, days: 7 }; });
+  }
+  const n = new Date();
+  return Array.from({ length: 12 }, (_, i) => { const dt = new Date(n.getFullYear(), n.getMonth() - 11 + i, 1), y = dt.getFullYear(), m = dt.getMonth(), k = `${y}-${String(m + 1).padStart(2, '0')}`; const ds = Object.keys(S.days).filter((d) => d.startsWith(k)); return { d: `${k}-01`, v: agg(ds.map(val)), l: MON[m][0], full: `${MONTHS[m]} ${y}`, on: i === 11, days: 30 }; });
 }
-/** Trzy pierścienie jeden w drugim (jak Aktywność w iPhonie). */
-export function rings3(list, size = 150) {
-  const stroke = Math.round(size * 0.115), gap = 3;
-  let r = (size - stroke) / 2;
-  const circles = list.map(([pct, color, track]) => {
-    const c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct || 0));
-    const out = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/>
-      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-fg"/>
-      ${pct > 1 ? `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * Math.min(1, pct - 1)} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})" class="ring-over"/>` : ''}`;
-    r -= stroke + gap;
-    return out;
-  }).join('');
-  return `<svg class="rings3" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${circles}</svg>`;
-}
+const relDay = (d) => { const x = dayName(d).split(',')[0]; return x === 'Today' || x === 'Yesterday' ? x.toLowerCase() : d >= addDays(todayISO(), -6) ? x : fmtDay(d); };
+const termName = { W: 'last 7 days', M: 'last 30 days', '6M': 'last 6 months', Y: 'last 12 months' };
+const chg = (x, unit, dec = 1) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${fmt(Math.abs(x), dec).replace(/,0$/, '')} ${unit}`;
 
-// ---------- Widok ----------
+// ---------- Skróty używane też w Summary ----------
+export function lastSleep() {
+  const today = todayISO(), k = keysOf((d) => d?.sleepH).pop();
+  if (!k) return null;
+  const d = S.days[k];
+  return { date: k, today: k === today, h: d.sleepH, start: d.sleepStart, end: d.sleepEnd };
+}
+export function weightInfo() {
+  const ks = keysOf((d) => d?.weightKg), k = ks[ks.length - 1];
+  if (!k) return null;
+  const p = [...ks].reverse().find((x) => x <= addDays(k, -6)), fk = keysOf((d) => d?.bodyFat).pop();
+  return { date: k, kg: S.days[k].weightKg, fat: fk ? S.days[fk].bodyFat : null, week: p ? Math.round((S.days[k].weightKg - S.days[p].weightKg) * 10) / 10 : null };
+}
+export function gymDays(ref = todayISO()) {
+  const mon = mondayOf(ref), days = Array.from({ length: 7 }, (_, i) => { const d = addDays(mon, i); return { d, l: 'MTWTFSS'[i], on: trained(S.days[d]), today: d === todayISO() }; });
+  return { days, done: days.filter((x) => x.on).length };
+}
+const gymMin = (d) => { const v = (d?.gymVisits || []).reduce((s, x) => s + (x.min || 0), 0); return v || (d?.workouts || []).reduce((s, w) => s + (+w.durationMin || 0), 0) || 0; };
+
+// ---------- Zakładka Body ----------
+const last7 = (f) => Array.from({ length: 7 }, (_, i) => f(S.days[addDays(todayISO(), i - 6)]) || 0);
 registerView('body', {
-  title: () => 'Forma',
   render() {
-    if (!S.bodyDate) S.bodyDate = todayISO();
-    if (![30, 90, 365].includes(S.range)) S.range = 30;
-    const date = S.bodyDate, d = dayOf(date), g = bodyGoals();
-    const sc = score(S.days[date]);
-    const weekStart = addDays(date, -((new Date(date + 'T12:00:00').getDay() + 6) % 7));
-    let weekTrain = 0;
-    for (let i = 0; i < 7; i++) { const x = S.days[addDays(weekStart, i)]; weekTrain += x?.workouts?.length || x?.gymVisits?.length ? 1 : 0; }
-    const tag = date >= startDate() ? `Dzień ${dayNumber(date)}` : 'beta';
-    const verdict = sc.total >= 85 ? 'Dzień jak z bajki' : sc.total >= 60 ? 'Dobry dzień' : sc.total > 0 ? 'Jeszcze da się dobić' : 'Brak danych';
-    const moods = ['', '😣', '😕', '😐', '🙂', '😄'];
-    const metric = (cls, ic, name, val, goal, pct, extra = '') => `<div class="metric ${cls}">
-        <div class="metric-top"><span class="metric-ic">${ic}</span><span class="metric-name">${name}</span>${extra}</div>
-        <div class="metric-val">${val}<small>${goal}</small></div>
-        <div class="bar"><i style="width:${Math.min(100, Math.max(0, pct * 100))}%"></i></div></div>`;
-    const habits = S.profile.habits || [];
-    const doneH = habits.filter((h) => d.habits?.[h.id]).length;
-
-    return `<div class="page page-body">
-      ${pageHead('Forma', { sub: phaseBadge() })}
-      <div class="day-nav">
-        <button class="ms-btn" data-bday="-1" aria-label="Poprzedni dzień">${ICON.chevL}</button>
-        <div class="day-nav-mid"><b>${dayTitle(date)}</b><small>${new Date(date + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })} · ${tag}</small></div>
-        <button class="ms-btn" data-bday="1" ${date >= todayISO() ? 'disabled' : ''} aria-label="Następny dzień">${ICON.chevR}</button>
-      </div>
-
-      <section class="metrics metrics-4">
-        ${metric('m-weight', '⚖️', 'Waga', d.weightKg != null ? `${fmt1(d.weightKg)} kg` : '—', '', d.weightKg ? 1 : 0)}
-        ${metric('m-sleep', '😴', 'Sen', d.sleepH != null ? `${fmt1(d.sleepH)} h` : '—', d.sleepStart ? ` ${d.sleepStart}–${d.sleepEnd}` : '', (d.sleepH || 0) / g.sleep)}
-        ${metric('m-train', '🏋️', 'Treningi', `${weekTrain}`, ` / ${g.perWeek} w tyg.`, weekTrain / g.perWeek)}
-        ${metric('m-steps', '👟', 'Kroki', d.steps != null ? fmt(d.steps) : '—', ` / ${fmt(g.steps)}`, (d.steps || 0) / g.steps)}
-      </section>
-
-      <div class="grid-2">
-      <section class="card">
-        <div class="card-head"><h2>Trening</h2><button class="text-btn" data-quick="workout">Dodaj</button></div>
-        ${(d.workouts || []).length ? `<div class="list">${d.workouts.map((w) => `<div class="row"><div class="row-main"><b>${esc(w.title)}</b><small>${esc(w.type || '')}${w.distanceKm ? ` · ${fmt1(w.distanceKm)} km` : ''}</small>
-          ${w.exercises?.length ? `<ul class="ex">${w.exercises.map((e) => `<li>${esc(e.name)}${e.sets ? ` <span>${e.sets}×${e.reps ?? '?'}</span>` : ''}${e.weightKg ? ` <b>${fmt1(e.weightKg)} kg</b>` : ''}</li>`).join('')}</ul>` : ''}</div>
-          <div class="row-end">${w.durationMin ? `<b>${w.durationMin}</b><small>min</small>` : ''}</div></div>`).join('')}</div>`
-          : (d.gymVisits || []).length ? `<p class="quiet">Siłownia ${d.gymVisits.map((v) => `${v.start}–${v.end}`).join(', ')}. Napisz botowi, co robiłeś.</p>` : '<p class="quiet">Brak treningu tego dnia.</p>'}
-      </section>
-      ${habits.length ? `<section class="card">
-        <div class="card-head"><h2>Nawyki</h2><span class="quiet">${doneH} / ${habits.length}</span></div>
-        <div class="habits">${habits.map((h) => { const on = !!d.habits?.[h.id]; const st = habitStreak(h.id, date); return `<button class="habit ${on ? 'on' : ''}" data-habit="${esc(h.id)}"><span class="habit-check">${on ? ICON.check : ''}</span><span class="habit-name">${esc(h.emoji || '')} ${esc(h.name)}</span>${st ? `<span class="habit-st">🔥 ${st}</span>` : ''}</button>`; }).join('')}</div>
-      </section>` : ''}
-      </div>
-
-      ${correlationsCard()}
-      ${photoCardHTML()}
-
-      <div class="prog-head"><h2 class="section-title">Progres</h2>${segmented([[30, '30 dni'], [90, '90 dni'], [365, 'Rok']], S.range, 'data-range')}</div>
-      <div class="grid-2 charts">
-        ${chartCard('c-weight', '⚖️ Waga', weightDelta())}
-        ${chartCard('c-fat', '📉 Tłuszcz', fatDelta())}
-        ${chartCard('c-sleep', '😴 Sen', `śr. ${fmt1(avg(series((x) => x?.sleepH, S.range).values))} h`)}
-        ${chartCard('c-steps', '👟 Kroki', `śr. ${fmt(avg(series((x) => x?.steps, S.range).values))}`)}
-        ${chartCard('c-lift', '🏋️ Siła', liftSelect())}
-      </div>
-    </div>`;
-  },
-  bind(v) {
-    bindPhotos(v);
-    v.querySelectorAll('[data-bday]').forEach((b) => b.addEventListener('click', () => {
-      const n = addDays(S.bodyDate, +b.dataset.bday);
-      if (n <= todayISO()) { S.bodyDate = n; renderNow(); }
-    }));
-    v.querySelectorAll('[data-water]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); addWater(+b.dataset.water, S.bodyDate); }));
-    v.querySelectorAll('[data-habit]').forEach((b) => b.addEventListener('click', () => toggleHabit(S.bodyDate, b.dataset.habit)));
-    v.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { S.range = +b.dataset.range; const y = scrollY; renderNow(); scrollTo({ top: y }); }));
-    v.querySelector('#lift-select')?.addEventListener('change', (e) => { liftChoice = e.target.value; drawCharts(); });
-    v.querySelectorAll('[data-heat]').forEach((b) => b.addEventListener('click', () => { S.bodyDate = b.dataset.heat; renderNow(); scrollTo({ top: 0, behavior: 'smooth' }); }));
-    drawCharts();
+    const today = todayISO(), n = new Date(), sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals();
+    const sAvg = avg(last7((d) => d?.sleepH)), stK = keysOf((d) => d?.steps).pop(), stAvg = avg(last7((d) => d?.steps));
+    const weights = keysOf((d) => d?.weightKg).filter((k) => k >= addDays(today, -30)).map((k) => S.days[k].weightKg);
+    const lastGym = keysOf(trained).pop(), lm = lastGym ? gymMin(S.days[lastGym]) : 0;
+    const weeks = Array.from({ length: 5 }, (_, i) => gymDays(addDays(today, (i - 4) * 7)).done);
+    const c = correlations();
+    return `${head('Body', { over: `${WDAYS[n.getDay()]}, ${n.getDate()} ${MONTHS[n.getMonth()]}` })}
+      ${hcard({ t: 'Sleep', ic: 'moon', tc: 'sleep', when: sl ? dayName(sl.date).split(',')[0] : '', attrs: to('sleep'), val: sl ? hmBig(sl.h) : big('—'), sub: sAvg ? `Average ${hm(sAvg)}` : 'Your iPhone sends it in the morning', graph: minibars(last7((d) => d?.sleepH), COL.teal) })}
+      ${hcard({ t: 'Weight', ic: 'scale', tc: 'weight', when: w ? dayName(w.date).split(',')[0] : '', attrs: to('weight'), val: w ? big(fmt1(w.kg), 'kg') : big('—'), sub: w ? (w.fat ? `${fmt1(w.fat)}% body fat` : w.week != null ? `${chg(w.week, 'kg')} this week` : '') : 'Comes from your scale', graph: spark(weights, COL.purple) })}
+      ${hcard({ t: 'Gym', ic: 'gym', tc: 'gym', when: 'This week', attrs: to('gym'), val: big(g.done, `of ${n1(goal.perWeek, 'workout')}`), sub: lastGym ? `Last: ${relDay(lastGym)}${lm ? `, ${lm} min` : ''}` : 'No workouts yet', graph: minibars(weeks, COL.pink) })}
+      ${hcard({ t: 'Steps', ic: 'walk', tc: 'task', when: stK ? dayName(stK).split(',')[0] : '', attrs: to('steps'), val: stK ? big(fmt(S.days[stK].steps)) : big('—'), sub: stAvg ? `Average ${fmt(Math.round(stAvg))}` : 'Your iPhone sends them', graph: minibars(last7((d) => d?.steps), COL.orange) })}
+      ${list([row({ t: 'Patterns', v: c.list.length ? `${c.list.length} found` : '', lead: tile('spark', COL.indigo), attrs: to('patterns') }), row({ t: 'Body Photos', lead: tile('camera', COL.gray), attrs: to('photos') })])}`;
   },
 });
 
-function hint(d, g, date) {
-  if (date !== todayISO()) return 'Podgląd dnia z historii.';
-  const tips = [];
-  const left = g.water - (d.waterMl || 0);
-  if (left > 0) tips.push(`${fmt1(left / 1000)} l wody`);
-  if (g.protein && (d.protein || 0) < g.protein) tips.push(`${g.protein - (d.protein || 0)} g białka`);
-  if (!d.workouts?.length && new Date().getHours() < 21) tips.push('trening');
-  return tips.length ? 'Do celu brakuje: ' + tips.join(', ') + '.' : 'Wszystkie cele dnia odhaczone. Szacun!';
-}
-
-// ---------- Nawyki i wyzwanie ----------
-const habitDone = (date, id) => !!S.days[date]?.habits?.[id];
-export function habitStreak(id, from) {
-  let d = from, n = 0;
-  if (!habitDone(d, id) && d === todayISO()) d = addDays(d, -1);
-  while (habitDone(d, id) && counts(d)) { n++; d = addDays(d, -1); }
-  return n;
-}
-function challengeDayOk(c, date) {
-  const d = S.days[date];
-  if (!d) return false;
-  const t = c.dailyTarget;
-  switch (c.metric) {
-    case 'woda': return (d.waterMl || 0) >= (t || bodyGoals().water);
-    case 'białko': return (d.protein || 0) >= (t || bodyGoals().protein || 120);
-    case 'kroki': return (d.steps || 0) >= (t || 8000);
-    case 'sen': return (d.sleepH || 0) >= (t || 7);
-    case 'treningi': return (d.workouts || []).length > 0;
-    case 'nawyk': { const h = (S.profile.habits || []).find((x) => norm(x.name).includes(norm(c.habit)) || norm(c.habit).includes(norm(x.name))); return h ? !!d.habits?.[h.id] : false; }
-    default: return false;
-  }
-}
-export function challengeHTML() {
-  const c = S.profile.challenge;
-  if (!c) return '';
-  const today = todayISO();
-  const days = Array.from({ length: 7 }, (_, i) => addDays(c.start, i));
-  const auto = c.metric && c.metric !== 'inne';
-  const ok = days.filter((d) => d <= today && challengeDayOk(c, d)).length;
-  const target = c.targetDays || 7;
-  const left = Math.max(0, Math.round((new Date(c.end + 'T12:00:00') - new Date(today + 'T12:00:00')) / 864e5));
-  return `<section class="card challenge">
-    <div class="card-head"><h2>🎯 Wyzwanie tygodnia</h2><span class="quiet">${today > c.end ? 'zakończone' : left === 0 ? 'ostatni dzień' : `${left} ${plural(left, 'dzień', 'dni', 'dni')} do końca`}</span></div>
-    <p class="challenge-title">${esc(c.title)}</p>
-    ${c.description ? `<p class="quiet small">${esc(c.description)}</p>` : ''}
-    ${auto ? `<div class="dots">${days.map((d) => `<i class="${d > today ? '' : challengeDayOk(c, d) ? 'ok' : d < today ? 'fail' : ''}${d === today ? ' today' : ''}"><span>${['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'][(new Date(d + 'T12:00:00').getDay() + 6) % 7]}</span></i>`).join('')}</div>
-    <p class="challenge-count"><b>${ok}</b> / ${target} ${c.metric === 'treningi' ? 'treningów' : 'dni'}${ok >= target ? ' · zaliczone 🎉' : ''}</p>` : ''}
-  </section>`;
-}
-
-// ---------- Wykresy ----------
-function series(key, days) {
-  const labels = [], values = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = addDays(todayISO(), -i);
-    if (!counts(d)) continue;
-    labels.push(d); values.push(key(S.days[d]) ?? null);
-  }
-  return { labels, values };
-}
-const avg = (arr) => { const a = arr.filter((v) => v != null && v > 0); return a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0; };
-function fatDelta() {
-  const v = series((d) => d?.bodyFat, S.range).values.filter((x) => x != null);
-  if (!v.length) return 'przyjdzie z wagi';
-  const d = v.at(-1) - v[0];
-  return `${fmt1(v.at(-1))}%${v.length > 1 ? ` · ${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt1(Math.abs(d))} pkt` : ''}`;
-}
-function weightDelta() {
-  const wv = series((d) => d?.weightKg, S.range).values.filter((v) => v != null);
-  return wv.length > 1 ? `${wv.at(-1) - wv[0] > 0 ? '+' : ''}${fmt1(wv.at(-1) - wv[0])} kg` : '';
-}
-const chartCard = (id, title, meta) => `<section class="card chart-card"><div class="card-head"><h3>${title}</h3><span class="quiet small">${meta}</span></div><div class="chart-box"><canvas id="${id}"></canvas><p class="chart-empty hidden" id="${id}-empty">Brak danych w tym okresie</p></div></section>`;
-
-const countedDays = () => Object.values(S.days).filter((d) => d?.date && counts(d.date) && d.date <= todayISO()).sort((a, b) => (a.date < b.date ? -1 : 1));
-let liftChoice = null;
-function exerciseList() {
-  const cnt = {};
-  countedDays().forEach((d) => (d.workouts || []).forEach((w) => (w.exercises || []).forEach((e) => {
-    if (!e.weightKg) return;
-    const k = norm(e.name);
-    cnt[k] = cnt[k] || { name: e.name, n: 0 }; cnt[k].n++;
-  })));
-  return Object.entries(cnt).sort((a, b) => b[1].n - a[1].n);
-}
-function liftSelect() {
-  const list = exerciseList();
-  if (!liftChoice || !list.some(([k]) => k === liftChoice)) liftChoice = list[0]?.[0] || null;
-  return list.length ? `<select id="lift-select" class="mini-select">${list.map(([k, v]) => `<option value="${esc(k)}"${k === liftChoice ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select>` : '';
-}
-const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const goalLine = {
-  id: 'goalLine',
-  afterDatasetsDraw(chart, _a, opts) {
-    if (opts?.value == null) return;
-    const { ctx, chartArea: a, scales: { y } } = chart;
-    const py = y.getPixelForValue(opts.value);
-    if (py < a.top || py > a.bottom) return;
-    ctx.save(); ctx.strokeStyle = cssVar('--label3'); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
-    ctx.setLineDash([]); ctx.fillStyle = cssVar('--label2'); ctx.font = '600 11px -apple-system, Inter, sans-serif'; ctx.textAlign = 'right';
-    ctx.fillText('cel', a.right, py - 4); ctx.restore();
+// ---------- Sen ----------
+registerPage('sleep', {
+  title: 'Sleep',
+  render() {
+    const term = T.sleep, pts = termPoints(term, (d) => d?.sleepH ?? null), goal = bodyGoals().sleep, vals = pts.map((p) => p.v), a = avg(vals), sl = lastSleep();
+    const days = keysOf((d) => d?.sleepH).reverse(), span = { W: 7, M: 30, '6M': 182, Y: 365 }[term], from = addDays(todayISO(), -span + 1), inT = days.filter((d) => d >= from);
+    const ok = inT.filter((d) => S.days[d].sleepH >= 7).length, times = (k, wrap) => { const v = inT.map((d) => S.days[d][k]).filter(Boolean).map((t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m + (wrap && h < 12 ? 1440 : 0); }); if (!v.length) return null; const m = Math.round(v.reduce((s, x) => s + x, 0) / v.length) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+    const bed = times('sleepStart', true), wake = times('sleepEnd');
+    return `${seg(TERM, term, 'term', { w: 'sleep' })}
+      ${card(`<div class="pad">${chart({ pts: pts.map((p) => ({ ...p, s: p.days === 1 && S.days[p.d]?.sleepStart ? `${S.days[p.d].sleepStart} – ${S.days[p.d].sleepEnd}` : '' })), color: COL.teal, h: 170, goal, tick: (v) => `${fmt1(v)} h`, head: { l: 'Average', big: a ? hmBig(a, 'x34') : big('—', '', 'x34'), s: termName[term].replace(/^l/, 'L') }, big: (v) => hmBig(v, 'x34') })}</div>`)}
+      ${note(`The dashed line is your goal, ${hm(goal)}.`)}
+      ${sl ? sec(sl.today ? 'Last Night' : dayName(sl.date)) + list([row({ t: 'Asleep', v: hm(sl.h) }), sl.start && row({ t: 'Fell asleep', v: sl.start }), sl.end && row({ t: 'Woke up', v: sl.end })]) : ''}
+      ${inT.length > 1 ? sec(termName[term].replace(/^l/, 'L').replace(/ (d|m)/g, (m) => m.toUpperCase())) + list([row({ t: 'Nights with 7 h or more', v: `${ok} of ${inT.length}` }), bed && row({ t: 'Usually asleep at', v: bed }), wake && row({ t: 'Usually awake at', v: wake }), row({ t: 'Shortest', v: hm(Math.min(...inT.map((d) => S.days[d].sleepH))) }), row({ t: 'Longest', v: hm(Math.max(...inT.map((d) => S.days[d].sleepH))) })]) : ''}
+      ${days.length ? sec('Nights') + list(days.slice(0, 14).map((d) => row({ t: dayName(d), sub: S.days[d].sleepStart ? `${S.days[d].sleepStart} – ${S.days[d].sleepEnd}` : '', v: hm(S.days[d].sleepH), attrs: to('day', { date: d }) }))) : ''}`;
   },
-};
-function drawChart(id, type, s, color, unit, goal) {
-  const el = document.getElementById(id);
-  if (!el || !window.Chart) return;
-  const has = s.values.some((v) => v != null);
-  document.getElementById(id + '-empty')?.classList.toggle('hidden', has);
-  if (S.charts[id]) { S.charts[id].destroy(); delete S.charts[id]; }
-  if (!has) return;
-  const label2 = cssVar('--label2'), sep = cssVar('--sep');
-  const ds = type === 'bar'
-    ? { data: s.values, backgroundColor: color, borderRadius: 4, borderSkipped: false, maxBarThickness: 14, categoryPercentage: .7 }
-    : { data: s.values, borderColor: color, borderWidth: 2.5, pointRadius: (c) => (c.raw != null && s.values.length < 40 ? 2.5 : 0), pointBackgroundColor: color, pointHoverRadius: 5, spanGaps: true, tension: .35, fill: { target: 'origin', above: color + '22' } };
-  S.charts[id] = new Chart(el, {
-    type, data: { labels: s.labels, datasets: [ds] }, plugins: [goalLine],
-    options: {
-      responsive: true, maintainAspectRatio: false, animation: { duration: 350 },
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false }, goalLine: { value: goal },
-        tooltip: { backgroundColor: cssVar('--card'), titleColor: label2, bodyColor: cssVar('--label'), borderColor: sep, borderWidth: 1, padding: 10, displayColors: false, cornerRadius: 10,
-          callbacks: { title: (it) => shortDate(it[0].label), label: (it) => (it.raw == null ? 'brak' : `${fmt(it.raw, unit === 'kg' || unit === 'h' || unit === 'cm' ? 1 : 0)} ${unit}`) } },
-      },
-      scales: {
-        x: { grid: { display: false }, border: { display: false }, ticks: { color: label2, font: { size: 10 }, maxTicksLimit: 5, maxRotation: 0, callback(v) { return shortDate(this.getLabelForValue(v)); } } },
-        y: { grid: { color: sep }, border: { display: false }, ticks: { color: label2, font: { size: 10 }, maxTicksLimit: 4 }, grace: type === 'line' ? '8%' : 0 },
-      },
-    },
-  });
-}
-function drawCharts() {
-  if (!window.Chart) { setTimeout(drawCharts, 300); return; }
-  Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, Inter, sans-serif';
-  const g = bodyGoals(), n = S.range;
-  drawChart('c-weight', 'line', series((d) => d?.weightKg, n), cssVar('--green'), 'kg', S.profile.target_weight_kg);
-  drawChart('c-fat', 'line', series((d) => d?.bodyFat, n), cssVar('--orange'), '%', null);
-  drawChart('c-water', 'bar', series((d) => d?.waterMl, n), cssVar('--cyan'), 'ml', g.water);
-  drawChart('c-kcal', 'bar', series((d) => d?.kcal, n), cssVar('--orange'), 'kcal', g.kcal);
-  drawChart('c-protein', 'bar', series((d) => d?.protein, n), cssVar('--purple'), 'g', g.protein);
-  drawChart('c-sleep', 'bar', series((d) => d?.sleepH, n), cssVar('--indigo'), 'h', g.sleep);
-  drawChart('c-steps', 'bar', series((d) => d?.steps, n), cssVar('--teal'), 'kroków', g.steps);
-  drawChart('c-waist', 'line', series((d) => d?.measurements?.waistCm, Math.max(n, 90)), cssVar('--orange'), 'cm', null);
-  const pts = [];
-  countedDays().forEach((d) => {
-    let best = 0;
-    (d.workouts || []).forEach((w) => (w.exercises || []).forEach((e) => { if (norm(e.name) === liftChoice && e.weightKg > best) best = e.weightKg; }));
-    if (best) pts.push([d.date, best]);
-  });
-  drawChart('c-lift', 'line', { labels: pts.map((p) => p[0]), values: pts.map((p) => p[1]) }, cssVar('--pink'), 'kg', null);
-}
+});
 
-// ---------- Heatmapa ----------
-function heatmapHTML() {
-  const today = todayISO(), year = isLive();
-  const anchor = year ? startDate() : today;
-  const dow = (new Date(anchor + 'T12:00:00').getDay() + 6) % 7;
-  const start = year ? addDays(anchor, -dow) : addDays(today, -(25 * 7 + dow));
-  const cells = year ? 53 * 7 : 26 * 7;
-  let html = '';
-  for (let i = 0; i < cells; i++) {
-    const d = addDays(start, i);
-    if (d > today || !counts(d)) { html += '<i class="fut"></i>'; continue; }
-    const sc = score(S.days[d]).total;
-    const lvl = sc === 0 ? 0 : sc < 40 ? 1 : sc < 60 ? 2 : sc < 80 ? 3 : 4;
-    html += `<i class="l${lvl}${d === today ? ' today' : ''}" data-heat="${d}" title="${shortDate(d)}: ${sc}/100"></i>`;
-  }
-  return `<section class="card heat-card">
-    <div class="card-head"><h2>${year ? `Rok ${startDate().slice(0, 4)}` : 'Ostatnie pół roku'}</h2><span class="heat-legend"><span>mniej</span><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>więcej</span></span></div>
-    <div class="heatmap ${year ? 'year' : ''}" style="--cols:${cells / 7}">${html}</div>
-    <p class="quiet small">Każdy kwadrat to dzień, kolor to wynik dnia. Kliknij, żeby go otworzyć.</p>
-  </section>`;
+// ---------- Waga i tłuszcz ----------
+function linePage({ key, unit, col, which, dec = 1, goal, empt }) {
+  const term = T[which], span = { W: 7, M: 30, '6M': 182, Y: 365 }[term], from = addDays(todayISO(), -span + 1);
+  const ks = keysOf((d) => d?.[key]), inT = ks.filter((d) => d >= from), last = ks[ks.length - 1], first = inT[0];
+  if (!last) return { html: empt, ks };
+  const byDay = Array.from({ length: span }, (_, i) => addDays(from, i)), pts = byDay.map((d) => ({ v: S.days[d]?.[key] ?? null, l: span <= 7 ? WD[dowOf(d)] : fmtDay(d), full: dayName(d) }));
+  const diff = first && first !== last ? S.days[last][key] - S.days[first][key] : null;
+  return { ks, inT, last, html: `${seg(TERM, term, 'term', { w: which })}${card(`<div class="pad">${chart({ type: 'line', pts, color: col, h: 180, goal, tick: (v) => fmt1(v), head: { l: dayName(last), big: big(fmt(S.days[last][key], dec).replace(/,0$/, ''), unit, 'x34'), s: diff != null ? `${chg(diff, unit === '%' ? 'pts' : unit)} in the ${termName[term]}` : '' }, big: (v) => big(fmt1(v), unit, 'x34') })}</div>`)}` };
 }
+registerPage('weight', {
+  title: 'Weight',
+  right: () => pill('Add', act('quick', { k: 'weight' })),
+  render() {
+    const goal = S.profile.target_weight_kg || null;
+    const W = linePage({ key: 'weightKg', unit: 'kg', col: COL.purple, which: 'weight', goal, empt: empty('scale', 'No Weight Yet', 'Add it here or step on your scale.') });
+    const w = weightInfo(), fats = keysOf((d) => d?.bodyFat), f0 = fats[fats.length - 1], ks = W.ks;
+    return `${W.html}${goal && w ? note(`The dashed line is your goal, ${fmt1(goal)} kg.`) : ''}
+      ${w ? list([goal && row({ t: 'To goal', v: chg(goal - w.kg, 'kg') }), w.week != null && row({ t: 'This week', v: chg(w.week, 'kg') }), f0 && row({ t: 'Body fat', v: `${fmt1(S.days[f0].bodyFat)}%`, attrs: to('fat') }), ks.length > 1 && row({ t: 'Lowest', v: `${fmt1(Math.min(...ks.map((k) => S.days[k].weightKg)))} kg` }), ks.length > 1 && row({ t: 'Highest', v: `${fmt1(Math.max(...ks.map((k) => S.days[k].weightKg)))} kg` })]) : ''}
+      ${ks.length ? sec('Measurements') + list([...ks].reverse().slice(0, 20).map((k) => row({ t: dayName(k), sub: S.days[k].bodyFat ? `${fmt1(S.days[k].bodyFat)}% body fat` : '', v: `${fmt1(S.days[k].weightKg)} kg` }))) : ''}`;
+  },
+});
+registerPage('fat', {
+  title: 'Body Fat',
+  render() {
+    const W = linePage({ key: 'bodyFat', unit: '%', col: COL.orange, which: 'fat', empt: empty('scale', 'No Data Yet', 'Your scale measures it.') });
+    return `${W.html}${W.ks.length ? sec('Measurements') + list([...W.ks].reverse().slice(0, 20).map((k) => row({ t: dayName(k), v: `${fmt1(S.days[k].bodyFat)}%` }))) : ''}`;
+  },
+});
 
-// ---------- Rekordy, cele roczne, odznaki ----------
-function prsHTML() {
-  const best = {};
+// ---------- Kroki ----------
+registerPage('steps', {
+  title: 'Steps',
+  render() {
+    const term = T.steps, pts = termPoints(term, (d) => d?.steps ?? null), goal = bodyGoals().steps, a = avg(pts.map((p) => p.v)), ks = keysOf((d) => d?.steps).reverse();
+    if (!ks.length) return empty('walk', 'No Steps Yet', 'Your iPhone sends them once a day.');
+    const best = ks.reduce((b, k) => (S.days[k].steps > S.days[b].steps ? k : b), ks[0]);
+    return `${seg(TERM, term, 'term', { w: 'steps' })}${card(`<div class="pad">${chart({ pts, color: COL.orange, h: 170, goal, tick: (v) => (v >= 1000 ? `${fmt1(v / 1000)}k` : v), head: { l: 'Average per day', big: big(fmt(Math.round(a)), 'steps', 'x34'), s: termName[term].replace(/^l/, 'L') }, big: (v) => big(fmt(Math.round(v)), 'steps', 'x34') })}</div>`)}
+      ${note(`The dashed line is your goal, ${fmt(goal)} steps.`)}
+      ${list([row({ t: 'Best day', sub: longDay(best), v: fmt(S.days[best].steps) })])}${sec('Days')}${list(ks.slice(0, 14).map((k) => row({ t: dayName(k), v: fmt(S.days[k].steps), attrs: to('day', { date: k }) })))}`;
+  },
+});
+
+// ---------- Siłownia ----------
+const countedDays = () => Object.values(S.days).filter((d) => d?.date && counts(d.date) && d.date <= todayISO()).sort((a, b) => (a.date < b.date ? -1 : 1));
+function lifts() {
+  const m = new Map();
   countedDays().forEach((d) => (d.workouts || []).forEach((w) => (w.exercises || []).forEach((e) => {
     if (!e.weightKg) return;
-    const k = norm(e.name);
-    if (!best[k] || e.weightKg > best[k].w) best[k] = { name: e.name, w: e.weightKg, reps: e.reps, date: d.date };
+    const k = norm(e.name), x = m.get(k) || { k, name: e.name, pts: [] }, last = x.pts[x.pts.length - 1];
+    if (last?.date === d.date) { if (e.weightKg > last.v) Object.assign(last, { v: e.weightKg, reps: e.reps }); } else x.pts.push({ date: d.date, v: e.weightKg, reps: e.reps });
+    m.set(k, x);
   })));
-  const list = Object.values(best).sort((a, b) => b.w - a.w).slice(0, 8);
-  return `<section class="card"><div class="card-head"><h2>🏆 Rekordy</h2></div>
-    ${list.length ? `<div class="list">${list.map((r) => `<div class="row"><div class="row-main"><b>${esc(r.name)}</b><small>${shortDate(r.date)}</small></div><div class="row-end"><b>${fmt1(r.w)} kg</b><small>${r.reps ? r.reps + ' powt.' : ''}</small></div></div>`).join('')}</div>`
-      : '<p class="quiet">Podawaj botowi ciężary (np. „wyciskanie 4×8 70 kg”), a pojawią się tu rekordy.</p>'}</section>`;
+  return [...m.values()].sort((a, b) => b.pts.length - a.pts.length);
 }
-const latestWeight = () => { const w = countedDays().filter((d) => d.weightKg); return w.length ? w.at(-1).weightKg : null; };
-const firstWeight = () => { const w = Object.values(S.days).filter((d) => d.weightKg).sort((a, b) => (a.date < b.date ? -1 : 1)); return w.length ? w[0].weightKg : null; };
-const workoutCount = () => countedDays().filter((d) => (d.workouts || []).length).length;
-function bestFor(ex) {
-  let best = 0; const k = norm(ex);
-  countedDays().forEach((d) => (d.workouts || []).forEach((w) => (w.exercises || []).forEach((e) => { const n = norm(e.name); if ((n.includes(k) || k.includes(n)) && e.weightKg > best) best = e.weightKg; })));
-  return best || null;
-}
-export function goalProgress(g) {
-  let cur = g.current ?? null, pct = 0;
-  if (g.kind === 'waga') { cur = latestWeight(); const st = g.start ?? firstWeight(); if (cur != null && st != null && g.target != null && st !== g.target) pct = (st - cur) / (st - g.target); }
-  else if (g.kind === 'ciężar') { cur = bestFor(g.exercise || g.title); if (cur && g.target) pct = cur / g.target; }
-  else if (g.kind === 'treningi') { cur = workoutCount(); if (g.target) pct = cur / g.target; }
-  else if (g.kind === 'tak/nie') pct = g.done ? 1 : 0;
-  else if (g.target) pct = (cur || 0) / g.target;
-  if (g.done) pct = 1;
-  return { cur, pct: Math.max(0, Math.min(1, pct || 0)) };
-}
-function yearGoalsHTML() {
-  const gs = S.profile.year_goals || [];
-  if (!gs.length) return `<section class="card"><div class="card-head"><h2>🎯 Cele 2027</h2></div><p class="quiet">Napisz botowi np.: „moje cele na 2027: zejść do 76 kg, wycisnąć 100 kg, 150 treningów”, a pojawią się tu z paskami postępu.</p></section>`;
-  const rows = gs.map((g) => ({ g, ...goalProgress(g) }));
-  const avgPct = rows.reduce((s, r) => s + r.pct, 0) / rows.length;
-  const unit = (g) => g.unit || (g.kind === 'waga' || g.kind === 'ciężar' ? 'kg' : '');
-  return `<section class="card"><div class="card-head"><h2>🎯 Cele 2027</h2><span class="quiet">średnio ${Math.round(avgPct * 100)}%</span></div>
-    <div class="ygoals">${rows.map(({ g, cur, pct }) => `<div class="ygoal ${pct >= 1 ? 'done' : ''}">
-      <div class="ygoal-top"><b>${pct >= 1 ? '✅ ' : ''}${esc(g.title)}</b><span>${g.kind === 'tak/nie' ? (g.done ? 'zrobione' : 'w trakcie') : `${cur != null ? fmt1(cur) : '—'} / ${g.target != null ? fmt1(g.target) : '?'} ${esc(unit(g))}`}</span></div>
-      <div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>
-    </div>`).join('')}</div></section>`;
-}
-function maxRun(pred) {
-  let best = 0, cur = 0, prev = null;
-  countedDays().forEach((d) => { if (prev && addDays(prev, 1) !== d.date) cur = 0; cur = pred(d) ? cur + 1 : 0; best = Math.max(best, cur); prev = d.date; });
-  return best;
-}
-function badgesHTML() {
-  const g = bodyGoals(), days = countedDays(), wc = workoutCount(), hs = S.profile.habits || [];
-  const scoreRun = maxRun((d) => score(d).total >= 60);
-  const fw = firstWeight(), lw = latestWeight();
-  const waists = days.filter((d) => d.measurements?.waistCm).map((d) => d.measurements.waistCm);
-  const allHabits = hs.length ? days.filter((d) => hs.every((h) => d.habits?.[h.id])).length : 0;
-  const list = [
-    ['🌱', 'Pierwszy krok', 'pierwszy zapisany dzień', days.length >= 1],
-    ['🔥', 'Tydzień ognia', '7 dni z rzędu 60+', scoreRun >= 7],
-    ['☄️', 'Miesiąc ognia', '30 dni z rzędu 60+', scoreRun >= 30],
-    ['💯', 'Perfekcyjny dzień', 'wynik 100/100', days.some((d) => score(d).total >= 100)],
-    ['💧', 'Nawodniony', '7 dni z rzędu cel wody', maxRun((d) => (d.waterMl || 0) >= g.water) >= 7],
-    ['🥩', 'Białkowy tydzień', '7 dni z rzędu cel białka', g.protein ? maxRun((d) => (d.protein || 0) >= g.protein) >= 7 : false],
-    ['😴', 'Wyspany', '7 nocy z rzędu 7 h+', maxRun((d) => (d.sleepH || 0) >= 7) >= 7],
-    ['🏋️', '10 treningów', 'od startu', wc >= 10],
-    ['💪', '50 treningów', 'od startu', wc >= 50],
-    ['🦾', '100 treningów', 'od startu', wc >= 100],
-    ['🏆', 'Siłacz', '5 ćwiczeń z ciężarem', exerciseList().length >= 5],
-    ['✅', 'Nawykowiec', '30 dni wszystkich nawyków', allHabits >= 30],
-    ['⚖️', '−5 kg', 'od pierwszego ważenia', fw != null && lw != null && fw - lw >= 5],
-    ['📏', '−5 cm talii', 'od pierwszego pomiaru', waists.length > 1 && waists[0] - waists.at(-1) >= 5],
-    ['🗓️', '100 dni', 'glow upu od startu', isLive() && dayNumber() >= 100],
-    ['👑', 'Cały rok', '365 dni glow upu', isLive() && dayNumber() >= 365],
-  ];
-  return `<section class="card"><div class="card-head"><h2>Odznaki</h2><span class="quiet">${list.filter((b) => b[3]).length} / ${list.length}</span></div>
-    <div class="badges">${list.map(([e, n, d, ok]) => `<div class="badge ${ok ? 'got' : ''}"><div class="badge-e">${e}</div><b>${esc(n)}</b><small>${esc(d)}</small></div>`).join('')}</div></section>`;
-}
-function profileGoalsHTML() {
-  const p = S.profile;
-  const kv = [['Cel główny', p.main_goal], ['Waga docelowa', p.target_weight_kg && `${fmt1(p.target_weight_kg)} kg`], ['Woda', p.water_goal_ml && `${fmt1(p.water_goal_ml / 1000)} l`],
-    ['Kalorie', p.kcal_goal && `${fmt(p.kcal_goal)} kcal`], ['Białko', p.protein_goal_g && `${p.protein_goal_g} g`], ['Treningi', p.workouts_per_week && `${p.workouts_per_week}× w tygodniu`], ['Plan', p.training_plan]].filter(([, v]) => v);
-  if (!kv.length) return '';
-  return `<section class="card"><div class="card-head"><h2>Twoje założenia</h2><span class="quiet small">zmieniasz je, pisząc do bota</span></div>
-    <div class="kv">${kv.map(([k, v]) => `<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')}</div></section>`;
-}
-export { WD_LONG };
+const woTitle = (d) => (d.workouts?.length ? d.workouts.map((w) => w.title).join(', ') : 'Gym');
+registerPage('gym', {
+  title: 'Gym',
+  right: () => pill('Add', act('quick', { k: 'workout' })),
+  render() {
+    const g = gymDays(), goal = bodyGoals().perWeek, ks = keysOf(trained).reverse(), today = todayISO();
+    const weeks = Array.from({ length: 12 }, (_, i) => { const ref = addDays(mondayOf(today), (i - 11) * 7), x = gymDays(ref); return { v: x.done, l: i % 3 === 2 || i === 0 ? `${+ref.slice(8)}.${+ref.slice(5, 7)}` : '', full: `${fmtDay(ref)} – ${fmtDay(addDays(ref, 6))}`, on: i === 11 }; });
+    const L = lifts(), month = ks.filter((k) => k.startsWith(today.slice(0, 7))), mins = month.map((k) => gymMin(S.days[k])).filter(Boolean);
+    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">This week</span>${big(g.done, `of ${n1(goal, 'workout')}`, 'x34')}</div><span class="wkdots wide">${g.days.map((x) => `<span class="${x.on ? 'on' : ''} ${x.today ? 'now' : ''}"><i></i>${x.l}</span>`).join('')}</span></div>`)}
+      ${card(`<div class="pad">${chart({ pts: weeks, color: COL.pink, h: 130, tick: (v) => (Number.isInteger(v) ? v : ''), goal, head: { l: 'Last 12 weeks', big: big(fmt1(avg(weeks.map((w) => w.v))), 'a week'), s: '' }, big: (v) => big(v, v === 1 ? 'workout' : 'workouts') })}</div>`)}
+      ${list([row({ t: `In ${MONTHS[+today.slice(5, 7) - 1]}`, v: n1(month.length, 'workout') }), mins.length && row({ t: 'Average time', v: `${Math.round(avg(mins))} min` }), mins.length && row({ t: 'Time at the gym', v: hm(mins.reduce((s, x) => s + x, 0) / 60) })])}
+      ${L.length ? sec('Strength') + list(L.slice(0, 8).map((x) => { const a = x.pts[0], z = x.pts[x.pts.length - 1], d = z.v - a.v; return row({ t: esc(x.name), sub: `Best ${fmt1(Math.max(...x.pts.map((p) => p.v)))} kg`, v: `${fmt1(z.v)} kg`, vsub: d ? `<span class="${d > 0 ? 'is-in' : ''}">${chg(d, 'kg')}</span>` : '', vcls: 'ink', attrs: to('lift', { k: x.k }) }); })) : ''}
+      ${ks.length ? sec('Workouts') + list(ks.slice(0, 20).map((k) => { const d = S.days[k], m = gymMin(d), v = (d.gymVisits || [])[0]; return row({ t: esc(woTitle(d)), sub: `${dayName(k)}${v?.start && v?.end ? `, ${v.start} – ${v.end}` : ''}`, v: m ? `${m} min` : '', attrs: to('workout', { date: k }) }); })) : empty('gym', 'No Workouts Yet', 'Your iPhone saves gym visits by itself.')}
+      ${note('Tell the bot what you did, for example “wyciskanie 4x8 70”, and your strength shows up here.')}`;
+  },
+});
+registerPage('workout', {
+  title: ({ date }) => dayName(date).split(',')[0],
+  render({ date }) {
+    const d = S.days[date];
+    if (!trained(d)) return empty('gym', 'No Workout', 'Nothing saved on this day.');
+    const m = gymMin(d);
+    return `<div class="pay-hero">${tile('gym', COL.pink, 'xl')}<h2>${esc(woTitle(d))}</h2>${m ? big(m, 'min', 'x44') : ''}<p>${longDay(date)}</p></div>
+      ${list((d.gymVisits || []).map((v) => row({ t: 'At the gym', v: `${v.start || '?'} – ${v.end || 'now'}` })))}
+      ${(d.workouts || []).map((w) => `${(d.workouts.length > 1 || w.distanceKm) ? sec(esc(w.title)) : ''}${list([w.distanceKm && row({ t: 'Distance', v: `${fmt1(w.distanceKm)} km` }), ...(w.exercises || []).map((e) => row({ t: esc(e.name), sub: e.sets ? `${e.sets} × ${e.reps ?? '?'}` : '', v: e.weightKg ? `${fmt1(e.weightKg)} kg` : '', attrs: e.weightKg ? to('lift', { k: norm(e.name) }) : '' }))])}`).join('')}`;
+  },
+});
+registerPage('lift', {
+  title: ({ k }) => esc(lifts().find((x) => x.k === k)?.name || ''),
+  render({ k }) {
+    const x = lifts().find((i) => i.k === k); if (!x) return empty('gym', 'No Data', '');
+    const z = x.pts[x.pts.length - 1], best = x.pts.reduce((b, p) => (p.v > b.v ? p : b), x.pts[0]);
+    return `${card(`<div class="pad">${chart({ type: 'line', color: COL.pink, h: 180, tick: (v) => fmt1(v), pts: x.pts.map((p) => ({ v: p.v, l: fmtDay(p.date), full: longDay(p.date), s: p.reps ? n1(p.reps, 'rep') : '' })), head: { l: 'Last time', big: big(fmt1(z.v), 'kg', 'x34'), s: longDay(z.date) }, big: (v) => big(fmt1(v), 'kg', 'x34') })}</div>`)}
+      ${list([row({ t: 'Best', sub: longDay(best.date), v: `${fmt1(best.v)} kg` }), row({ t: 'Since the start', v: chg(z.v - x.pts[0].v, 'kg') })])}
+      ${sec('History')}${list([...x.pts].reverse().slice(0, 20).map((p) => row({ t: dayName(p.date), sub: p.reps ? n1(p.reps, 'rep') : '', v: `${fmt1(p.v)} kg`, attrs: to('workout', { date: p.date }) })))}`;
+  },
+});
+
+// ---------- Zależności i zdjęcia ----------
+registerPage('patterns', {
+  title: 'Patterns',
+  render() {
+    const c = correlations(), no = c.tested.filter((t) => !t.ok && t.p != null), few = c.tested.filter((t) => t.few != null);
+    return `${c.list.length ? c.list.map((x) => card(`<div class="pad pat">${x.text}</div>`)).join('') : empty('spark', 'Nothing Clear Yet', `Looked at ${n1(c.days, 'day')}. No difference is big enough to rule out chance.`)}
+      ${no.length ? sec('No Clear Link') + list(no.map((t) => row({ t: t.name }))) : ''}
+      ${few.length ? sec('Not Enough Days') + list(few.map((t) => row({ t: t.name, v: `${t.few} of 8` }))) : ''}
+      ${note('Only differences that passed a statistical test are shown. A link is not proof of a cause.')}`;
+  },
+});
+registerPage('photos', { title: 'Body Photos', render: photosPage, bind: bindPhotos });

@@ -125,7 +125,7 @@ function initMemory() {
   };
   // dane startowe wstrzykuje demo.js
   db.seed = (path, id, data) => colOf(path).set(id, clone(data));
-  const user = { uid: 'demo', displayName: 'Igor Dmitrowicz', email: 'tryb demo' };
+  const user = { uid: 'demo', displayName: 'Igor Dmitrowicz', email: 'Demo' };
   signIn = async () => {};
   signOutUser = async () => { location.href = location.pathname; };
   onUser = (cb) => { setTimeout(() => cb(user), 0); return () => {}; };
