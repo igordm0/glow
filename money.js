@@ -582,7 +582,7 @@ function invDiffHTML(diff, base) {
 }
 // ---------- Salda na bieżąco ----------
 // Saldo z ostatniego wyciągu + wszystko, co wydarzyło się po nim. Operacje bez konta (szybkie wpisy z Apple Pay,
-// Discorda, ręczne) trafiają na konto „główne”, a stałe opłaty i subskrypcje na konto „subskrypcje”.
+// Discorda, ręczne) trafiają na konto „główne”, a stałe opłaty na konto wskazane przy opłacie (domyślnie „subskrypcje”).
 const ROLE_LABEL = { main: 'główne', subs: 'subskrypcje', save: 'oszczędności' };
 export function liveAccounts() {
   const accs = S.assets.filter((a) => a.kind === 'account' && a.value != null);
@@ -595,7 +595,8 @@ export function liveAccounts() {
     if (t.account && !acc) continue; // konto, którego nie śledzisz (np. walutowe)
     if (!acc) {
       if (t.type === 'transfer') continue;
-      acc = t.type === 'expense' && (isFixedTx(t) || isFixedCat(t.categoryId)) ? subs : main;
+      const rec = t.type === 'expense' ? recOf(t) : null;
+      acc = (rec?.accountId && per.get(rec.accountId)?.a) || (t.type === 'expense' && (rec || isFixedCat(t.categoryId)) ? subs : main);
     }
     if (!acc) continue;
     const p = per.get(acc.id);
@@ -1172,6 +1173,12 @@ function recMatches(r, t) {
   return t.amount >= r.amount * 0.6 && t.amount <= r.amount * 1.4;
 }
 const isFixedTx = (t) => S.recurring.some((r) => recMatches(r, t));
+/** Która stała opłata to jest: najpierw dopasowana po nazwie, potem najbliższa kwotą (sama kategoria pasuje czasem do kilku). */
+function recOf(t) {
+  const hits = S.recurring.filter((r) => recMatches(r, t));
+  const named = hits.filter((r) => t.fixedOf === r.id || !(r.categoryId && t.categoryId === r.categoryId) || (r.match && merchantKey(t.merchant || '')?.includes(r.match)));
+  return (named.length ? named : hits).sort((a, b) => Math.abs((a.amount || 0) - t.amount) - Math.abs((b.amount || 0) - t.amount))[0] || null;
+}
 
 function limitsHTML() {
   if (!S.all) return '';
@@ -1240,7 +1247,7 @@ function upcomingList() {
     if (!monthly && !yearly && !once) continue;
     const paidTx = S.tx.filter((t) => recMatches(r, t)).sort((a, b) => Math.abs(a.amount - r.amount) - Math.abs(b.amount - r.amount))[0];
     const prevTx = [...(S.all || [])].filter((t) => recMatches(r, t) && t.date < `${m}-01`).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
-    const day = paidTx ? +paidTx.date.slice(8, 10) : prevTx ? Math.min(+prevTx.date.slice(8, 10), daysInMonth(S.month.y, S.month.m)) : null;
+    const day = paidTx ? +paidTx.date.slice(8, 10) : r.day ? Math.min(r.day, daysInMonth(S.month.y, S.month.m)) : prevTx ? Math.min(+prevTx.date.slice(8, 10), daysInMonth(S.month.y, S.month.m)) : null;
     items.push({ r, amount: r.every === 12 || !r.every ? r.amount : r.amount, paid: !!paidTx, paidTx, day });
   }
   return items.sort((a, b) => (a.paid - b.paid) || (a.day ?? 99) - (b.day ?? 99));
