@@ -46,7 +46,8 @@ function limitInfo(id, avgRow) {
   if (isFixedCat(id)) return { kind: 'fixed' };
   if (M.limitOff().has(id)) return { kind: 'none' };
   const t = S.plan.targets?.[id];
-  if (t != null) return { kind: 'limit', v: t };
+  if (t > 0) return { kind: 'limit', v: t };
+  if (t === 0) return { kind: 'none' }; // zero z dawnych ustawień = brak limitu
   return avgRow ? { kind: 'avg', v: avgRow.avg } : { kind: 'none' };
 }
 

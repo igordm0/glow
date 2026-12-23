@@ -28,7 +28,7 @@ export function budgetToday() {
   const before = sum(varTx.filter((t) => t.date < today)), todaySpent = sum(varTx.filter((t) => t.date === today));
   const perDay = Math.max(0, Math.round((limit - before) / daysLeft));
   syncWidgetPlan(Math.round(limit), [...ids]);
-  return { perDay, todaySpent, left: perDay - todaySpent, limit, monthLeft: limit - before - todaySpent, daysLeft, ids, spent: before + todaySpent };
+  return { perDay, todaySpent, left: perDay - todaySpent, limit, monthLeft: limit - before - todaySpent, daysLeft, ids, spent: before + todaySpent, empty: perDay === 0 && limit - before - todaySpent < 0 };
 }
 
 // Widżet na iPhonie (przez bota) liczy „na dziś” z tego samego limitu – zapis tylko, gdy się zmieni
@@ -49,13 +49,13 @@ registerView('today', {
     const today = todayISO(), n = new Date(), hide = new Set(S.ui.hidden || []), d = S.days[today] || {};
     const b = budgetToday(), spent = todayTx(), shift = shiftOn(today), next = workShifts().find((s) => s.date > today);
     const due = tasksForDay(today), late = openTasks().filter((t) => t.due && t.due < today).length;
-    const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek, over = b && b.left < 0;
+    const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek, over = b && (b.left < 0 || b.empty);
     const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), st = statementDue();
     const W = worthPoints(), wl = W[W.length - 1], wk = wl && [...W].reverse().find((x) => x.date <= addDays(wl.date, -7)), wd = wk ? wl.v - wk.v : null, worth = wl ? wl.v : S.assets.length ? cashNow() + investNow() : 0;
     const journal = n.getHours() >= (S.ui.journalFrom ?? 18) || d.journal;
     const C = {
       budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="--t:var(--t-money)">${icon('card')}<span>Today’s Budget</span>${CHEVs}</span>
-        ${b ? `<span class="hc-num">${big(zl(Math.abs(b.left)).replace(' zł', '').replace(',00', ''), over ? 'zł over' : 'zł left', `x34 ${over ? 'is-warn' : ''}`)}</span>${bar(b.perDay ? b.todaySpent / b.perDay : b.todaySpent ? 1 : 0, over ? COL.red : COL.green)}` : `<span class="hc-num">${big('—', '', 'x34')}</span><small class="sub">${S.all ? 'Set limits in Money, Plan & Limits' : 'Loading…'}</small>`}</button>
+        ${b ? `<span class="hc-num">${big(zl(Math.abs(b.empty ? b.monthLeft : b.left)).replace(' zł', '').replace(',00', ''), b.empty ? 'zł over this month' : over ? 'zł over' : 'zł left', `x34 ${over ? 'is-warn' : ''}`)}</span>${bar(b.perDay ? b.todaySpent / b.perDay : over ? 1 : 0, over ? COL.red : COL.green)}` : `<span class="hc-num">${big('—', '', 'x34')}</span><small class="sub">${S.all ? 'Set limits in Money, Plan & Limits' : 'Loading…'}</small>`}</button>
         ${spent.slice(0, 2).map((t) => payRow(t, 'none')).join('')}`, 'list w2'),
       praca: () => hcard({ t: 'Work', ic: 'work', tc: 'work', chev: false, attrs: to('work'), val: big(shift ? shiftShort(shift) : 'Off'), sub: shift ? shiftStatus(shift) : next ? `Next: ${next.date === addDays(today, 1) ? 'tomorrow' : WD[dowOf(next.date)]} ${shiftShort(next)}` : isOffDay(today) ? 'Day off' : 'No schedule yet' }),
       zadania: () => hcard({ t: 'Tasks', ic: 'check', tc: 'task', chev: false, attrs: to('tasks'), val: big(due.length), sub: late ? `${late} overdue` : due.length ? 'For today' : 'All done for today' }),
@@ -90,7 +90,7 @@ registerPage('budget', {
     (S.all || []).forEach((t) => { if (by.has(t.date) && isDaily(t, b.ids)) by.set(t.date, by.get(t.date) + t.amount); });
     const pts = days.map((d) => ({ v: by.get(d), l: String(+d.slice(8)), full: d === today ? 'Today' : `${WDAYS[dowOf(d)]}, ${fmtDay(d)}`, on: d === today }));
     const spent = todayTx(), tomorrow = b.daysLeft > 1 ? Math.max(0, Math.round(b.monthLeft / (b.daysLeft - 1))) : null, avg = Math.round(sum(days.map((d) => ({ amount: by.get(d) }))) / 14);
-    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${b.left < 0 ? 'Over today’s budget' : 'Left for today'}</span>${big(zl(Math.abs(b.left)).replace(' zł', ''), 'zł', `x44 ${b.left < 0 ? 'is-warn' : ''}`)}</div>${bar(b.perDay ? b.todaySpent / b.perDay : 1, b.left < 0 ? COL.red : COL.green)}<p class="sub">${zl(b.todaySpent)} spent of ${zl(b.perDay)}</p></div>`)}
+    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${b.empty ? 'Over this month’s limit' : b.left < 0 ? 'Over today’s budget' : 'Left for today'}</span>${big(zl(Math.abs(b.empty ? b.monthLeft : b.left)).replace(' zł', ''), 'zł', `x44 ${b.empty || b.left < 0 ? 'is-warn' : ''}`)}</div>${bar(b.perDay ? b.todaySpent / b.perDay : 1, b.empty || b.left < 0 ? COL.red : COL.green)}<p class="sub">${b.empty ? `${zl(b.todaySpent)} spent today. Only what you really need until the end of the month.` : `${zl(b.todaySpent)} spent of ${zl(b.perDay)}`}</p></div>`)}
       ${card(`<div class="pad">${chart({ pts, color: COL.green, h: 140, goal: b.perDay || null, head: { l: 'Everyday spending, last 14 days', big: big(mr(avg), 'zł a day') }, big: (v) => big(mr(v), 'zł') })}</div>`)}
       ${note(`${b.perDay ? 'The dashed line is today’s budget. ' : ''}Fixed bills and trips don’t count here.`)}
       ${sec(MONTHS[n.getMonth()])}${list([row({ t: 'Limit', v: zr(b.limit), attrs: to('limits') }), row({ t: 'Spent', v: zr(b.spent) }), row({ t: b.monthLeft < 0 ? 'Over the limit' : 'Left', v: zr(Math.abs(b.monthLeft)), vcls: b.monthLeft < 0 ? 'is-warn' : '' }), row({ t: 'Days left', v: `${b.daysLeft}` }), tomorrow != null && row({ t: 'Budget for tomorrow', v: zl(tomorrow) })])}
