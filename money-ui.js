@@ -59,10 +59,10 @@ export const reviewCount = () => reviewList().length;
 // ---------- Zakładka Money ----------
 /** Wydatki spoza limitów, pogrupowane: zaplanowane po podkategoriach (Zęby, subskrypcje), reszta po kategoriach głównych. */
 function outside(b) {
-  const inEnv = new Set(b.env.map((e) => e.id)), m = new Map();
+  const m = new Map();
   S.tx.forEach((t) => {
     if (t.type !== 'expense') return;
-    const k = b.kinds.get(t.id), r = rootId(t.categoryId); if (!k || ((k === 'daily' || k === 'large') && inEnv.has(r))) return;
+    const k = b.kinds.get(t.id), r = rootId(t.categoryId); if (!k || b.envOf.has(t.id)) return;
     const c = catById(t.categoryId), id = k === 'planned' && !rootCat(t.categoryId).fixed ? t.categoryId : r, key = `${id}|${k === 'planned' ? 'p' : ''}`;
     const x = m.get(key) || { id: id || t.categoryId, name: catById(id).name || c.name, sum: 0, n: 0, planned: k === 'planned', trip: k === 'trip' }; x.sum += cost(t); x.n++; m.set(key, x);
   });
@@ -146,15 +146,16 @@ registerPage('category', {
   title: (p) => esc(catById(p.id).name),
   right: (p) => (catById(p.id).none ? '' : pill('Edit', act('editCat', { id: p.id }))),
   render({ id, per: byPer }) {
-    const per = byPer ? periodNow() : null, cat = catById(id), root = !cat.parentId, ids = new Set([id, ...(root ? subsOf(id).map((c) => c.id) : [])]), inc = cat.type === 'income', key = mKey(), col = catColor(id);
-    const mine = (S.all || []).filter((t) => t.type === (inc ? 'income' : 'expense') && (ids.has(t.categoryId) || (cat.none && !t.categoryId)));
+    const per0 = !!byPer, per = byPer ? periodNow() : null, cat = catById(id), root = !cat.parentId, ids = new Set([id, ...(root ? subsOf(id).map((c) => c.id) : [])]), inc = cat.type === 'income', key = mKey(), col = catColor(id);
+    const collects = !inc && !per0 && root && M.budgetFor(key)?.other === id && !!M.budgetFor(key).env.find((x) => x.id === id); // „Inne” z limitem pokazuje też to, co zbiera z innych kategorii
+    const mine = (S.all || []).filter((t) => t.type === (inc ? 'income' : 'expense') && (ids.has(t.categoryId) || (cat.none && !t.categoryId) || (collects && M.envIdOf(t) === id)));
     const now = per ? mine.filter((t) => t.date >= per.from && t.date <= per.to).sort((x, y) => (x.date < y.date ? 1 : -1)) : S.tx.filter((t) => mine.includes(t)), b = inc || per ? null : M.budgetFor(key), P = byPer ? { per: 1 } : {}, e = root ? b?.env.find((x) => x.id === id) : null;
     // z limitem: wykres i kwoty pokazują to, co się w nim liczy; zaplanowane są osobnym wierszem
-    const counts = (t) => { const k = M.kindOf(t); return k === 'daily' || k === 'large'; }, main = e ? mine.filter(counts) : mine, extra = e ? now.filter((t) => !counts(t)) : [], spent = e ? e.spent : sum(now);
+    const counts = (t) => M.envIdOf(t) === id, main = e ? mine.filter(counts) : mine, extra = e ? now.filter((t) => !counts(t)) : [], spent = e ? e.spent : sum(now);
     const months = monthWindow(6), pts = months.map((k) => ({ v: sum(main.filter((t) => t.date.startsWith(k))), l: MON[+k.slice(5) - 1], full: monthYear(k), on: !per && k === key, go: goMonth(k) })), nowM = M.ym(new Date());
     const full = pts.filter((p, i) => p.v && months[i] !== nowM), avg = full.length ? full.reduce((a, p) => a + p.v, 0) / full.length : 0;
     const group = (l, keyOf, nameOf) => { const m = new Map(); l.forEach((t) => { if (cost(t) <= 0) return; const k = keyOf(t); const g = m.get(k) || { k, name: nameOf(t), sum: 0, n: 0 }; g.sum += cost(t); g.n++; m.set(k, g); }); return bySum(m); };
-    const inLim = e ? now.filter(counts) : now, subs = root && ids.size > 1 ? group(inLim, (t) => t.categoryId, (t) => (t.categoryId === id ? 'Ogólnie' : catById(t.categoryId).name)) : [];
+    const inLim = e ? now.filter(counts) : now, own = (t) => (ids.has(t.categoryId) ? t.categoryId : rootId(t.categoryId)), subs = root && (ids.size > 1 || collects) ? group(inLim, own, (t) => (own(t) === id ? 'Ogólnie' : catById(own(t)).name)) : [];
     const places = group(inLim.filter((t) => t.merchant || t.note), placeKey, placeName).slice(0, 5);
     const LIST = 8, noLim = !inc && !cat.none && !rootCat(id).fixed && !isTripCat(id), offNow = isPlannedCat(cat, rootCat(id));
     const heroLim = e && `<div class="lim-hero">${envRing(e, b, 132, 13)}<div><span class="ro-l">${e.over ? 'Over the limit' : b.cur ? 'Left' : 'Under the limit'}</span>${big(mr(e.over || e.left), 'zł', `x34 ${e.over ? 'is-warn' : ''}`)}<p>${mr(e.spent)} of ${mr(e.limit)} zł</p>${b.cur && !e.over ? `<p><b>${zr(e.left / b.daysLeft)}</b> a day for ${n1(b.daysLeft, 'day')}</p>` : ''}</div></div>`;
@@ -162,11 +163,11 @@ registerPage('category', {
       ${e ? card(`<div class="pad">${heroLim}</div>${e.large || extra.length || e.today ? `<div class="sub-rows">${[e.today && ['Today', zl(e.today)], e.large && ['Large payments', zl(e.large)]].filter(Boolean).map(([k, v]) => `<p><span>${k}</span><b>${v}</b></p>`).join('')}${extra.length ? `<p><span>Planned, not in the limit</span><b>${zl(sum(extra))}</b></p>` : ''}</div>` : ''}`)
         : card(`<div class="pad"><div class="ro"><span class="ro-l">${inc ? 'Received' : 'Spent'}</span>${big(mr(spent), 'zł', 'x34')}</div></div>`)}
       ${card(`<div class="pad">${chart({ pts, color: col, h: 140, head: { l: 'Average per month', big: big(mr(avg), 'zł'), s: 'Tap a month to open it' }, big: (v) => big(mr(v), 'zł'), goal: e ? e.limit : null })}</div>`)}
-      ${e ? note('The dashed line is your limit.') : ''}
-      ${subs.length ? sec('Subcategories') + list(subs.map((g) => row({ t: esc(g.name), sub: n1(g.n, 'payment'), v: zl(g.sum), lead: catTile(g.k), attrs: g.k === id ? to('payments', { cat: id, only: 1, ...P }) : to('category', { id: g.k, ...P }) }))) : ''}
+      ${e ? note(`The dashed line is your limit.${collects ? ' It covers everything without a limit of its own, except bills.' : ''}`) : ''}
+      ${subs.length ? sec(collects ? 'What Counts Here' : 'Subcategories') + list(subs.map((g) => row({ t: esc(g.name), sub: n1(g.n, 'payment'), v: zl(g.sum), lead: catTile(g.k), attrs: g.k === id ? to('payments', { cat: id, only: 1, ...P }) : to('category', { id: g.k, ...P }) }))) : ''}
       ${extra.length ? sec('Planned') + list(group(extra, (t) => t.categoryId, (t) => catById(t.categoryId).name).map((g) => row({ t: esc(g.name), sub: n1(g.n, 'payment'), v: zl(g.sum), lead: catTile(g.k), attrs: g.k === id ? '' : to('category', { id: g.k }) }))) : ''}
-      ${places.length > 1 ? sec('Top Places') + list(places.map((g) => row({ t: esc(g.name), sub: g.n > 1 ? `${g.n} payments, about ${zr(g.sum / g.n)} each` : '1 payment', v: zl(g.sum), attrs: to('merchant', { key: g.k, cat: id, ...(per ? P : { m: key }), ...(inc ? { type: 'income' } : {}) }) }))) : ''}
-      ${now.length ? sec('Payments', now.length > LIST ? link('Show All', to('payments', { cat: id, ...P })) : '') + list(now.slice(0, LIST).map((t) => payRow(t, 'date'))) : card(`<p class="ch-empty">${per ? 'Nothing in this period' : `No payments, ${monthName(key)}`}</p>`)}
+      ${places.length > 1 ? sec('Top Places') + list(places.map((g) => row({ t: esc(g.name), sub: g.n > 1 ? `${g.n} payments, about ${zr(g.sum / g.n)} each` : '1 payment', v: zl(g.sum), attrs: to('merchant', { key: g.k, ...(collects ? {} : { cat: id }), ...(per ? P : { m: key }), ...(inc ? { type: 'income' } : {}) }) }))) : ''}
+      ${now.length ? sec('Payments', now.length > LIST ? link('Show All', to('payments', { cat: id, ...(collects ? { env: 1 } : {}), ...P })) : '') + list(now.slice(0, LIST).map((t) => payRow(t, 'date'))) : card(`<p class="ch-empty">${per ? 'Nothing in this period' : `No payments, ${monthName(key)}`}</p>`)}
       ${noLim ? list([root && row({ t: 'Limit per month', v: e ? zr(e.limit) : 'No limit', attrs: to('limits') }), `<label class="row"><span class="row-in"><span class="row-t">Count in limits<small>${offNow ? 'Now it counts as planned' : root ? 'Off: everything here is planned' : `As part of ${esc(rootCat(id).name)}`}</small></span><input type="checkbox" class="switch" data-change="catLimit" data-id="${id}" ${offNow ? '' : 'checked'}></span></label>`]) : ''}`;
   },
 });
@@ -231,11 +232,11 @@ onAction('placeMonth', ({ m }) => setParams({ m, per: undefined, ...(m ? {} : { 
 
 // ---------- Wszystkie płatności ----------
 const F = { type: 'all', q: '' };
-function paymentsList({ cat, only, d1, d2, per: byPer, k }) {
+function paymentsList({ cat, only, env, d1, d2, per: byPer, k }) {
   const q = merchantKey(F.q), per = byPer ? periodNow() : null, from = d1 || per?.from, till = d2 || per?.to, desc = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   const pool = q ? [...(S.all || [])].sort(desc) : from ? (S.all || []).filter((t) => t.date >= from && t.date <= till).sort(desc) : S.tx;
   const amt = /^\d+([.,]\d{1,2})?$/.test(F.q.trim()) ? parseAmount(F.q) : null;
-  let l = pool.filter((t) => (F.type === 'all' ? true : t.type === F.type) && (!cat || t.categoryId === cat || (!only && rootId(t.categoryId) === cat)) && (!k || M.kindOf(t) === k)
+  let l = pool.filter((t) => (F.type === 'all' ? true : t.type === F.type) && (!cat || t.categoryId === cat || (!only && rootId(t.categoryId) === cat) || (env && M.envIdOf(t) === cat)) && (!k || M.kindOf(t) === k)
     && (!q || merchantKey(`${t.note || ''} ${t.merchant || ''} ${catById(t.categoryId).name} ${rootCat(t.categoryId).name}`).includes(q) || (amt && t.amount === amt)));
   const n = l.length, { exp, inc } = totals(l); l = l.slice(0, 300);
   if (!l.length) return empty('search', q ? 'No Results' : 'No Payments', q ? `Nothing for “${esc(F.q)}”.` : from ? 'Nothing in this period.' : `Nothing here, ${monthName(mKey())}.`);
@@ -524,7 +525,7 @@ registerPage('limits', {
     const free = S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && !isTripCat(c.id) && !on.some((r) => r.id === c.id));
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">All limits together</span>${big(mr(tot), 'zł', 'x34')}<span class="ro-s">${tot < avg ? `<span class="is-in">${zr(avg - tot)} less</span> than you usually spend` : 'About what you usually spend'}</span></div></div>`)}
       ${list(on.map((r) => { const own = S.plan.targets?.[r.id] || null; return `<label class="row">${catTile(r.id)}<span class="row-in"><span class="row-t">${esc(r.cat.name)}<small>Average ${zr(r.avg)}</small></span><span class="num-wrap ${own == null ? 'is-avg' : ''}"><input class="num-in" inputmode="decimal" value="${mr(own ?? r.avg)}" data-change="limit" data-id="${r.id}" aria-label="Limit for ${esc(r.cat.name)}"><i>zł</i></span></span></label>`; }))}
-      ${note('Clear the field to remove a limit. Gray amounts are your 6-month average.')}
+      ${note('Clear the field to remove a limit. Gray amounts are your 6-month average. “Inne” also covers categories without a limit of their own.')}
       ${free.length ? sec('No Limit') + list(free.map((c) => row({ t: esc(c.name), lead: catTile(c.id), attrs: act('limitOn', { id: c.id }), after: `<span class="add-i">${svg('cross', 18, 2.4)}</span>` }))) : ''}`;
   },
 });

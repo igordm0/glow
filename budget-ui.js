@@ -79,7 +79,7 @@ const BUY = { price: '', name: '', cat: null, wish: null }; // wish = wracamy do
 const saveWishes = (items) => { S.wishes = items; renderNow(); return setDoc(userDoc('meta', 'wishlist'), { items, at: new Date().toISOString() }).catch(handleDbError); };
 /** Wszystko, co mówi, czy zakup ma sens: limit, gotówka po rachunkach, najgorszy moment roku, cel, godziny pracy. */
 export function buyFacts(price, cat) {
-  const b = M.budgetFor(), e = b?.env.find((x) => x.id === rootId(cat)) || null, { sim, plan } = planNumbers(), live = withCurrentMonth(M.liveAccounts);
+  const b = M.budgetFor(), e = M.envFor(rootId(cat), b), { sim, plan } = planNumbers(), live = withCurrentMonth(M.liveAccounts);
   const after = live.total - live.due, low = sim.rows.slice(0, 12).reduce((a, r) => (r.cashP - live.due < a.v ? { v: r.cashP - live.due, m: r.m } : a), { v: after, m: null });
   const goal = [...S.goals].sort((a, c) => (a.order ?? 0) - (c.order ?? 0)).find((g) => g.target && (g.kind === 'cash' ? M.goalBase() : g.saved || 0) < g.target) || null;
   const delay = goal && plan > 0 ? Math.round((price / plan) * 30.4) : null, hours = price / (S.payRate || 3150);

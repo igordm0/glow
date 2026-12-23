@@ -60,7 +60,12 @@ b { font-weight: 600; }
 .is-detail .view { padding-top: 0; padding-bottom: calc(var(--safe-b) + 40px); display: block; }
 .page.detail { display: flex; flex-direction: column; gap: 12px; }
 .demo-bar { display: none; }
-@media (display-mode: standalone) { body:not(.is-detail) .view { padding-top: calc(var(--safe-t) + 20px); } }
+/* Aplikacja z ekranu głównego: iOS 26 rozmywa jeszcze ok. 43 px pod paskiem stanu. Treść zaczyna się niżej, jak duży tytuł pod paskiem nawigacji w iOS,
+   a pasek .edge ma wysokość tego paska (tytuł po przewinięciu leży na nim). Ekrany szczegółów mają własny przyklejony nagłówek. */
+@media (display-mode: standalone) {
+  body:not(.is-detail) .view { padding-top: calc(var(--safe-t) + 48px); } body:not(.is-detail) .edge { height: calc(var(--safe-t) + 44px); }
+  .is-detail .edge { display: none; } .navbar { z-index: 36; }
+}
 body.is-demo:not(.is-detail) .demo-bar { display: block; text-align: center; font-size: 13px; color: var(--label2); padding: calc(var(--safe-t) + 16px) 16px 0; letter-spacing: 0; }
 body.is-demo:not(.is-detail) .view { padding-top: 10px; }
 .demo-bar a { color: var(--link); text-decoration: none; }
@@ -243,7 +248,7 @@ button.card.hc:active { transform: scale(.975); }
 .lim-h { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; } .lim-h em { font-style: normal; font-size: 15px; line-height: 20px; color: var(--label2); font-variant-numeric: tabular-nums; }
 .lim > b { display: block; font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lim-v { display: block; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; } .lim-v i { font-style: normal; font-size: 13px; font-weight: 600; margin-left: 4px; color: var(--label2); letter-spacing: -.005em; } .lim small { display: block; font-size: 13px; line-height: 17px; color: var(--label2); letter-spacing: -.005em; font-variant-numeric: tabular-nums; }
 .left { display: flex; align-items: flex-end; gap: 14px; padding: 14px 16px; } .left > span:first-child { flex: 1; } .left small { display: block; font-size: 13px; line-height: 17px; color: var(--label2); letter-spacing: -.005em; } .left .chev { align-self: center; } .left-d { text-align: right; } .left-d b { display: block; font-size: 20px; line-height: 32px; letter-spacing: -.025em; font-variant-numeric: tabular-nums; } .left:active { background: var(--press); }
-.hc-num + .hc-s { margin-top: 0; } .envs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 2px 8px 14px; } .envs button { overflow: hidden; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 2px 0; text-align: center; border-radius: 14px; } .envs button:active { opacity: .5; }
+.hc-num + .hc-s { margin-top: 0 !important; } .envs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 2px 8px 14px; } .envs button { overflow: hidden; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 2px 0; text-align: center; border-radius: 14px; } .envs button:active { opacity: .5; }
 .envs b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; margin-top: 8px; font-size: 15px; line-height: 20px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; } .envs small { max-width: 100%; font-size: 12px; line-height: 16px; color: var(--label2); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lim-hero { display: flex; align-items: center; gap: 20px; } .lim-hero > div { flex: 1; min-width: 0; } .lim-hero p { font-size: 15px; line-height: 20px; color: var(--label2); } .lim-hero p b { color: var(--label); }
 .sub-rows { margin-left: 16px; } .sub-rows p { display: flex; justify-content: space-between; gap: 12px; padding: 11px 16px 11px 0; border-top: .5px solid var(--sep); font-size: 15px; line-height: 20px; } .sub-rows span { color: var(--label2); } .sub-rows b { font-weight: 400; font-variant-numeric: tabular-nums; }

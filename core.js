@@ -5,7 +5,7 @@ import {
 import { matchRefunds } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.1.1';
+export const APP_VERSION = '2.1.2';
 
 // ---------- Stan ----------
 const now = new Date();

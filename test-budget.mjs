@@ -87,3 +87,14 @@ test('zwrot pomniejsza zakup w limicie, a nie udaje przychodu', () => {
   assert.equal(S('expense'), b.total); assert.equal(n.some((t) => t.id === 'ra'), false);
   assert.equal(S('income') - S('expense'), tx.filter((t) => t.date >= '2026-12').reduce((s, t) => s + (t.type === 'income' ? 1 : -1) * t.amount, 0) - 5000); // bilans się zgadza, tylko zwrot za listopad wraca do listopada
 });
+
+test('limit „Inne” zbiera kategorie bez własnego limitu, ale nie rachunki', () => {
+  const cats = [{ id: 'j', name: 'Jedzenie' }, { id: 'i', name: 'Inne' }, { id: 't', name: 'Transport' }, { id: 'tp', name: 'Paliwo', parentId: 't' }, { id: 'd', name: 'Dom i rachunki' }];
+  const tx = [['a', 5000, 'j'], ['b', 1000, 'i'], ['c', 700, 'tp'], ['e', 30000, 'd']].map(([id, amount, categoryId]) => ({ id, type: 'expense', amount, categoryId, date: '2026-12-10', merchant: '' }));
+  const b = makeBudget({ tx, cats, plan: { targets: { j: 20000, i: 10000 } }, today: '2026-12-22' });
+  assert.deepEqual(b.env.map((e) => [e.name, e.spent, e.n]), [['Jedzenie', 5000, 1], ['Inne', 1700, 2]]);
+  assert.equal(b.envOf.get('c'), 'i'); assert.deepEqual(b.rest.map((x) => x.id), ['d']); assert.equal(b.cum[9], 6700);
+  const own = makeBudget({ tx, cats, plan: { targets: { j: 20000, i: 10000, t: 5000 } }, today: '2026-12-22' });
+  assert.equal(own.env.find((e) => e.name === 'Inne').spent, 1000); assert.equal(own.env.find((e) => e.name === 'Transport').spent, 700);
+  assert.deepEqual(makeBudget({ tx, cats, plan: { targets: { j: 20000 } }, today: '2026-12-22' }).rest.map((x) => x.id).sort(), ['d', 'i', 't']);
+});

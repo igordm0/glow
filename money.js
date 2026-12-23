@@ -482,6 +482,10 @@ export function budgetFor(month = todayISO().slice(0, 7)) {
 /** Grupa wydatku: daily | large | planned | trip */
 export const kindOf = (t) => (t.type === 'expense' ? kindsOf(t.date.slice(0, 7)).kinds.get(t.id) || 'daily' : null);
 const isFixedTx = (t) => kindOf(t) === 'planned';
+/** W którym limicie liczy się wydatek: id kategorii albo null. „Inne” zbiera kategorie bez własnego limitu. */
+export const envIdOf = (t) => (t.type === 'expense' ? budgetFor(t.date.slice(0, 7))?.envOf.get(t.id) || null : null);
+/** Limit, z którego zejdzie zakup w tej kategorii. */
+export const envFor = (rootIdOf, b = budgetFor()) => b?.env.find((e) => e.id === rootIdOf) || (catById(rootIdOf).name !== 'Dom i rachunki' && b?.env.find((e) => e.id === b.other)) || null;
 
 /** Średnie z 6 pełnych miesięcy: tylko to, co liczy się w limitach (bez zaplanowanych, wyjazdów i zakupów ponad 1000 zł). */
 function variableAverages() { return memo('avg', averagesNow); }
