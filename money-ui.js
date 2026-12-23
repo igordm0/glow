@@ -143,7 +143,7 @@ registerPage('category', {
     const counts = (t) => { const k = M.kindOf(t); return k === 'daily' || k === 'large'; }, main = e ? mine.filter(counts) : mine, extra = e ? now.filter((t) => !counts(t)) : [], spent = e ? e.spent : sum(now);
     const months = lastMonths(6), pts = months.map((k) => ({ v: sum(main.filter((t) => t.date.startsWith(k))), l: MON[+k.slice(5) - 1], full: monthYear(k), on: k === key })), nowM = M.ym(new Date());
     const full = pts.filter((p, i) => p.v && months[i] !== nowM), avg = full.length ? full.reduce((a, p) => a + p.v, 0) / full.length : 0;
-    const group = (l, keyOf, nameOf) => { const m = new Map(); l.forEach((t) => { const k = keyOf(t); const g = m.get(k) || { k, name: nameOf(t), sum: 0, n: 0 }; g.sum += cost(t); g.n++; m.set(k, g); }); return bySum(m); };
+    const group = (l, keyOf, nameOf) => { const m = new Map(); l.forEach((t) => { if (cost(t) <= 0) return; const k = keyOf(t); const g = m.get(k) || { k, name: nameOf(t), sum: 0, n: 0 }; g.sum += cost(t); g.n++; m.set(k, g); }); return bySum(m); };
     const inLim = e ? now.filter(counts) : now, subs = root && ids.size > 1 ? group(inLim, (t) => t.categoryId, (t) => (t.categoryId === id ? 'Ogólnie' : catById(t.categoryId).name)) : [];
     const places = group(inLim, (t) => merchantKey(t.merchant || t.note || '') || '?', (t) => prettyName(t.merchant || t.note || cat.name)).filter((g) => g.k !== '?').slice(0, 5);
     const LIST = 8, noLim = !inc && !cat.none && !rootCat(id).fixed && !isTripCat(id), offNow = isPlannedCat(cat, rootCat(id));
