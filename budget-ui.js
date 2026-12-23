@@ -1,10 +1,10 @@
 // ===== Glow – budżet i decyzje: Today's Budget, grupy wydatków, Can I Buy It?, lista „poczekaj”, rok, ocenianie =====
 import {
-  S, esc, todayISO, addDays, dayDiff, parseAmount, moneyNum, MONTHS, MON, WDAYS, dowOf, fmtDay, longDay, dayName, n1, fmt1, catById, rootId, rootCat, subsOf, isTripCat, registerPage, render, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, topPage, setParams, cost,
+  S, esc, todayISO, addDays, dayDiff, parseAmount, moneyNum, MONTHS, MON, WDAYS, dowOf, fmtDay, longDay, dayName, n1, fmt1, catById, rootId, rootCat, subsOf, isTripCat, registerPage, render, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, topPage, setParams, cost, dayMonth,
 } from './core.js';
 import { setDoc, updateDoc } from './fs.js';
 import * as M from './money.js';
-import { planNumbers, goalInfo, payRow, withCurrentMonth, monthYear, txName } from './money-ui.js';
+import { planNumbers, goalInfo, payRow, withCurrentMonth, monthYear, txName, monthWindow, goMonth } from './money-ui.js';
 import { judge } from './budget.js';
 import { COL, tile, catTile, catColor, catIcon, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, stats, chart, onChange, svg, CHEV } from './ui.js';
 
@@ -36,7 +36,7 @@ export function budgetToday() {
   const b = M.budgetFor();
   return b && b.env.length ? b : null;
 }
-const endDay = (b) => `${b.dim} ${MONTHS[+b.month.slice(5) - 1]}`;
+const endDay = (b) => dayMonth(b.dim, +b.month.slice(5) - 1);
 registerPage('budget', {
   title: 'Budget',
   right: () => pill('Limits', to('limits')),
@@ -44,7 +44,7 @@ registerPage('budget', {
     const b = budgetToday();
     if (!b) return S.all ? empty('plan', 'No Limits Yet', 'Set a limit for food or fun and you’ll see how much you can spend each day.') + wide('Set Limits', to('limits'), 'is-fill') : '<p class="ch-empty">Loading…</p>';
     const over = b.leftToday < 0, today = todayISO(), spent = S.txCur.filter((t) => t.date === today && t.type === 'expense'), K = b.buckets;
-    const pts = b.cum.map((v, i) => ({ v, l: `${i + 1} ${MON[+b.month.slice(5) - 1]}`, full: longDay(`${b.month}-${String(i + 1).padStart(2, '0')}`), s: b.byDay[i] ? `${zl(b.byDay[i])} that day` : 'Nothing that day' }));
+    const pts = b.cum.map((v, i) => ({ v, l: `${i + 1} ${MON[+b.month.slice(5) - 1].toLowerCase()}`, go: { o: 'day', p: { date: `${b.month}-${String(i + 1).padStart(2, '0')}` } }, full: longDay(`${b.month}-${String(i + 1).padStart(2, '0')}`), s: b.byDay[i] ? `${zl(b.byDay[i])} that day` : 'Nothing that day' }));
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Left until ${endDay(b)}</span>${big(mr(b.left), 'zł', 'x44')}</div>${bar(b.limit ? 1 - b.left / b.limit : 0, b.left ? COL.green : COL.red)}<p class="sub">of ${mr(b.limit)} zł in your limits</p></div>`)}
       ${list([row({ t: 'For today', sub: b.todaySpent ? `${zl(b.todaySpent)} spent of ${zl(b.perDay)}` : 'Nothing spent yet', v: over ? `${zl(-b.leftToday)} over` : zl(b.leftToday), vcls: over ? 'is-warn' : 'ink' }), b.tomorrow != null && row({ t: 'For tomorrow', v: zl(b.tomorrow) })])}
       ${sec('Limits')}
@@ -64,11 +64,11 @@ registerPage('group', {
     const key = `${S.month.y}-${String(S.month.m + 1).padStart(2, '0')}`, b = M.budgetFor(key), g = GROUPS.find((x) => x[0] === k); if (!b || !g) return empty('cart', 'Nothing Here', '');
     const ids = new Set(b.buckets[k].ids), tx = S.tx.filter((t) => ids.has(t.id)).sort((a, c) => (k === 'large' ? cost(c) - cost(a) : a.date < c.date ? 1 : -1));
     const cats = new Map(); tx.forEach((t) => { const id = k === 'planned' ? t.categoryId : rootId(t.categoryId), x = cats.get(id) || { id, sum: 0, n: 0 }; x.sum += cost(t); x.n++; cats.set(id, x); });
-    const months = Array.from({ length: 6 }, (_, i) => M.ym(new Date(S.month.y, S.month.m - 5 + i, 1)));
-    const pts = months.map((m) => { const x = M.budgetFor(m); return { v: x.buckets[k].sum, l: MON[+m.slice(5) - 1], full: monthYear(m), s: n1(x.buckets[k].n, 'payment'), on: m === key }; });
+    const months = monthWindow(6, key);
+    const pts = months.map((m) => { const x = M.budgetFor(m); return { v: x.buckets[k].sum, l: MON[+m.slice(5) - 1], full: monthYear(m), s: n1(x.buckets[k].n, 'payment'), on: m === key, go: goMonth(m) }; });
     return `${card(`<div class="pad">${chart({ pts, color: g[2], h: 130, head: { l: MONTHS[S.month.m], big: big(mr(b.buckets[k].sum), 'zł', 'x34'), s: n1(b.buckets[k].n, 'payment') }, big: (v) => big(mr(v), 'zł', 'x34') })}</div>`)}${note(g[4])}
-      ${cats.size > 1 ? sec('Categories') + list([...cats.values()].sort((a, c) => c.sum - a.sum).map((c) => row({ t: esc(catById(c.id).name), sub: n1(c.n, 'payment'), v: zl(c.sum), lead: catTile(c.id), attrs: to('category', { id: c.id }) }))) : ''}
-      ${tx.length ? sec('Payments') + list(tx.slice(0, 80).map((t) => payRow(t, 'date'))) : empty('cart', 'Nothing Here', `No payments in ${MONTHS[S.month.m]}.`)}`;
+      ${cats.size > 1 ? sec('Categories') + list([...cats.values()].sort((a, c) => c.sum - a.sum).map((c) => row({ t: esc(catById(c.id).name), sub: n1(c.n, 'payment'), v: zl(c.sum), lead: catTile(c.id), attrs: to('payments', { cat: c.id, k, type: 'expense', ...(k === 'planned' ? { only: 1 } : {}) }) }))) : ''}
+      ${tx.length ? sec('Payments') + list(tx.slice(0, 80).map((t) => payRow(t, 'date'))) : empty('cart', 'Nothing Here', `No payments here, ${monthYear(key)}.`)}`;
   },
 });
 onChange('txLimit', (on, el) => { const t = M.findTx(el.dataset.id); if (!t) return; t.noLimit = !on; M.budgetDirty(); renderNow(); updateDoc(userDoc('transactions', t.id), { noLimit: !on }).catch(handleDbError); });
@@ -85,16 +85,15 @@ export function buyFacts(price, cat) {
   const delay = goal && plan > 0 ? Math.round((price / plan) * 30.4) : null, hours = price / (S.payRate || 3150);
   return { b, e, plan, after, low, goal, delay, hours, verdict: judge({ price, env: e, cash: after, low: low.v, monthly: plan }) };
 }
-const nextMonth = () => { const n = new Date(); return MONTHS[(n.getMonth() + 1) % 12]; };
 const span = (d) => (d < 1 ? 'less than a day' : d < 14 ? n1(d, 'day') : d < 70 ? n1(Math.round(d / 7), 'week') : n1(Math.round(d / 30.4), 'month'));
 const VERDICT = { yes: ['Go Ahead', 'tick', COL.green], wait: ['Better Wait', 'clock', LARGE_C], no: ['Skip It', 'cross', COL.red] };
 function why(f, price) {
   const v = f.verdict, c = f.e ? esc(f.e.name) : '';
   return {
     cash: `After this month’s bills you have ${zr(Math.max(0, f.after))}. This costs more.`,
-    low: `You can pay today, but ${f.low.m ? `in ${monthYear(f.low.m)}` : 'soon'} your cash would drop below zero.`,
+    low: `You can pay today, but later your cash would drop below zero${f.low.m ? ` (${monthYear(f.low.m).toLowerCase()})` : ''}.`,
     fits: `It fits in ${c}. ${zr(f.e ? f.e.left - price : 0)} would be left for ${n1(f.b?.daysLeft || 1, 'day')}.`,
-    next: `${c} has ${f.e?.over ? `no room left, it is ${zr(f.e.over)} over` : `only ${zr(f.e?.left || 0)} left`}. It fits in the ${nextMonth()} limit.`,
+    next: `${c} has ${f.e?.over ? `no room left, it is ${zr(f.e.over)} over` : `only ${zr(f.e?.left || 0)} left`}. It fits in next month’s limit.`,
     save: `It costs ${fmt1(price / (f.e?.limit || 1))}× your monthly limit for ${c}. Put money aside for ${n1(v.months, 'month')} first.`,
     big: `It would take ${n1(v.months, 'month')} of your whole ${c} limit.`,
     small: 'It is a small part of what you save each month.',
@@ -190,7 +189,7 @@ registerPage('year', {
   render({ y: y0 }) {
     if (!S.all) return '<p class="ch-empty">Loading…</p>';
     const y = y0 || mainYear(), d = yearData(y), today = todayISO(), start = `${y}-01-01`, len = dayDiff(start, `${y}-12-31`) + 1, at = d.started ? Math.min(1, (dayDiff(start, today) + 1) / len) : 0;
-    let run = 0; const pts = [{ v: d.started ? 0 : null, l: '', full: `1 January ${y}` }, ...d.months.map((x, i) => { if (!x.future) run += x.saved; return { v: x.future ? null : run, l: MON[i][0], full: monthYear(x.m), s: x.future ? '' : `<span class="${tone(x.saved)}">${signedZl(x.saved, true)}</span> this month` }; })];
+    let run = 0; const pts = [{ v: d.started ? 0 : null, l: '', full: `1 stycznia ${y}` }, ...d.months.map((x, i) => { if (!x.future) run += x.saved; return { v: x.future ? null : run, l: MON[i][0], go: x.future ? null : { d: 'yearMonth', p: { m: x.m } }, full: monthYear(x.m), s: x.future ? '' : `<span class="${tone(x.saved)}">${signedZl(x.saved, true)}</span> this month` }; })];
     const best = d.months.filter((x) => !x.future && !x.cur).sort((a, b) => b.saved - a.saved)[0], diff = d.saved - d.target * at;
     const planned = S.recurring.filter((r) => !r.every && r.type !== 'income' && (r.startsOn || '').startsWith(String(y)));
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${d.started ? `Saved in ${y}` : `Goal for ${y}`}</span>${big(mr(d.started ? d.saved : d.target), 'zł', `x44 ${d.started && d.saved < 0 ? 'is-warn' : ''}`)}</div>${d.started ? `${bar(d.target ? d.saved / d.target : 0, COL.green, 'mid')}<p class="sub">${d.over ? `of ${zr(d.target)}` : `of ${zr(d.target)}, ${diff >= 0 ? `<span class="is-in">${zr(diff)} ahead</span>` : `<span class="is-warn">${zr(-diff)} behind</span>`}`}</p>` : `<p class="sub">Starts in ${n1(dayDiff(today, start), 'day')}, from zero</p>`}</div>`)}
@@ -227,7 +226,7 @@ registerPage('rateall', {
     return `${t ? `<div class="rate-c"><span class="rate-n">${n1(q.length, 'payment')} left, ${zr(sum(q))}</span>${catTile(t.categoryId, 'xl')}<h2>${txName(t)}</h2>${big(moneyNum(cost(t)), 'zł', 'x44')}<p>${dayName(t.date)}<br>${esc(c.parentId ? `${rootN}, ${c.name}` : c.name)}${t.note && t.note !== t.merchant ? `<br>${esc(t.note)}` : ''}</p></div>
       <div class="rate-b">${[5, 4, 3, 2, 1].map((k) => `<button${act('rateOne', { id: t.id, k })}><i style="background:${NEC[k][1]}"></i>${NEC[k][0]}</button>`).join('')}</div>${wide('Skip', act('rateSkip', { id: t.id }))}`
       : empty('check', 'All Rated', all.length ? `You skipped ${n1(all.length, 'payment')}.` : 'Nothing left from the last 45 days.')}
-      ${worthCard(mon, `In ${MONTHS[new Date().getMonth()]}`)}`;
+      ${worthCard(mon, MONTHS[new Date().getMonth()])}`;
   },
 });
 onAction('rateOne', ({ id, k }) => { const t = M.findTx(id); if (!t) return; t.necessity = k; RT.last = { id }; renderNow(); updateDoc(userDoc('transactions', id), { necessity: k }).catch(handleDbError); });

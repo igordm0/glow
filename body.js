@@ -1,11 +1,11 @@
 // ===== Glow – Body: sen, waga, siłownia, kroki =====
 import {
-  S, esc, todayISO, addDays, fmt, fmt1, norm, MONTHS, MON, WDAYS, WD, dowOf, fmtDay, longDay, dayName, n1, registerView, registerPage, renderNow, render, userDoc, onAction, counts, bodyGoals, emptyDay,
+  S, esc, todayISO, addDays, fmt, fmt1, norm, MONTHS, MON, WDAYS, WD, dowOf, fmtDay, longDay, dayName, n1, registerView, registerPage, renderNow, render, userDoc, onAction, counts, bodyGoals, emptyDay, okWeight, okFat, setParams,
 } from './core.js';
 import { setDoc } from './fs.js';
 import { correlations } from './insights.js';
 import { photosPage, bindPhotos } from './photos.js';
-import { COL, to, act, big, hm, hmBig, row, list, card, sec, note, seg, hcard, head, chart, spark, minibars, pill, empty, tile } from './ui.js';
+import { COL, to, act, big, hm, hmBig, row, list, card, sec, note, seg, hcard, head, chart, spark, minibars, pill, empty, tile, link } from './ui.js';
 
 export const dayOf = (d) => S.days[d] || { ...emptyDay(d) };
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -35,7 +35,7 @@ function termPoints(term, f, mode = 'avg') {
   const val = (d) => (d <= today ? f(S.days[d], d) : null);
   if (term === 'W' || term === 'M') {
     const n = term === 'W' ? 7 : 30;
-    return Array.from({ length: n }, (_, i) => { const d = addDays(today, i - n + 1); return { d, v: val(d), l: term === 'W' ? WD[dowOf(d)][0] : fmtDay(d), full: dayName(d), on: d === today, days: 1 }; });
+    return Array.from({ length: n }, (_, i) => { const d = addDays(today, i - n + 1); return { d, v: val(d), l: term === 'W' ? WD[dowOf(d)] : fmtDay(d), full: dayName(d), on: d === today, days: 1, go: { o: 'day', p: { date: d } } }; });
   }
   if (term === '6M') {
     const s = mondayOf(addDays(today, -25 * 7));
@@ -56,13 +56,13 @@ export function lastSleep() {
   return { date: k, today: k === today, h: d.sleepH, start: d.sleepStart, end: d.sleepEnd };
 }
 export function weightInfo() {
-  const ks = keysOf((d) => d?.weightKg), k = ks[ks.length - 1];
+  const ks = keysOf(okWeight), k = ks[ks.length - 1];
   if (!k) return null;
-  const p = [...ks].reverse().find((x) => x <= addDays(k, -6)), fk = keysOf((d) => d?.bodyFat).pop();
+  const p = [...ks].reverse().find((x) => x <= addDays(k, -6)), fk = keysOf(okFat).pop();
   return { date: k, kg: S.days[k].weightKg, fat: fk ? S.days[fk].bodyFat : null, week: p ? Math.round((S.days[k].weightKg - S.days[p].weightKg) * 10) / 10 : null };
 }
 export function gymDays(ref = todayISO()) {
-  const mon = mondayOf(ref), days = Array.from({ length: 7 }, (_, i) => { const d = addDays(mon, i); return { d, l: 'MTWTFSS'[i], on: trained(S.days[d]), today: d === todayISO() }; });
+  const mon = mondayOf(ref), days = Array.from({ length: 7 }, (_, i) => { const d = addDays(mon, i); return { d, l: WD[(i + 1) % 7], on: trained(S.days[d]), today: d === todayISO() }; });
   return { days, done: days.filter((x) => x.on).length };
 }
 const gymMin = (d) => { const v = (d?.gymVisits || []).reduce((s, x) => s + (x.min || 0), 0); return v || (d?.workouts || []).reduce((s, w) => s + (+w.durationMin || 0), 0) || 0; };
@@ -73,11 +73,11 @@ registerView('body', {
   render() {
     const today = todayISO(), n = new Date(), sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals();
     const sAvg = avg(last7((d) => d?.sleepH)), stK = keysOf((d) => d?.steps).pop(), stAvg = avg(last7((d) => d?.steps));
-    const weights = keysOf((d) => d?.weightKg).filter((k) => k >= addDays(today, -30)).map((k) => S.days[k].weightKg);
+    const weights = keysOf(okWeight).filter((k) => k >= addDays(today, -30)).map((k) => S.days[k].weightKg);
     const lastGym = keysOf(trained).pop(), lm = lastGym ? gymMin(S.days[lastGym]) : 0;
     const weeks = Array.from({ length: 5 }, (_, i) => gymDays(addDays(today, (i - 4) * 7)).done);
     const c = correlations();
-    return `${head('Body', { over: `${WDAYS[n.getDay()]}, ${n.getDate()} ${MONTHS[n.getMonth()]}` })}
+    return `${head('Body', { over: `${WDAYS[n.getDay()]}, ${longDay(today)}` })}
       ${hcard({ t: 'Sleep', ic: 'moon', tc: 'sleep', when: sl ? dayName(sl.date).split(',')[0] : '', attrs: to('sleep'), val: sl ? hmBig(sl.h) : big('—'), sub: sAvg ? `Average ${hm(sAvg)}` : 'Your iPhone sends it in the morning', graph: minibars(last7((d) => d?.sleepH), COL.teal) })}
       ${hcard({ t: 'Weight', ic: 'scale', tc: 'weight', when: w ? dayName(w.date).split(',')[0] : '', attrs: to('weight'), val: w ? big(fmt1(w.kg), 'kg') : big('—'), sub: w ? (w.fat ? `${fmt1(w.fat)}% body fat` : w.week != null ? `${chg(w.week, 'kg')} this week` : '') : 'Comes from your scale', graph: spark(weights, COL.purple) })}
       ${hcard({ t: 'Gym', ic: 'gym', tc: 'gym', when: 'This week', attrs: to('gym'), val: big(g.done, `of ${n1(goal.perWeek, 'workout')}`), sub: lastGym ? `Last: ${relDay(lastGym)}${lm ? `, ${lm} min` : ''}` : 'No workouts yet', graph: minibars(weeks, COL.pink) })}
@@ -98,17 +98,17 @@ registerPage('sleep', {
       ${card(`<div class="pad">${chart({ pts: pts.map((p) => ({ ...p, s: p.days === 1 && S.days[p.d]?.sleepStart ? `${S.days[p.d].sleepStart} – ${S.days[p.d].sleepEnd}` : '' })), color: COL.teal, h: 170, goal, tick: (v) => `${fmt1(v)} h`, head: { l: 'Average', big: a ? hmBig(a, 'x34') : big('—', '', 'x34'), s: termName[term].replace(/^l/, 'L') }, big: (v) => hmBig(v, 'x34') })}</div>`)}
       ${note(`The dashed line is your goal, ${hm(goal)}.`)}
       ${sl ? sec(sl.today ? 'Last Night' : dayName(sl.date)) + list([row({ t: 'Asleep', v: hm(sl.h) }), sl.start && row({ t: 'Fell asleep', v: sl.start }), sl.end && row({ t: 'Woke up', v: sl.end })]) : ''}
-      ${inT.length > 1 ? sec(termName[term].replace(/^l/, 'L').replace(/ (d|m)/g, (m) => m.toUpperCase())) + list([row({ t: 'Nights with 7 h or more', v: `${ok} of ${inT.length}` }), bed && row({ t: 'Usually asleep at', v: bed }), wake && row({ t: 'Usually awake at', v: wake }), row({ t: 'Shortest', v: hm(Math.min(...inT.map((d) => S.days[d].sleepH))) }), row({ t: 'Longest', v: hm(Math.max(...inT.map((d) => S.days[d].sleepH))) })]) : ''}
+      ${inT.length > 1 ? sec(termName[term].replace(/^l/, 'L').replace(/ (d|m)/g, (m) => m.toUpperCase())) + list([row({ t: 'Nights with 7 h or more', v: `${ok} of ${inT.length}` }), bed && row({ t: 'Usually asleep at', v: bed }), wake && row({ t: 'Usually awake at', v: wake }), ...[['Shortest', 1], ['Longest', -1]].map(([t, f]) => { const d = [...inT].sort((a, b) => f * (S.days[a].sleepH - S.days[b].sleepH))[0]; return row({ t, sub: dayName(d), v: hm(S.days[d].sleepH), attrs: to('day', { date: d }) }); })]) : ''}
       ${days.length ? sec('Nights') + list(days.slice(0, 14).map((d) => row({ t: dayName(d), sub: S.days[d].sleepStart ? `${S.days[d].sleepStart} – ${S.days[d].sleepEnd}` : '', v: hm(S.days[d].sleepH), attrs: to('day', { date: d }) }))) : ''}`;
   },
 });
 
 // ---------- Waga i tłuszcz ----------
-function linePage({ key, unit, col, which, dec = 1, goal, empt }) {
+function linePage({ key, ok, unit, col, which, dec = 1, goal, empt }) {
   const term = T[which], span = { W: 7, M: 30, '6M': 182, Y: 365 }[term], from = addDays(todayISO(), -span + 1);
-  const ks = keysOf((d) => d?.[key]), inT = ks.filter((d) => d >= from), last = ks[ks.length - 1], first = inT[0];
+  const ks = keysOf(ok), inT = ks.filter((d) => d >= from), last = ks[ks.length - 1], first = inT[0];
   if (!last) return { html: empt, ks };
-  const byDay = Array.from({ length: span }, (_, i) => addDays(from, i)), pts = byDay.map((d) => ({ v: S.days[d]?.[key] ?? null, l: span <= 7 ? WD[dowOf(d)] : fmtDay(d), full: dayName(d) }));
+  const byDay = Array.from({ length: span }, (_, i) => addDays(from, i)), pts = byDay.map((d) => ({ v: ok(S.days[d]) ? S.days[d][key] : null, l: span <= 7 ? WD[dowOf(d)] : fmtDay(d), full: dayName(d), go: { o: 'day', p: { date: d } } }));
   const diff = first && first !== last ? S.days[last][key] - S.days[first][key] : null;
   return { ks, inT, last, html: `${seg(TERM, term, 'term', { w: which })}${card(`<div class="pad">${chart({ type: 'line', pts, color: col, h: 180, goal, tick: (v) => fmt1(v), head: { l: dayName(last), big: big(fmt(S.days[last][key], dec).replace(/,0$/, ''), unit, 'x34'), s: diff != null ? `${chg(diff, unit === '%' ? 'pts' : unit)} in the ${termName[term]}` : '' }, big: (v) => big(fmt1(v), unit, 'x34') })}</div>`)}` };
 }
@@ -117,18 +117,18 @@ registerPage('weight', {
   right: () => pill('Add', act('quick', { k: 'weight' })),
   render() {
     const goal = S.profile.target_weight_kg || null;
-    const W = linePage({ key: 'weightKg', unit: 'kg', col: COL.purple, which: 'weight', goal, empt: empty('scale', 'No Weight Yet', 'Add it here or step on your scale.') });
-    const w = weightInfo(), fats = keysOf((d) => d?.bodyFat), f0 = fats[fats.length - 1], ks = W.ks;
+    const W = linePage({ key: 'weightKg', ok: okWeight, unit: 'kg', col: COL.purple, which: 'weight', goal, empt: empty('scale', 'No Weight Yet', 'Add it here or step on your scale.') });
+    const w = weightInfo(), fats = keysOf(okFat), f0 = fats[fats.length - 1], ks = W.ks;
     return `${W.html}${goal && w ? note(`The dashed line is your goal, ${fmt1(goal)} kg.`) : ''}
-      ${w ? list([goal && row({ t: 'To goal', v: chg(goal - w.kg, 'kg') }), w.week != null && row({ t: 'This week', v: chg(w.week, 'kg') }), f0 && row({ t: 'Body fat', v: `${fmt1(S.days[f0].bodyFat)}%`, attrs: to('fat') }), ks.length > 1 && row({ t: 'Lowest', v: `${fmt1(Math.min(...ks.map((k) => S.days[k].weightKg)))} kg` }), ks.length > 1 && row({ t: 'Highest', v: `${fmt1(Math.max(...ks.map((k) => S.days[k].weightKg)))} kg` })]) : ''}
-      ${ks.length ? sec('Measurements') + list([...ks].reverse().slice(0, 20).map((k) => row({ t: dayName(k), sub: S.days[k].bodyFat ? `${fmt1(S.days[k].bodyFat)}% body fat` : '', v: `${fmt1(S.days[k].weightKg)} kg` }))) : ''}`;
+      ${w ? list([goal && row({ t: 'To goal', v: chg(goal - w.kg, 'kg') }), w.week != null && row({ t: 'This week', v: chg(w.week, 'kg') }), f0 && row({ t: 'Body fat', v: `${fmt1(S.days[f0].bodyFat)}%`, attrs: to('fat') }), ...(ks.length > 1 ? [['Lowest', (a, b) => a - b], ['Highest', (a, b) => b - a]].map(([t, f]) => { const k = [...ks].sort((a, b) => f(S.days[a].weightKg, S.days[b].weightKg))[0]; return row({ t, sub: longDay(k), v: `${fmt1(S.days[k].weightKg)} kg`, attrs: to('day', { date: k }) }); }) : [])]) : ''}
+      ${ks.length ? sec('Measurements') + list([...ks].reverse().slice(0, 20).map((k) => row({ t: dayName(k), sub: S.days[k].bodyFat ? `${fmt1(S.days[k].bodyFat)}% body fat` : '', v: `${fmt1(S.days[k].weightKg)} kg`, attrs: to('day', { date: k }) }))) : ''}`;
   },
 });
 registerPage('fat', {
   title: 'Body Fat',
   render() {
-    const W = linePage({ key: 'bodyFat', unit: '%', col: COL.orange, which: 'fat', empt: empty('scale', 'No Data Yet', 'Your scale measures it.') });
-    return `${W.html}${W.ks.length ? sec('Measurements') + list([...W.ks].reverse().slice(0, 20).map((k) => row({ t: dayName(k), v: `${fmt1(S.days[k].bodyFat)}%` }))) : ''}`;
+    const W = linePage({ key: 'bodyFat', ok: okFat, unit: '%', col: COL.orange, which: 'fat', empt: empty('scale', 'No Data Yet', 'Your scale measures it.') });
+    return `${W.html}${W.ks.length ? sec('Measurements') + list([...W.ks].reverse().slice(0, 20).map((k) => row({ t: dayName(k), v: `${fmt1(S.days[k].bodyFat)}%`, attrs: to('day', { date: k }) }))) : ''}`;
   },
 });
 
@@ -141,7 +141,7 @@ registerPage('steps', {
     const best = ks.reduce((b, k) => (S.days[k].steps > S.days[b].steps ? k : b), ks[0]);
     return `${seg(TERM, term, 'term', { w: 'steps' })}${card(`<div class="pad">${chart({ pts, color: COL.orange, h: 170, goal, tick: (v) => (v >= 1000 ? `${fmt1(v / 1000)}k` : v), head: { l: 'Average per day', big: big(fmt(Math.round(a)), 'steps', 'x34'), s: termName[term].replace(/^l/, 'L') }, big: (v) => big(fmt(Math.round(v)), 'steps', 'x34') })}</div>`)}
       ${note(`The dashed line is your goal, ${fmt(goal)} steps.`)}
-      ${list([row({ t: 'Best day', sub: longDay(best), v: fmt(S.days[best].steps) })])}${sec('Days')}${list(ks.slice(0, 14).map((k) => row({ t: dayName(k), v: fmt(S.days[k].steps), attrs: to('day', { date: k }) })))}`;
+      ${list([row({ t: 'Best day', sub: longDay(best), v: fmt(S.days[best].steps), attrs: to('day', { date: best }) })])}${sec('Days')}${list(ks.slice(0, 14).map((k) => row({ t: dayName(k), v: fmt(S.days[k].steps), attrs: to('day', { date: k }) })))}`;
   },
 });
 
@@ -161,18 +161,20 @@ const woTitle = (d) => (d.workouts?.length ? d.workouts.map((w) => w.title).join
 registerPage('gym', {
   title: 'Gym',
   right: () => pill('Add', act('quick', { k: 'workout' })),
-  render() {
+  render({ w: wk }) {
     const g = gymDays(), goal = bodyGoals().perWeek, ks = keysOf(trained).reverse(), today = todayISO();
-    const weeks = Array.from({ length: 12 }, (_, i) => { const ref = addDays(mondayOf(today), (i - 11) * 7), x = gymDays(ref); return { v: x.done, l: i % 3 === 2 || i === 0 ? `${+ref.slice(8)}.${+ref.slice(5, 7)}` : '', full: `${fmtDay(ref)} – ${fmtDay(addDays(ref, 6))}`, on: i === 11 }; });
+    const weeks = Array.from({ length: 12 }, (_, i) => { const ref = addDays(mondayOf(today), (i - 11) * 7), x = gymDays(ref); return { v: x.done, l: i % 3 === 2 || i === 0 ? `${+ref.slice(8)}.${+ref.slice(5, 7)}` : '', full: `${fmtDay(ref)} – ${fmtDay(addDays(ref, 6))}`, on: wk ? ref === wk : i === 11, go: { d: 'gymWeek', p: { w: ref } } }; });
+    const shown = wk ? ks.filter((k) => k >= wk && k <= addDays(wk, 6)) : ks.slice(0, 20);
     const L = lifts(), month = ks.filter((k) => k.startsWith(today.slice(0, 7))), mins = month.map((k) => gymMin(S.days[k])).filter(Boolean);
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">This week</span>${big(g.done, `of ${n1(goal, 'workout')}`, 'x34')}</div><span class="wkdots wide">${g.days.map((x) => `<span class="${x.on ? 'on' : ''} ${x.today ? 'now' : ''}"><i></i>${x.l}</span>`).join('')}</span></div>`)}
       ${card(`<div class="pad">${chart({ pts: weeks, color: COL.pink, h: 130, tick: (v) => (Number.isInteger(v) ? v : ''), goal, head: { l: 'Last 12 weeks', big: big(fmt1(avg(weeks.map((w) => w.v))), 'a week'), s: '' }, big: (v) => big(v, v === 1 ? 'workout' : 'workouts') })}</div>`)}
-      ${list([row({ t: `In ${MONTHS[+today.slice(5, 7) - 1]}`, v: n1(month.length, 'workout') }), mins.length && row({ t: 'Average time', v: `${Math.round(avg(mins))} min` }), mins.length && row({ t: 'Time at the gym', v: hm(mins.reduce((s, x) => s + x, 0) / 60) })])}
+      ${list([row({ t: 'This month', v: n1(month.length, 'workout') }), mins.length && row({ t: 'Average time', v: `${Math.round(avg(mins))} min` }), mins.length && row({ t: 'Time at the gym', v: hm(mins.reduce((s, x) => s + x, 0) / 60) })])}
       ${L.length ? sec('Strength') + list(L.slice(0, 8).map((x) => { const a = x.pts[0], z = x.pts[x.pts.length - 1], d = z.v - a.v; return row({ t: esc(x.name), sub: `Best ${fmt1(Math.max(...x.pts.map((p) => p.v)))} kg`, v: `${fmt1(z.v)} kg`, vsub: d ? `<span class="${d > 0 ? 'is-in' : ''}">${chg(d, 'kg')}</span>` : '', vcls: 'ink', attrs: to('lift', { k: x.k }) }); })) : ''}
-      ${ks.length ? sec('Workouts') + list(ks.slice(0, 20).map((k) => { const d = S.days[k], m = gymMin(d), v = (d.gymVisits || [])[0]; return row({ t: esc(woTitle(d)), sub: `${dayName(k)}${v?.start && v?.end ? `, ${v.start} – ${v.end}` : ''}`, v: m ? `${m} min` : '', attrs: to('workout', { date: k }) }); })) : empty('gym', 'No Workouts Yet', 'Your iPhone saves gym visits by itself.')}
+      ${ks.length ? sec(wk ? `${fmtDay(wk)} – ${fmtDay(addDays(wk, 6))}` : 'Workouts', wk ? link('Show All', act('gymWeek', { w: null })) : '') + (shown.length ? '' : card('<p class="ch-empty">No workouts this week</p>')) + list(shown.map((k) => { const d = S.days[k], m = gymMin(d), v = (d.gymVisits || [])[0]; return row({ t: esc(woTitle(d)), sub: `${dayName(k)}${v?.start && v?.end ? `, ${v.start} – ${v.end}` : ''}`, v: m ? `${m} min` : '', attrs: to('workout', { date: k }) }); })) : empty('gym', 'No Workouts Yet', 'Your iPhone saves gym visits by itself.')}
       ${note('Tell the bot what you did, for example “wyciskanie 4x8 70”, and your strength shows up here.')}`;
   },
 });
+onAction('gymWeek', ({ w }) => { setParams({ w: w || undefined }); });
 registerPage('workout', {
   title: ({ date }) => dayName(date).split(',')[0],
   render({ date }) {
@@ -189,8 +191,8 @@ registerPage('lift', {
   render({ k }) {
     const x = lifts().find((i) => i.k === k); if (!x) return empty('gym', 'No Data', '');
     const z = x.pts[x.pts.length - 1], best = x.pts.reduce((b, p) => (p.v > b.v ? p : b), x.pts[0]);
-    return `${card(`<div class="pad">${chart({ type: 'line', color: COL.pink, h: 180, tick: (v) => fmt1(v), pts: x.pts.map((p) => ({ v: p.v, l: fmtDay(p.date), full: longDay(p.date), s: p.reps ? n1(p.reps, 'rep') : '' })), head: { l: 'Last time', big: big(fmt1(z.v), 'kg', 'x34'), s: longDay(z.date) }, big: (v) => big(fmt1(v), 'kg', 'x34') })}</div>`)}
-      ${list([row({ t: 'Best', sub: longDay(best.date), v: `${fmt1(best.v)} kg` }), row({ t: 'Since the start', v: chg(z.v - x.pts[0].v, 'kg') })])}
+    return `${card(`<div class="pad">${chart({ type: 'line', color: COL.pink, h: 180, tick: (v) => fmt1(v), pts: x.pts.map((p) => ({ v: p.v, l: fmtDay(p.date), full: longDay(p.date), s: p.reps ? n1(p.reps, 'rep') : '', go: { o: 'workout', p: { date: p.date } } })), head: { l: 'Last time', big: big(fmt1(z.v), 'kg', 'x34'), s: longDay(z.date) }, big: (v) => big(fmt1(v), 'kg', 'x34') })}</div>`)}
+      ${list([row({ t: 'Best', sub: longDay(best.date), v: `${fmt1(best.v)} kg`, attrs: to('workout', { date: best.date }) }), row({ t: 'Since the start', v: chg(z.v - x.pts[0].v, 'kg') })])}
       ${sec('History')}${list([...x.pts].reverse().slice(0, 20).map((p) => row({ t: dayName(p.date), sub: p.reps ? n1(p.reps, 'rep') : '', v: `${fmt1(p.v)} kg`, attrs: to('workout', { date: p.date }) })))}`;
   },
 });

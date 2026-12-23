@@ -5,7 +5,7 @@ import {
 import { matchRefunds } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -29,6 +29,10 @@ export const S = {
   ready: { cats: false, days: false, profile: false },
 };
 export { DEMO };
+// Od tego dnia wagę zapisuje waga łazienkowa. Wcześniejsze, wpisane ręcznie pomiary nie wchodzą na wykres (w bazie zostają).
+let scaleFrom = null;
+export const okWeight = (d) => !!d?.weightKg && !(scaleFrom && !d.weightSource && d.date < scaleFrom);
+export const okFat = (d) => !!d?.bodyFat && !(scaleFrom && !d.weightSource && d.date < scaleFrom);
 
 // ---------- Pomocnicze ----------
 export const $ = (s, el = document) => el.querySelector(s);
@@ -61,16 +65,19 @@ export function parseAmount(str) {
   return Number.isFinite(v) ? v : 0;
 }
 // Interfejs jest po angielsku; po polsku zostają wydatki, kategorie i to, co Igor sam wpisał.
-export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const MON = MONTHS.map((m) => m.slice(0, 3));
-export const WDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-export const WD = WDAYS.map((d) => d.slice(0, 3));
+export const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
+const MONTHS_G = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+/** „23 grudnia”: dzień (albo zakres dni) i numer miesiąca 0–11 */
+export const dayMonth = (d, m) => `${d} ${MONTHS_G[m]}`;
+export const MON = MONTHS.map((m) => m.slice(0, 3)); // Sty, Lut, Mar…
+export const WDAYS = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota'];
+export const WD = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So'];
 export const dowOf = (iso) => new Date(iso + 'T12:00:00').getDay();
 /** 23 Dec (z rokiem, gdy nie bieżący) */
-export const fmtDay = (iso) => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${+d} ${MON[+m - 1]}${+y === new Date().getFullYear() || Math.abs(dayDiff(iso.slice(0, 10), todayISO())) < 120 ? '' : ` ${y}`}`; };
-/** 23 December */
-export const longDay = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-'); return `${+d} ${MONTHS[+m - 1]}${+y === new Date().getFullYear() || Math.abs(dayDiff(iso.slice(0, 10), todayISO())) < 120 ? '' : ` ${y}`}`; };
-/** Today / Yesterday / Tomorrow / Wednesday, 23 December */
+export const fmtDay = (iso) => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${+d} ${MON[+m - 1].toLowerCase()}${+y === new Date().getFullYear() || Math.abs(dayDiff(iso.slice(0, 10), todayISO())) < 120 ? '' : ` ${y}`}`; };
+/** 23 grudnia */
+export const longDay = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-'); return `${dayMonth(+d, +m - 1)}${+y === new Date().getFullYear() || Math.abs(dayDiff(iso.slice(0, 10), todayISO())) < 120 ? '' : ` ${y}`}`; };
+/** Today / Yesterday / Tomorrow / Środa, 23 grudnia */
 export const dayName = (iso) => { const n = dayDiff(todayISO(), iso); return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : n === 1 ? 'Tomorrow' : `${WDAYS[dowOf(iso)]}, ${longDay(iso)}`; };
 export const n1 = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export const norm = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l');
@@ -197,8 +204,14 @@ export function renderNow() {
   }
 }
 
+/** „Rata za telefon – płatna 27. dnia miesiąca” → nazwa „Rata za telefon” i termin 27. w podpisie. Zapis w edycji utrwala to w bazie. */
+export function tidyRec(r) {
+  const m = /\s*[–—-]\s*płatn[aey]\s+(?:do\s+)?(\d{1,2})\.?(?:\s*dnia)?(?:\s+każdego)?(?:\s+miesiąca)?\s*$/i.exec(r.name || '');
+  return m && +m[1] >= 1 && +m[1] <= 31 ? { ...r, name: r.name.slice(0, m.index), day: r.day || +m[1] } : r;
+}
+
 // --- przejścia ---
-const scrollAt = {};
+const scrollAt = {}, monthAt = {}; // gdzie był każdy ekran, z którego weszliśmy głębiej: przewinięcie i oglądany miesiąc
 let poppedByButton = false;
 const hist = (push) => { try { history[push ? 'pushState' : 'replaceState']({ glow: 1, tab: S.tab, stack: S.stack }, ''); } catch { /* brak */ } };
 function animate(kind, fn) {
@@ -214,7 +227,8 @@ export function openPage(name, params = {}) {
   if (!PAGES[name]) return;
   const top = topPage();
   if (top && top.name === name && JSON.stringify(top.params) === JSON.stringify(params)) return;
-  scrollAt[S.stack.length] = window.scrollY;
+  scrollAt[S.stack.length] = window.scrollY; monthAt[S.stack.length] = S.month;
+  PAGES[name].enter?.(params);
   S.stack = [...S.stack, { name, params }];
   hist(true);
   animate('push', () => show(0));
@@ -237,7 +251,8 @@ window.addEventListener('popstate', (e) => {
   hideSheets();
   const deeper = (st.stack || []).length > S.stack.length;
   S.tab = st.tab; S.stack = (st.stack || []).filter((x) => PAGES[x.name]);
-  const y = deeper ? 0 : scrollAt[S.stack.length] || 0;
+  const y = deeper ? 0 : scrollAt[S.stack.length] || 0, mo = monthAt[S.stack.length];
+  if (!deeper && mo && (mo.y !== S.month.y || mo.m !== S.month.m)) { S.month = mo; deriveTx(); }
   animate(poppedByButton ? 'pop' : null, () => show(y));
   poppedByButton = false;
 });
@@ -255,6 +270,8 @@ export function go(tab, sub) {
 // --- jeden nasłuch na wszystkie stuknięcia: data-open="ekran" i data-do="akcja", parametry w data-p ---
 const ACTIONS = { back: () => back(), tab: ({ tab, sub }) => go(tab, sub) };
 export const onAction = (name, fn) => { ACTIONS[name] = fn; };
+/** Przejście z wykresu: { o: 'ekran', p } albo { d: 'akcja', p }. */
+export const trigger = ({ o, d, p = {} }) => { haptic(); if (d) ACTIONS[d]?.(p); else openPage(o, p); };
 const paramsOf = (el) => { try { return JSON.parse(el.dataset.p || '{}'); } catch { return {}; } };
 document.addEventListener('click', (e) => {
   const el = e.target.closest?.('[data-open], [data-do]');
@@ -269,7 +286,7 @@ export function initials() {
 }
 
 // Kompaktowy pasek przy przewijaniu (jak w iOS)
-function onScroll() { document.body.classList.toggle('scrolled', window.scrollY > 40); }
+function onScroll() { document.body.classList.toggle('scrolled', window.scrollY > (S.stack.length ? 4 : 40)); }
 window.addEventListener('scroll', onScroll, { passive: true });
 try { history.scrollRestoration = 'manual'; } catch { /* brak */ }
 
@@ -439,14 +456,14 @@ function subscribeAll() {
   const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   live(userCol('categories'), (s) => { S.cats = list(s).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)); S.ready.cats = true; if (S.all) deriveTx(); HOOKS.monthChange.forEach((f) => f('cats')); });
   live(userCol('goals'), (s) => { S.goals = list(s); });
-  live(userCol('recurring'), (s) => { S.recurring = list(s); });
+  live(userCol('recurring'), (s) => { S.recurring = list(s).map(tidyRec); });
   live(userCol('assets'), (s) => { S.assets = list(s); HOOKS.monthChange.forEach((f) => f('assets')); });
   live(userCol('rules'), (s) => { S.rules = {}; s.docs.forEach((d) => { S.rules[d.id] = d.data(); }); S.ready.rules = true; HOOKS.monthChange.forEach((f) => f('rules')); });
   live(userDoc('meta', 'settings'), (s) => { if (s.exists()) applySettings(s.data()); });
   live(userDoc('meta', 'wishlist'), (s) => { S.wishes = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'ui'), (s) => { applyUi(s.exists() ? s.data() : {}); });
   live(userCol('glowup_work'), (s) => { S.work = s.docs.map((d) => d.data()).sort((x, y) => ((x.savedAt || '') < (y.savedAt || '') ? -1 : 1)); }, true);
-  live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); S.ready.days = true; }, true);
+  live(query(userCol('glowup_days'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.days = {}; s.docs.forEach((d) => { S.days[d.id] = d.data(); }); scaleFrom = Object.values(S.days).filter((d) => d.weightSource && d.date).map((d) => d.date).sort()[0] || null; S.ready.days = true; }, true);
   live(userDoc('glowup_meta', 'profile'), (s) => { S.profile = s.exists() ? s.data() : {}; S.ready.profile = true; }, true);
   live(query(userCol('glowup_networth'), where('date', '>=', addDays(todayISO(), -400))), (s) => { S.networth = s.docs.map((d) => d.data()).sort((a, b) => (a.date < b.date ? -1 : 1)); }, true);
   live(userCol('glowup_tasks'), (s) => { S.tasks = list(s); }, true);
@@ -469,7 +486,9 @@ function deriveTx() {
   S.prevTx = all.filter((t) => t.date?.startsWith(prev));
   S.txCur = all.filter((t) => t.date?.startsWith(now));
   const months = [];
-  for (let i = 0; i < 12; i++) { const d = new Date(y, m - 11 + i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), key: ym(d.getFullYear(), d.getMonth()), exp: 0, inc: 0 }); }
+  // okno 12 miesięcy kończy się dziś, dopóki oglądany miesiąc się w nim mieści (słupki nie uciekają po dotknięciu)
+  const far = (n.getFullYear() - y) * 12 + n.getMonth() - m, end = far >= 0 && far < 12 ? n : new Date(y, m, 1);
+  for (let i = 0; i < 12; i++) { const d = new Date(end.getFullYear(), end.getMonth() - 11 + i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), key: ym(d.getFullYear(), d.getMonth()), exp: 0, inc: 0 }); }
   const byKey = new Map(months.map((x) => [x.key, x]));
   for (const t of all) { const mo = byKey.get(t.date?.slice(0, 7)); if (mo) { if (t.type === 'expense') mo.exp += cost(t); else if (t.type === 'income') mo.inc += cost(t); } }
   S.trend = months;

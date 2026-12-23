@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
   <link rel="icon" type="image/png" href="icon-192.png?v=3">
-  <link rel="stylesheet" href="app.css?v=210">
+  <link rel="stylesheet" href="app.css?v=211">
 </head>
 <body>
   <div class="edge" aria-hidden="true"></div>
@@ -102,7 +102,7 @@
     <input type="hidden" id="rec-emoji">
     <div class="form-group"><label class="form-row "><span>Name</span><input type="text" id="rec-name" maxlength="50" placeholder="Netflix"></label><label class="form-row "><span>Amount (zł)</span><input type="text" id="rec-amount" inputmode="decimal" placeholder="0,00"></label></div>
     <div class="seg" id="rec-every"><button data-every="1" class="active">Monthly</button><button data-every="12">Yearly</button><button data-every="0">One Time</button></div>
-    <div class="form-group"><label class="form-row "><span id="rec-start-label">From</span><input type="month" id="rec-start"></label><label class="form-row " id="rec-ends-wrap"><span>Until</span><input type="month" id="rec-ends"></label><label class="form-row "><span>Account</span><select id="rec-account" class="form-select"></select></label></div>
+    <div class="form-group"><label class="form-row "><span id="rec-start-label">From</span><input type="month" id="rec-start"></label><label class="form-row " id="rec-ends-wrap"><span>Until</span><input type="month" id="rec-ends"></label><label class="form-row "><span>Payment day</span><input type="text" id="rec-day" inputmode="numeric" maxlength="2" placeholder="1–31"></label><label class="form-row "><span>Account</span><select id="rec-account" class="form-select"></select></label></div>
     <button id="rec-delete" class="wide-btn is-danger hidden">Delete</button>
   </section>
   <section id="goal-sheet" class="sheet  hidden" role="dialog" aria-modal="true">
@@ -150,6 +150,6 @@
   </section>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script type="module" src="main.js?v=210"></script>
+  <script type="module" src="main.js?v=211"></script>
 </body>
 </html>

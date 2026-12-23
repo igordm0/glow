@@ -1,7 +1,7 @@
 // ===== Glow – Calendar: kalendarz, dzień, zadania, praca w DSC =====
 import {
   S, $, $$, esc, pad, todayISO, addDays, dayDiff, dowOf, MONTHS, WDAYS, WD, fmtDay, longDay, dayName, n1, fmt, fmt1, registerView, registerPage, onAction, setParams, render, renderNow, userCol, userDoc, toast, handleDbError,
-  showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount, cost,
+  showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount, cost, topPage,
 } from './core.js';
 import { addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from './fs.js';
 import { mutateDay } from './body.js';
@@ -35,7 +35,7 @@ export function taskRow(t, showDue = true) {
   const today = todayISO(), done = t.status === 'done', late = !done && t.due && t.due < today, steps = t.steps || [], sd = steps.filter((s) => s.done).length;
   const when = !t.due || !showDue ? '' : late ? `${n1(dayDiff(t.due, today), 'day')} overdue` : dayName(t.due).replace(/, .*/, (m) => (dayDiff(today, t.due) < 7 ? '' : m));
   const meta = [when ? `<span class="${late ? 'is-warn' : ''}">${when}</span>` : '', steps.length ? `${sd} of ${steps.length} steps` : '', t.area && t.area !== 'inne' ? esc(t.area) : ''].filter(Boolean).join(', ');
-  return `<div class="row task ${done ? 'is-done' : ''}"><button class="tk" aria-label="${done ? 'Mark as not done' : 'Mark as done'}"${act('taskDone', { id: t.id })}><i>${TICK}</i></button><button class="row-in"${act('editTask', { id: t.id })}><span class="row-t">${esc(t.title)}${meta ? `<small>${meta}</small>` : ''}</span>${t.priority === 'wysoki' && !done ? '<span class="prio" aria-label="Important">!</span>' : ''}${t.time ? `<span class="row-v">${t.time}</span>` : ''}</button></div>`;
+  return `<div class="row task ${done ? 'is-done' : ''}"><button class="tk" aria-label="${done ? 'Mark as not done' : 'Mark as done'}"${act('taskDone', { id: t.id })}><i>${TICK}</i></button><button class="row-in"${act('editTask', { id: t.id })}><span class="row-t"><span class="row-n">${esc(t.title)}</span>${meta ? `<small>${meta}</small>` : ''}</span>${t.priority === 'wysoki' && !done ? '<span class="prio" aria-label="Important">!</span>' : ''}${t.time ? `<span class="row-v">${t.time}</span>` : ''}</button></div>`;
 }
 export async function toggleTask(id) {
   const t = S.tasks.find((x) => x.id === id);
@@ -151,24 +151,26 @@ const calKey = () => `${S.calMonth.y}-${pad(S.calMonth.m + 1)}`;
 const calLabel = () => `${MONTHS[S.calMonth.m]}${S.calMonth.y === new Date().getFullYear() ? '' : ` ${S.calMonth.y}`}`;
 const ARROW = { l: '<svg width="11" height="19" viewBox="0 0 11 19" aria-hidden="true"><path d="M9.5 1.500l-8 8 8 8"/></svg>', r: '<svg width="11" height="19" viewBox="0 0 11 19" aria-hidden="true"><path d="M1.500 1.500l8 8-8 8"/></svg>' };
 const arrows = (action, extra = {}) => `<span class="arrows"><button aria-label="Previous"${act(action, { ...extra, n: -1 })}>${ARROW.l}</button><button aria-label="Next"${act(action, { ...extra, n: 1 })}>${ARROW.r}</button></span>`;
-onAction('calMove', ({ n }) => { const d = new Date(S.calMonth.y, S.calMonth.m + n, 1), t = todayISO(); S.calMonth = { y: d.getFullYear(), m: d.getMonth() }; S.calDay = t.startsWith(calKey()) ? t : `${calKey()}-01`; renderNow(); });
+onAction('calMove', ({ n }) => { const d = new Date(S.calMonth.y, S.calMonth.m + n, 1), t = todayISO(); S.calMonth = { y: d.getFullYear(), m: d.getMonth() }; S.calDay = t.startsWith(calKey()) ? t : `${calKey()}-01`; if (topPage()?.name === 'work') setParams({ w: undefined }); else renderNow(); });
 registerPage('work', {
   title: 'Work',
   right: () => arrows('calMove'),
-  render() {
+  render({ w: wk }) {
     const key = calKey(), today = todayISO(), sh = workShifts(key), H = hrs(sh), done = hrs(sh.filter((s) => shiftEnded(s))), cur = shiftOn(today);
-    const weeks = []; for (let d = mondayOf(`${key}-01`); d.slice(0, 7) <= key; d = addDays(d, 7)) { const e = addDays(d, 6), l = sh.filter((s) => s.date >= d && s.date <= e); weeks.push({ v: hrs(l), l: `${+(d < `${key}-01` ? '1' : d.slice(8))}–${e.startsWith(key) ? +e.slice(8) : new Date(S.calMonth.y, S.calMonth.m + 1, 0).getDate()}`, full: `${fmtDay(d)} – ${fmtDay(e)}`, s: zr(pay(hrs(l))), on: today >= d && today <= e }); }
+    const weeks = []; for (let d = mondayOf(`${key}-01`); d.slice(0, 7) <= key; d = addDays(d, 7)) { const e = addDays(d, 6), l = sh.filter((s) => s.date >= d && s.date <= e); weeks.push({ v: hrs(l), l: `${+(d < `${key}-01` ? '1' : d.slice(8))}–${e.startsWith(key) ? +e.slice(8) : new Date(S.calMonth.y, S.calMonth.m + 1, 0).getDate()}`, full: `${fmtDay(d)} – ${fmtDay(e)}`, s: zr(pay(hrs(l))), on: wk ? wk === d : today >= d && today <= e, go: { d: 'workWeek', p: { w: d } } }); }
+    const inW = (s) => !wk || (s.date >= wk && s.date <= addDays(wk, 6)), week = wk && sh.filter(inW);
     const line = (s) => row({ t: `${WDAYS[dowOf(s.date)]}, ${fmtDay(s.date)}`, sub: s.date === today ? shiftStatus(s) : hFmt(s.hours), v: `${s.start} – ${s.end}`, attrs: to('day', { date: s.date }) });
     const next = sh.filter((s) => s.date >= today), past = sh.filter((s) => s.date < today).reverse();
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${calLabel()}</span>${big(fmt1(H), 'hours', 'x34')}<span class="ro-s">${H ? `${hFmt(done)} worked, ${hFmt(Math.round((H - done) * 10) / 10)} to go` : 'No schedule for this month yet'}</span></div>${H ? stats([['Expected pay', zl(pay(H))], ['Earned so far', zl(pay(done))], ['Shifts', String(sh.length)], ['Average shift', hFmt(H / sh.length)]]) : ''}</div>`)}
       ${H ? card(`<div class="pad">${chart({ pts: weeks, color: COL.indigo, h: 120, tick: (v) => fmt1(v), head: { l: 'Hours by week', big: big(fmt1(H / weeks.filter((w) => w.v).length), 'h a week') }, big: (v) => big(fmt1(v), 'h') })}</div>`) : ''}
-      ${next.length ? sec(cur && next[0].date === today ? 'Today and Next' : 'Next Shifts') + list(next.map(line)) : ''}${past.length ? sec('Worked') + list(past.map(line)) : ''}
+      ${week ? sec(`${fmtDay(wk)} – ${fmtDay(addDays(wk, 6))}`, link('Show All', act('workWeek', { w: null }))) + (week.length ? list(week.map(line)) : card('<p class="ch-empty">No shifts this week</p>')) : `${next.length ? sec(cur && next[0].date === today ? 'Today and Next' : 'Next Shifts') + list(next.map(line)) : ''}${past.length ? sec('Worked') + list(past.map(line)) : ''}`}
       ${wide('Paste Schedule', act('paste'))}
       ${list([`<label class="row"><span class="row-in"><span class="row-t">Pay per hour</span><span class="num-wrap"><input class="num-in" inputmode="decimal" value="${fmt(rateZl(), 2)}" data-change="payRate" aria-label="Pay per hour"><i>zł</i></span></span></label>`])}
       ${note('Hours come from the schedule you send to the bot.')}`;
   },
 });
 onChange('payRate', async (val) => { const g = parseAmount(val); if (!g || g < 1000 || g > 30000) { toast('Enter an hourly rate in złoty'); renderNow(); return; } S.payRate = g; renderNow(); try { await setDoc(userDoc('meta', 'settings'), { payRate: g }, { merge: true }); } catch (e) { handleDbError(e); } });
+onAction('workWeek', ({ w }) => setParams({ w: w || undefined }));
 onAction('paste', () => openPasteSheet());
 
 // ---------- Kalendarz ----------
@@ -199,7 +201,7 @@ registerView('week', {
     const s = shiftOn(sel), sp = sel <= today ? daySpent(sel) : 0, dd = S.days[sel], tr = tripOnDay(sel), sh = workShifts(key), H = hrs(sh);
     const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), s && shiftRow(s), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
     return `${head(MONTHS[S.calMonth.m], { over: String(S.calMonth.y), right: arrows('calMove') })}
-      ${card(`<div class="cal"><div class="cal-w">${'MTWTFSS'.split('').map((x) => `<span>${x}</span>`).join('')}</div><div class="cal-g">${cells.join('')}</div></div>`)}
+      ${card(`<div class="cal"><div class="cal-w">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<span>${WD[i]}</span>`).join('')}</div><div class="cal-g">${cells.join('')}</div></div>`)}
       ${sec(dayName(sel), sp ? `<span class="sec-v">${zl(sp)} spent</span>` : '')}
       ${list([...rows, !rows.length && row({ t: `<span class="dim">${isOffDay(sel) ? 'Day off, nothing planned' : 'Nothing planned'}</span>` }), row({ t: 'Day Details', attrs: to('day', { date: sel }), cls: 'is-link' })])}
       ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), attrs: to('work') }), row({ t: 'All tasks', v: `${openTasks().length}`, attrs: to('tasks') }), key <= today.slice(0, 7) && row({ t: 'Month recap', attrs: act('recap', { ym: key }), chev: true })])}`;
@@ -212,7 +214,7 @@ registerPage('day', {
   title: ({ date }) => dayName(date).split(',')[0],
   right: ({ date }) => arrows('dayMove', { date }),
   render({ date }) {
-    const today = todayISO(), dd = S.days[date] || {}, s = shiftOn(date), past = date <= today, tx = dayTx(date).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)), exp = tx.filter((t) => t.type === 'expense'), sp = exp.reduce((a, t) => a + t.amount, 0);
+    const today = todayISO(), dd = S.days[date] || {}, s = shiftOn(date), past = date <= today, tx = dayTx(date).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)), exp = tx.filter((t) => t.type === 'expense'), sp = exp.reduce((a, t) => a + cost(t), 0);
     // oś dnia: wszystko, co ma godzinę
     const T = [];
     if (dd.sleepEnd) T.push([toMin(dd.sleepEnd), row({ t: 'Woke up', sub: `Slept ${hm(dd.sleepH)}`, v: dd.sleepEnd, lead: tile('moon', COL.teal), attrs: to('sleep') })]);

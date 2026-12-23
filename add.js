@@ -1,5 +1,5 @@
 // ===== Glow – szybkie dodawanie (przycisk +) =====
-import { S, $, $$, todayISO, parseAmount, toast, handleDbError, showSheet, hideSheets, onAction, haptic, fmt1, longDay, topPage, userDoc } from './core.js';
+import { S, $, $$, todayISO, parseAmount, toast, handleDbError, showSheet, hideSheets, onAction, haptic, fmt1, longDay, topPage, userDoc, okWeight } from './core.js';
 import { setDoc } from './fs.js';
 import { openTxSheet } from './money.js';
 import { openBuy } from './budget-ui.js';
@@ -61,7 +61,7 @@ $('#wo-save').addEventListener('click', async () => {
 
 // ---------- Waga ----------
 function openWeight() {
-  const last = Object.values(S.days).filter((d) => d.weightKg).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  const last = Object.values(S.days).filter(okWeight).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   $('#weight-val').value = '';
   $('#weight-val').placeholder = last ? fmt1(last.weightKg) : '80,0';
   $('#weight-hint').textContent = last ? `Last time ${fmt1(last.weightKg)} kg, ${longDay(last.date)}` : 'Best in the morning, before breakfast.';

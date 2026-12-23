@@ -1,5 +1,5 @@
 // ===== Glow – zależności z Twoich danych + podsumowanie miesiąca (karty) =====
-import { S, esc, todayISO, addDays, daysInMonth, moneyShort, fmt1, MONTHS, WDAYS, rootCat, isTripCat, workShifts, hrs, rateZl, startDate } from './core.js';
+import { S, esc, todayISO, addDays, daysInMonth, moneyShort, fmt1, MONTHS, WDAYS, rootCat, isTripCat, workShifts, hrs, rateZl, startDate, cost, longDay } from './core.js';
 import { isFixedTx, isFixedCatM } from './money.js';
 import { permTest, holm } from './stats.js';
 
@@ -7,13 +7,13 @@ const sumA = (a) => a.reduce((s, x) => s + x, 0);
 const avg = (a) => (a.length ? sumA(a) / a.length : 0);
 const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : 0);
 const zl = (g) => `${moneyShort(Math.round(g / 100) * 100)} zł`;
-const isVar = (t) => t.type === 'expense' && !isFixedTx(t) && !isFixedCatM(t.categoryId) && !isTripCat(t.categoryId) && (t.amount || 0) <= 100000;
+const isVar = (t) => t.type === 'expense' && !isFixedTx(t) && !isFixedCatM(t.categoryId) && !isTripCat(t.categoryId) && cost(t) <= 100000;
 const trained = (d) => !!(d && ((d.workouts || []).length || (d.gymVisits || []).length));
 
 /** Wydatki zmienne dzień po dniu (bez stałych, wyjazdów i zakupów > 1000 zł). */
 function spendByDay(from, to) {
   const m = {};
-  for (const t of S.all || []) if (t.date >= from && t.date <= to && isVar(t)) m[t.date] = (m[t.date] || 0) + (t.amount || 0);
+  for (const t of S.all || []) if (t.date >= from && t.date <= to && isVar(t)) m[t.date] = (m[t.date] || 0) + cost(t);
   return m;
 }
 function dayRange(from, to) { const out = []; for (let d = from; d <= to; d = addDays(d, 1)) out.push(d); return out; }
@@ -81,7 +81,7 @@ export function correlations({ from: f0, to: t0 } = {}) {
     const means = byDow.map(avg), all = avg(days.map((d) => spend[d] || 0));
     const top = means.indexOf(Math.max(...means));
     const p = pct(means[top], all);
-    tests.push({ key: 'dow', p: permTest(byDow, 'dow'), big: p >= 30, text: `You spend the most on <b>${WDAYS[top]}s</b>: ${zl(means[top])} on average, ${p}% above a normal day.` });
+    tests.push({ key: 'dow', p: permTest(byDow, 'dow'), big: p >= 30, text: `Your most expensive weekday: <b>${WDAYS[top].toLowerCase()}</b>, ${zl(means[top])} on average, ${p}% above a normal day.` });
   }
 
   // 6. sen przed dniem pracy
@@ -118,14 +118,14 @@ export function monthSummary(ym) {
   const tx = (S.all || []).filter((t) => t.date >= from && t.date <= to);
   const varTx = tx.filter(isVar);
   const prevVar = (S.all || []).filter((t) => t.date.startsWith(pym) && isVar(t));
-  const varSum = sumA(varTx.map((t) => t.amount || 0)), prevSum = sumA(prevVar.map((t) => t.amount || 0));
-  const fixed = sumA(tx.filter((t) => t.type === 'expense' && !isVar(t) && !isTripCat(t.categoryId)).map((t) => t.amount || 0));
-  const expAll = sumA(tx.filter((t) => t.type === 'expense').map((t) => t.amount || 0));
-  const inc = sumA(tx.filter((t) => t.type === 'income').map((t) => t.amount || 0));
+  const varSum = sumA(varTx.map((t) => cost(t))), prevSum = sumA(prevVar.map((t) => cost(t)));
+  const fixed = sumA(tx.filter((t) => t.type === 'expense' && !isVar(t) && !isTripCat(t.categoryId)).map((t) => cost(t)));
+  const expAll = sumA(tx.filter((t) => t.type === 'expense').map((t) => cost(t)));
+  const inc = sumA(tx.filter((t) => t.type === 'income').map((t) => cost(t)));
   const byRoot = {};
-  for (const t of varTx) { const r = rootCat(t.categoryId); const k = r.name || 'Inne'; (byRoot[k] = byRoot[k] || { name: k, v: 0 }).v += t.amount || 0; }
+  for (const t of varTx) { const r = rootCat(t.categoryId); const k = r.name || 'Inne'; (byRoot[k] = byRoot[k] || { name: k, v: 0 }).v += cost(t); }
   const cats = Object.values(byRoot).sort((a, b) => b.v - a.v);
-  const biggest = [...varTx].sort((a, b) => (b.amount || 0) - (a.amount || 0))[0] || null;
+  const biggest = [...varTx].sort((a, b) => cost(b) - cost(a))[0] || null;
   const spend = spendByDay(from, to);
   const last = ym === todayISO().slice(0, 7) ? addDays(todayISO(), -1) : to;
   const days = dayRange(from, last < from ? from : last);
@@ -156,16 +156,16 @@ export function summaryHTML(ym) {
     <p class="wr-sub">Complete days (money, sleep, weight, journal): <b>${s.full} of ${s.days}</b></p>`));
   cards.push(card('wr-money', `<p class="wr-kicker">Money</p>
     <div class="wr-grid">${cell('Income', zl(s.inc))}${cell('All spending', zl(s.expAll))}${cell('Fixed bills', zl(s.fixed))}${cell('Left over', `${s.inc - s.expAll >= 0 ? '+' : '−'}${zl(Math.abs(s.inc - s.expAll))}`, s.inc - s.expAll >= 0 ? 'pos' : 'neg')}</div>
-    <p class="wr-sub">Days without spending: <b>${s.zeroDays}</b>${s.topDay ? `. Most expensive day: <b>${+s.topDay[0].slice(8)} ${esc(s.label)}</b>, ${zl(s.topDay[1])}` : ''}</p>`));
+    <p class="wr-sub">Days without spending: <b>${s.zeroDays}</b>${s.topDay ? `. Most expensive day: <b>${longDay(s.topDay[0])}</b>, ${zl(s.topDay[1])}` : ''}</p>`));
   if (s.cats.length) cards.push(card('wr-cats', `<p class="wr-kicker">Where it went</p>
     <div class="wr-bars">${s.cats.slice(0, 5).map((x) => `<div class="wr-bar"><span>${esc(x.name)}</span><i style="--w:${Math.round((x.v / s.cats[0].v) * 100)}%"></i><b>${zl(x.v)}</b></div>`).join('')}</div>
-    ${s.biggest ? `<p class="wr-sub">Largest payment: <b>${esc(s.biggest.merchant || s.biggest.note || 'no name')}</b>, ${zl(s.biggest.amount)}</p>` : ''}`));
+    ${s.biggest ? `<p class="wr-sub">Largest payment: <b>${esc(s.biggest.merchant || s.biggest.note || 'no name')}</b>, ${zl(cost(s.biggest))}</p>` : ''}`));
   cards.push(card('wr-body', `<p class="wr-kicker">Body</p>
     <div class="wr-grid">${cell('Weight', s.w.length ? `${fmt1(s.w[0])} → ${fmt1(s.w.at(-1))} kg` : '—')}${cell('Body fat', s.fat.length ? `${fmt1(s.fat[0])} → ${fmt1(s.fat.at(-1))}%` : '—')}${cell('Workouts', s.trainings)}${cell('At the gym', s.gymMin ? `${Math.round(s.gymMin / 60)} h` : '—')}</div>`));
   cards.push(card('wr-sleep', `<p class="wr-kicker">Sleep and work</p>
     <div class="wr-grid">${cell('Average sleep', s.sl.length ? `${fmt1(avg(s.sl))} h` : '—')}${cell('Nights over 7 h', s.sl.length ? `${Math.round((s.sl.filter((v) => v >= 7).length / s.sl.length) * 100)}%` : '—')}${cell('Hours at DSC', `${fmt1(hrs(s.shifts) || 0)} h`)}${cell('Earned', zl(hrs(s.shifts) * rateZl() * 100))}</div>`));
   if (s.pickJ.length) cards.push(card('wr-journal', `<p class="wr-kicker">Journal</p>
-    ${s.pickJ.map((j) => `<blockquote>${esc(j.t)}<cite>${+j.d.slice(8)} ${esc(s.label)}</cite></blockquote>`).join('')}`));
+    ${s.pickJ.map((j) => `<blockquote>${esc(j.t)}<cite>${longDay(j.d)}</cite></blockquote>`).join('')}`));
   if (c.list.length) cards.push(card('wr-ins', `<p class="wr-kicker">Patterns</p><div class="wr-pat">${c.list.slice(0, 3).map((x) => `<p>${x.text}</p>`).join('')}</div>`));
   const nextTip = s.overs[0] ? `<b>${esc(s.overs[0].name)}</b> went over its limit the most, by ${zl(s.overs[0].over)}. That is the easiest place to save.`
     : s.cats[0] ? `Most went to <b>${esc(s.cats[0].name)}</b>. Cutting it by 20% leaves ${zl(s.cats[0].v * 0.2)} more a month for your goals.` : 'Set limits to have something to compare with.';

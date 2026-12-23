@@ -1,7 +1,7 @@
 // ===== Glow – zdjęcie sylwetki raz w miesiącu =====
 // Zdjęcie jest zmniejszane w telefonie (ok. 100–200 KB) i zapisywane w Firestore: users/{uid}/glowup_photos/{RRRR-MM}.
 // Widzisz je tylko Ty (reguły bazy). Wczytywane dopiero po wejściu w Formę – nie zużywa odczytów przy każdym otwarciu.
-import { S, esc, todayISO, fmt1, MONTHS, userCol, userDoc, toast, handleDbError, render, DEMO, ask } from './core.js';
+import { S, esc, todayISO, fmt1, MONTHS, userCol, userDoc, toast, handleDbError, render, DEMO, ask, okWeight } from './core.js';
 import { empty } from './ui.js';
 import { getDocs, setDoc, deleteDoc } from './fs.js';
 
@@ -20,7 +20,7 @@ async function load() {
 }
 
 function latestBody() {
-  const k = Object.keys(S.days).filter((d) => d <= todayISO() && S.days[d]?.weightKg).sort().at(-1);
+  const k = Object.keys(S.days).filter((d) => d <= todayISO() && okWeight(S.days[d])).sort().at(-1);
   return k ? { weightKg: S.days[k].weightKg, bodyFat: S.days[k].bodyFat || null } : {};
 }
 
@@ -51,8 +51,8 @@ export function photosPage() {
   return `<input type="file" accept="image/*" id="ph-file" hidden>
     ${cur && base ? `<div class="ph-compare">${figure(base)}${figure(cur, 'Now')}</div>${others.length > 1 ? `<div class="ph-chips">${others.map((p) => `<button class="${p.id === base.id ? 'on' : ''}" data-phbase="${p.id}">${esc(label(p.id))}</button>`).join('')}</div>` : ''}`
       : list.length ? `<div class="ph-single">${figure(cur || list[list.length - 1])}</div>` : empty('camera', 'One Photo a Month', 'Same place, same light, in the morning. Only you can see it.')}
-    <button class="wide-btn ${cur ? '' : 'is-fill'}" data-phadd>${cur ? `Replace the ${month} Photo` : `Add the ${month} Photo`}</button>
-    ${cur ? `<button class="wide-btn is-danger" data-phdel="${cur.id}">Delete the ${month} Photo</button>` : ''}`;
+    <button class="wide-btn ${cur ? '' : 'is-fill'}" data-phadd>${cur ? `Replace Photo: ${month}` : `Add Photo: ${month}`}</button>
+    ${cur ? `<button class="wide-btn is-danger" data-phdel="${cur.id}">Delete Photo: ${month}</button>` : ''}`;
 }
 
 export function bindPhotos(v) {

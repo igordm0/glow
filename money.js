@@ -335,8 +335,9 @@ export function topOfDay(items) {
   return out;
 }
 /** Wartość całości na każdy dzień. Skiny: tylko dni z zapisanymi pozycjami, żeby stare sumy całego ekwipunku nie udawały spadku. */
-export function investDays(feed, docs) {
-  return docs.map((d) => (feed === 'steam' ? { date: d.date, v: topOfDay(d.items).reduce((s, i) => s + i.v, 0), items: topOfDay(d.items) } : { date: d.date, v: d.value, items: d.items || [] }))
+export function investDays(feed, docs, since = null) {
+  // XTB: ręczne wpisy sprzed codziennej wyceny (bez listy pozycji) nie wchodzą na wykres, w bazie zostają
+  return docs.filter((d) => d.items?.length || !since || d.date >= since).map((d) => (feed === 'steam' ? { date: d.date, v: topOfDay(d.items).reduce((s, i) => s + i.v, 0), items: topOfDay(d.items) } : { date: d.date, v: d.value, items: d.items || [] }))
     .filter((d) => d.v > 0).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 /** Punkty każdej pozycji: cena jednej sztuki, tylko dni z tym samym źródłem ceny co ostatni (inne źródło ma inny przelicznik). */
@@ -351,12 +352,12 @@ export function itemSeries(days) {
     .filter((x) => x.last.date === lastDay).sort((a, b) => b.last.value - a.last.value);
 }
 async function loadInv(a) {
-  const st = INV[a.feed], key = `${a.id}|${a.feedAt || a.asOf}`;
+  const st = INV[a.feed], key = `${a.id}|${a.feedAt || a.asOf}|${S.networth[0]?.date || ''}`;
   if (st.key === key) return;
   st.key = key; if (!st.days) st.state = 'loading';
   try {
     const s = await getDocs(query(userCol('assets', a.id, 'history'), where('date', '>=', addDays(todayISO(), -400))));
-    st.days = investDays(a.feed, s.docs.map((d) => d.data())); st.items = itemSeries(st.days); st.state = 'ok';
+    st.days = investDays(a.feed, s.docs.map((d) => d.data()), S.networth[0]?.date); st.items = itemSeries(st.days); st.state = 'ok';
   } catch { st.state = 'error'; }
   render();
 }
@@ -556,6 +557,7 @@ function openRecSheet(r, pre = {}) {
   $('#rec-amount').value = r ? (r.amount / 100).toFixed(2).replace('.', ',') : '';
   $('#rec-start').value = r?.startsOn || '';
   $('#rec-ends').value = r?.endsOn || '';
+  $('#rec-day').value = r?.day || '';
   $('#rec-delete').classList.toggle('hidden', !r);
   const accs = S.assets.filter((x) => x.kind === 'account');
   $('#rec-account').innerHTML = `<option value="">Default</option>${accs.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}`;
@@ -570,7 +572,9 @@ $('#rec-save').addEventListener('click', async () => {
   const amount = parseAmount($('#rec-amount').value);
   if (!name || !amount) { toast('Enter a name and an amount'); return; }
   if (REC.every === 0 && !$('#rec-start').value) { toast('Choose a month'); return; }
-  const data = { name, emoji: $('#rec-emoji').value.trim() || (REC.type === 'income' ? '💰' : '📌'), amount, every: REC.every, type: REC.type,
+  const day = $('#rec-day').value.trim();
+  if (day && !(/^\d{1,2}$/.test(day) && +day >= 1 && +day <= 31)) { toast('Payment day is a number from 1 to 31'); return; }
+  const data = { name, day: day ? +day : null, emoji: $('#rec-emoji').value.trim() || (REC.type === 'income' ? '💰' : '📌'), amount, every: REC.every, type: REC.type,
     startsOn: $('#rec-start').value || null, endsOn: REC.every === 0 ? null : ($('#rec-ends').value || null), accountId: $('#rec-account').value || null };
   hideSheets();
   try {

@@ -1,5 +1,5 @@
 // ===== Glow – wspólne elementy wyglądu: ikony, karty, wiersze, wykresy =====
-import { S, esc, moneyNum, moneyShort, catById, rootCat, norm, beforeRender, fmt, fmt1 } from './core.js';
+import { S, esc, moneyNum, moneyShort, catById, rootCat, norm, beforeRender, fmt, fmt1, trigger } from './core.js';
 
 // ---------- Ikony (białe symbole na kolorowych kaflach, jak w aplikacjach Apple) ----------
 export const IC = {
@@ -142,7 +142,7 @@ export const big = (n, unit = '', cls = '') => `<span class="big ${cls}">${n}${u
 /** Wiersz listy. t – tytuł (HTML już zabezpieczony), v – wartość, attrs – to(...) albo act(...) */
 export function row({ t, sub = '', v = '', vsub = '', lead = '', attrs = '', chev, cls = '', vcls = '', after = '' }) {
   const tag = attrs ? 'button' : 'div', ch = chev ?? attrs.includes('data-open');
-  return `<${tag} class="row ${cls}"${attrs}>${lead}<span class="row-in"><span class="row-t">${t}${sub ? `<small>${sub}</small>` : ''}</span>${v !== '' || vsub ? `<span class="row-v ${vcls}">${v}${vsub ? `<small>${vsub}</small>` : ''}</span>` : ''}${after}${ch ? CHEV : ''}</span></${tag}>`;
+  return `<${tag} class="row ${cls}"${attrs}>${lead}<span class="row-in"><span class="row-t"><span class="row-n">${t}</span>${sub ? `<small>${sub}</small>` : ''}</span>${v !== '' || vsub ? `<span class="row-v ${vcls}">${v}${vsub ? `<small>${vsub}</small>` : ''}</span>` : ''}${after}${ch ? CHEV : ''}</span></${tag}>`;
 }
 export const card = (inner, cls = '') => (inner ? `<section class="card ${cls}">${inner}</section>` : '');
 export const list = (rows, cls = '') => { const r = rows.filter(Boolean); return r.length ? `<section class="card list ${cls}">${r.join('')}</section>` : ''; };
@@ -192,7 +192,9 @@ function ticks(min, max, zero) {
  */
 export function chart({ type = 'bars', pts, color = COL.blue, h = 150, head: hd = null, big: bigFn, axis = true, tick = (v) => mr(v), goal = null, second = null, values = null, soft = true, nonzero = false, zeroBase = false }) {
   const id = `c${++chId}`, has = pts.some((p) => p.v != null);
-  CH.set(id, { pts, bigFn, type });
+  // dotknięcie: rzadkie słupki od razu otwierają szczegóły (pts[i].go), gęste wykresy zatrzymują odczyt z przyciskiem „Show”
+  const dense = type !== 'bars' || pts.length > 16;
+  CH.set(id, { pts, bigFn, type, dense });
   const noS = hd && !hd.s && !pts.some((p) => p.s);
   const readout = hd ? `<div class="ro ${noS ? 'no-s' : ''}"><span class="ro-l">${hd.l}</span>${hd.big}<span class="ro-s">${hd.s || '&nbsp;'}</span></div>` : '';
   if (!has) return `${readout}<p class="ch-empty">No data for this period yet</p>`;
@@ -204,7 +206,7 @@ export function chart({ type = 'bars', pts, color = COL.blue, h = 150, head: hd 
   let body;
   if (type === 'bars') {
     const top = axis ? 100 / (T.hi - T.lo) : 100 / Math.max(...vals);
-    body = `<div class="bars ${pts.length > 16 ? 'many' : ''}">${pts.map((p) => `<span class="${p.on || !soft ? 'on' : ''}">${values && p.v ? `<em>${values(p.v)}</em>` : ''}<i style="height:${p.v ? Math.max(1.5, (p.v - (axis ? T.lo : 0)) * top * (values ? 0.86 : 1)).toFixed(2) : 0}%"></i></span>`).join('')}</div>`;
+    body = `<div class="bars ${pts.length > 16 ? 'many' : ''} ${!dense && pts.some((p) => p.go) ? 'can-go' : ''}">${pts.map((p) => `<span class="${p.on || !soft ? 'on' : ''}">${values && p.v ? `<em>${values(p.v)}</em>` : ''}<i style="height:${p.v ? Math.max(1.5, (p.v - (axis ? T.lo : 0)) * top * (values ? 0.86 : 1)).toFixed(2) : 0}%"></i></span>`).join('')}</div>`;
   } else {
     const n = pts.length, X = (i) => (n < 2 ? 50 : (i / (n - 1)) * 100);
     const path = (vv) => { let d = ''; vv.forEach((v, i) => { if (v != null) d += `${d ? 'L' : 'M'}${X(i).toFixed(2)} ${(100 - Y(v)).toFixed(2)}`; }); return d; };
@@ -218,23 +220,27 @@ export function chart({ type = 'bars', pts, color = COL.blue, h = 150, head: hd 
     : `<div class="xlab ends">${[0, Math.floor((pts.length - 1) / 2), pts.length - 1].map((i) => `<span>${pts[i].l || ''}</span>`).join('')}</div>`;
   return `<div class="chart" data-chart="${id}" style="--c:${color}">${readout}<div class="plot ${axis ? 'axis' : ''} is-${type}" style="height:${h}px">${grid}${goalL}${body}</div>${labels}</div>`;
 }
-let scrub = null;
+let scrub = null, down = null; // down: początek dotknięcia, żeby odróżnić stuknięcie od przeciągania
+const pointAt = (plot, d, x) => {
+  const r = plot.querySelector('.bars, .ln').getBoundingClientRect(), n = d.pts.length, f = Math.max(0, Math.min(0.9999, (x - r.left) / r.width));
+  return d.type === 'bars' ? Math.floor(f * n) : Math.round(f * (n - 1));
+};
 function scrubAt(e) {
   const plot = e.target.closest?.('.plot'), box = plot?.closest('[data-chart]');
+  if (e.type === 'pointerdown') { down = box ? { x: e.clientX, y: e.clientY, moved: false } : null; if (!box && scrub?.pin && !e.target.closest?.('.ro-go')) endScrub(true); }
+  else if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
   if (!box) return;
   const d = CH.get(box.dataset.chart); if (!d) return;
-  const area = plot.querySelector('.bars, .ln'), r = area.getBoundingClientRect(), n = d.pts.length;
-  const f = Math.max(0, Math.min(0.9999, (e.clientX - r.left) / r.width));
-  let i = d.type === 'bars' ? Math.floor(f * n) : Math.round(f * (n - 1));
+  const n = d.pts.length; let i = pointAt(plot, d, e.clientX);
   if (d.pts[i].v == null) { let best = null; d.pts.forEach((p, k) => { if (p.v != null && (best == null || Math.abs(k - i) < Math.abs(best - i))) best = k; }); if (best == null) return; if (d.type === 'line') i = best; }
   const p = d.pts[i], ro = box.querySelector('.ro');
   if (scrub?.box !== box) endScrub(true);
   if (!scrub) scrub = { box, html: ro?.innerHTML, i: -1 };
-  clearTimeout(scrub.t);
+  clearTimeout(scrub.t); scrub.pin = false;
   if (scrub.i === i) return;
   if (scrub.i >= 0) { try { navigator.vibrate?.(4); } catch { /* brak */ } }
   scrub.i = i;
-  if (ro) ro.innerHTML = `<span class="ro-l">${p.full || p.l || ''}</span>${p.v == null ? '<span class="big">—</span>' : d.bigFn(p.v)}<span class="ro-s">${p.s || '&nbsp;'}</span>`;
+  if (ro) ro.innerHTML = `<span class="ro-l">${p.full || p.l || ''}</span>${p.v == null ? '<span class="big">—</span>' : d.bigFn(p.v)}<span class="ro-s">${p.s || '&nbsp;'}</span>${d.dense && p.go && p.v != null ? `<button class="ro-go"${p.go.d ? act(p.go.d, p.go.p) : to(p.go.o, p.go.p)}>Show</button>` : ''}`;
   box.classList.add('is-scrub');
   if (d.type === 'bars') plot.querySelectorAll('.bars > span').forEach((s, k) => s.classList.toggle('sel', k === i));
   else { const c = plot.querySelector('.cur'); c.style.left = `${(i / Math.max(1, n - 1)) * 100}%`; }
@@ -244,8 +250,14 @@ function endScrub(now) {
   const s = scrub;
   const run = () => { if (scrub === s) scrub = null; const ro = s.box.querySelector('.ro'); if (ro && s.html != null) ro.innerHTML = s.html; s.box.classList.remove('is-scrub'); s.box.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel')); };
   clearTimeout(s.t);
-  if (now) run(); else s.t = setTimeout(run, 1600);
+  if (now) run(); else if (down && !down.moved) s.pin = true; else s.t = setTimeout(run, 1600);
 }
+document.addEventListener('click', (e) => {
+  const plot = e.target.closest?.('.plot'), box = plot?.closest('[data-chart]'), d = box && CH.get(box.dataset.chart);
+  if (!d || d.dense || !down || down.moved) return;
+  const p = d.pts[pointAt(plot, d, e.clientX)]; if (!p?.go) return;
+  endScrub(true); trigger(p.go);
+});
 document.addEventListener('pointerdown', scrubAt);
 document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || scrub) scrubAt(e); }, { passive: true });
 ['pointerup', 'pointercancel'].forEach((n) => document.addEventListener(n, () => endScrub(false)));
