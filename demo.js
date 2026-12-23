@@ -15,7 +15,7 @@ export function seedDemo() {
     ['home', 'expense', '🏠', 'Dom i opłaty', '#30b0c7'], ['phone', 'expense', '📱', 'Telefon i raty', '#5856d6'], ['subs', 'expense', '🔄', 'Subskrypcje', '#af52de'],
     ['fun', 'expense', '🎮', 'Gry i rozrywka', '#ff2d55'], ['clothes', 'expense', '👕', 'Ubrania', '#ffcc00'], ['health', 'expense', '💊', 'Zdrowie', '#ff3b30'],
     ['friends', 'expense', '🍻', 'Znajomi', '#a2845e'], ['other', 'expense', '📦', 'Inne', '#8e8e93'],
-    ['salary', 'income', '💼', 'Wypłata', '#34c759'], ['inc2', 'income', '💸', 'Inne wpływy', '#00c7be'],
+    ['salary', 'income', '💼', 'Wypłata', '#34c759'], ['inc2', 'income', '💸', 'Inne wpływy', '#00c7be'], ['refund', 'income', '↩️', 'Zwroty i sprzedaż', '#5856d6'],
   ];
   cats.forEach(([id, type, emoji, name, color], i) => put('categories', id, { type, emoji, name, color, order: i, hidden: false }));
   // podkategorie i wyjazd (jak po migracji drzewa)
@@ -60,6 +60,8 @@ export function seedDemo() {
   const t = (id, cat, merchant, amount, extra = {}) => put('transactions', id, { type: 'expense', amount, categoryId: cat, date: today, merchant, note: '', createdAt: { seconds: Date.now() / 1000 - Math.random() * 9000 }, ...extra });
   t('today1', 'groc', 'Żabka', 1899, { source: 'bot', necessity: 3, necessityNote: 'woda i baton przed pracą' });
   t('today2', 'food_2', 'Glovo', 4650, { source: 'bot', necessity: 2, necessityNote: 'trzeci raz w tym tygodniu', needsReview: true, reviewWith: 'today3' });
+  put('transactions', 'amz', { type: 'expense', amount: 18990, categoryId: 'fun', date: `${today.slice(0, 8)}05`, merchant: 'amazon.pl', source: 'import', importId: 'amz', account: 'PKO', createdAt: { seconds: 1 } });
+  put('transactions', 'amzr', { type: 'income', amount: 11000, categoryId: 'refund', date: `${today.slice(0, 8)}08`, merchant: 'amazon.pl', source: 'import', importId: 'amzr', account: 'PKO', createdAt: { seconds: 1 } });
   put('transactions', 'big1', { type: 'expense', amount: 64900, categoryId: 'fun', date: `${today.slice(0, 8)}02`, merchant: 'CSFloat', note: '', source: 'import', importId: 'big1', account: 'Revolut', createdAt: { seconds: 1 } });
   put('transactions', 'scale1', { type: 'expense', amount: 14500, categoryId: 'health', date: `${today.slice(0, 8)}03`, merchant: 'Waga łazienkowa', note: '', source: 'bot', necessity: 4, createdAt: { seconds: 2 } });
   t('today3', 'food', 'GLOVO SP Z O O', 4650, { source: 'import', importId: 'today3', account: 'PKO •3485', needsReview: true, reviewWith: 'today2' });
@@ -75,7 +77,7 @@ export function seedDemo() {
     ['rata', 'expense', '📱', 'Rata za telefon', 28800, 1, { endsOn: '2027-08', debt: true, match: 'credit agricole rata' }], ['mama', 'expense', '🏠', 'Rachunki dla mamy', 23000, 1, { startsOn: '2027-01' }],
     ['orto', 'expense', '🦷', 'Ortodonta', 30000, 1, { match: 'ostap' }], ['gym', 'expense', '🏋️', 'Siłownia', 13000, 1, { match: 'fabryka ciala' }],
     ['claude', 'expense', '🤖', 'Claude', 8900, 1, { match: 'claude' }], ['netflix', 'expense', '📺', 'Netflix', 5500, 1, { match: 'netflix' }], ['spotify', 'expense', '🎧', 'Spotify', 1500, 1, { match: 'spotify' }],
-    ['aparat', 'expense', '🦷', 'Aparat dolny', 400000, 0, { startsOn: '2027-01' }],
+    ['aparat', 'expense', '🦷', 'Aparat dolny', 400000, 0, { startsOn: '2027-01', forYear: 2026 }],
   ];
   rec.forEach(([id, type, emoji, name, amount, every, extra], i) => put('recurring', id, { type, emoji, name, amount, every, order: i, startsOn: null, endsOn: null, ...extra }));
   const accs = [['acc_pko', 'PKO •3485', '🏦', 310646, 'PKO BP', true], ['acc_pko2', 'PKO •8064', '🏦', 30645, 'PKO BP', true], ['acc_rev', 'Revolut', '💳', 959, 'Revolut', true], ['acc_ca', 'Credit Agricole', '🏦', 86498, '', false]];

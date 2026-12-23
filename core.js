@@ -2,6 +2,7 @@
 import {
   DEMO, db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
 } from './fs.js';
+import { matchRefunds } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
 export const APP_VERSION = '2.1.0';
@@ -23,6 +24,7 @@ export const S = {
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
   // tydzień
+  refunds: { back: new Map(), of: new Map() }, // zwroty połączone z zakupami (budget.js)
   wishes: [], tasks: [], events: [], work: [], trips: [], context: [], weekOffset: 0, calMonth: { y: now.getFullYear(), m: now.getMonth() }, taskFilter: 'open',
   ready: { cats: false, days: false, profile: false },
 };
@@ -435,7 +437,7 @@ function applySettings(m) {
 function subscribeAll() {
   const live = (ref, fn, quiet) => unsub.push(onSnapshot(ref, (snap) => { fn(snap); render(); }, quiet ? () => {} : handleDbError));
   const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  live(userCol('categories'), (s) => { S.cats = list(s).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)); S.ready.cats = true; HOOKS.monthChange.forEach((f) => f('cats')); });
+  live(userCol('categories'), (s) => { S.cats = list(s).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)); S.ready.cats = true; if (S.all) deriveTx(); HOOKS.monthChange.forEach((f) => f('cats')); });
   live(userCol('goals'), (s) => { S.goals = list(s); });
   live(userCol('recurring'), (s) => { S.recurring = list(s); });
   live(userCol('assets'), (s) => { S.assets = list(s); HOOKS.monthChange.forEach((f) => f('assets')); });
@@ -458,6 +460,7 @@ function subscribeAll() {
 
 function deriveTx() {
   const all = S.all || [];
+  S.refunds = matchRefunds(all, S.cats);
   const { y, m } = S.month;
   const ym = (yy, mm) => `${yy}-${pad(mm + 1)}`;
   const n = new Date();
@@ -468,7 +471,7 @@ function deriveTx() {
   const months = [];
   for (let i = 0; i < 12; i++) { const d = new Date(y, m - 11 + i, 1); months.push({ y: d.getFullYear(), m: d.getMonth(), key: ym(d.getFullYear(), d.getMonth()), exp: 0, inc: 0 }); }
   const byKey = new Map(months.map((x) => [x.key, x]));
-  for (const t of all) { const mo = byKey.get(t.date?.slice(0, 7)); if (mo) { if (t.type === 'expense') mo.exp += t.amount; else if (t.type === 'income') mo.inc += t.amount; } }
+  for (const t of all) { const mo = byKey.get(t.date?.slice(0, 7)); if (mo) { if (t.type === 'expense') mo.exp += cost(t); else if (t.type === 'income') mo.inc += cost(t); } }
   S.trend = months;
 }
 
@@ -487,14 +490,16 @@ export function changeMonth(delta) { const d = new Date(S.month.y, S.month.m + d
 export async function loadAll() { return S.all; }
 export function freshAll() { return S.all; }
 
+/** Ile operacja naprawdę kosztowała (albo dała) po odjęciu zwrotów. */
+export const cost = (t) => (t.amount || 0) - (S.refunds.back.get(t.id) || S.refunds.of.get(t.id)?.amount || 0);
 export function totals(list) {
   let exp = 0, inc = 0;
-  for (const t of list) { if (t.type === 'income') inc += t.amount; else if (t.type === 'expense') exp += t.amount; }
+  for (const t of list) { if (t.type === 'income') inc += cost(t); else if (t.type === 'expense') exp += cost(t); }
   return { exp, inc, bal: inc - exp };
 }
 export function byCategory(list, type = 'expense') {
   const map = new Map();
-  for (const t of list) if (t.type === type) { const r = rootId(t.categoryId); map.set(r, (map.get(r) || 0) + t.amount); }
+  for (const t of list) if (t.type === type) { const r = rootId(t.categoryId); map.set(r, (map.get(r) || 0) + cost(t)); }
   return [...map.entries()].map(([id, sum]) => ({ cat: catById(id), id, sum })).sort((a, b) => b.sum - a.sum);
 }
 

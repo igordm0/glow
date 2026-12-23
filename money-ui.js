@@ -1,7 +1,7 @@
 // ===== Glow – Pieniądze: ekrany (zakładka Money i wszystko, co się z niej otwiera) =====
 import {
   S, esc, pad, todayISO, isoDate, addDays, daysInMonth, moneyNum, parseAmount, MONTHS, MON, WDAYS, fmtDay, longDay, dayName, dayDiff, n1, fmt1, hFmt, hrs, workShifts,
-  catById, rootId, rootCat, subsOf, isFixedCat, isTripCat, tripOn, totals, byCategory, registerView, registerPage, render, renderNow, setParams, openPage, back, go, onAction, setMonth, toast, handleDbError, userDoc, userCol, choose, ask, norm, hook,
+  catById, rootId, rootCat, subsOf, isFixedCat, isTripCat, tripOn, totals, byCategory, registerView, registerPage, render, renderNow, setParams, openPage, back, go, onAction, setMonth, toast, handleDbError, userDoc, userCol, choose, ask, norm, hook, cost,
 } from './core.js';
 import { setDoc, updateDoc, addDoc } from './fs.js';
 import { isPlannedCat } from './budget.js';
@@ -13,7 +13,7 @@ import {
 import { GROUPS, splitBar, limitTile, envRing, NEC, toRate, worthCard, mainYear, yearData, recYear } from './budget-ui.js';
 
 const { merchantKey, prettyName, recMonthly, isIncome, assetValue } = M;
-const sum = (l) => l.reduce((a, t) => a + (t.amount || 0), 0);
+const sum = (l) => l.reduce((a, t) => a + cost(t), 0);
 const mKey = (y = S.month.y, m = S.month.m) => `${y}-${pad(m + 1)}`;
 export const monthName = (key, short) => { const [y, m] = key.split('-').map(Number); return `${(short ? MON : MONTHS)[m - 1]}${y === new Date().getFullYear() ? '' : ` ${y}`}`; };
 export const monthYear = (key) => `${MONTHS[+key.slice(5) - 1]} ${key.slice(0, 4)}`;
@@ -37,9 +37,10 @@ const isXfer = (t) => t.type === 'transfer';
 export const txName = (t) => (isXfer(t) ? (t.kind === 'cash' ? esc(t.merchant || 'Gotówka') : 'Own Transfer') : esc(prettyName(t.merchant || t.note || catById(t.categoryId).name)));
 const xferTile = (t, cls) => tile(t.kind === 'cash' ? 'cash' : 'swap', COL.gray, cls);
 export function payRow(t, sub = 'cat') {
-  const inc = t.type === 'income' || (isXfer(t) && t.amountSign === '+');
+  const inc = t.type === 'income' || (isXfer(t) && t.amountSign === '+'), back = S.refunds.back.get(t.id) || 0, ref = S.refunds.of.get(t.id), left = cost(t);
   const s = sub === 'date' ? (dayDiff(t.date, todayISO()) < 2 ? dayName(t.date) : longDay(t.date)) : sub === 'none' ? '' : isXfer(t) ? esc(t.account || t.merchant || '') : esc(catById(t.categoryId).name);
-  return row({ t: txName(t), sub: s, v: `${inc ? '+' : ''}${zl(t.amount)}`, vcls: t.type === 'income' ? 'is-in' : '', lead: isXfer(t) ? xferTile(t) : catTile(t.categoryId), attrs: to('payment', { id: t.id }) });
+  const extra = back ? (left > 0 ? `${zl(back)} back` : 'Refunded') : ref ? 'Refund' : '';
+  return row({ t: txName(t), sub: [s, extra].filter(Boolean).join(', '), v: back ? (left > 0 ? zl(left) : `<s>${zl(t.amount)}</s>`) : `${inc ? '+' : ''}${zl(t.amount)}`, vcls: t.type === 'income' && !ref ? 'is-in' : '', lead: isXfer(t) ? xferTile(t) : catTile(t.categoryId), attrs: to('payment', { id: t.id }) });
 }
 const reviewList = () => { const seen = new Set(); return [...S.txCur, ...S.tx].filter((t) => t.needsReview && !t.importId && !seen.has(t.id) && seen.add(t.id)); };
 export const reviewCount = () => reviewList().length;
@@ -52,7 +53,7 @@ function outside(b) {
     if (t.type !== 'expense') return;
     const k = b.kinds.get(t.id), r = rootId(t.categoryId); if (!k || ((k === 'daily' || k === 'large') && inEnv.has(r))) return;
     const c = catById(t.categoryId), id = k === 'planned' && !rootCat(t.categoryId).fixed ? t.categoryId : r, key = `${id}|${k === 'planned' ? 'p' : ''}`;
-    const x = m.get(key) || { id: id || t.categoryId, name: catById(id).name || c.name, sum: 0, n: 0, planned: k === 'planned', trip: k === 'trip' }; x.sum += t.amount; x.n++; m.set(key, x);
+    const x = m.get(key) || { id: id || t.categoryId, name: catById(id).name || c.name, sum: 0, n: 0, planned: k === 'planned', trip: k === 'trip' }; x.sum += cost(t); x.n++; m.set(key, x);
   });
   return bySum(m);
 }
@@ -102,7 +103,7 @@ registerView('money', {
 function weekPts() {
   const key = mKey(), dim = daysInMonth(S.month.y, S.month.m), weeks = [], cur = M.isCurrentMonth(), td = new Date().getDate();
   for (let d = 1; d <= dim; d++) { if (d === 1 || new Date(`${key}-${pad(d)}T12:00:00`).getDay() === 1) weeks.push({ a: d, b: d, v: 0 }); weeks[weeks.length - 1].b = d; }
-  S.tx.forEach((t) => { if (t.type === 'expense') { const d = +t.date.slice(8), w = weeks.find((x) => d >= x.a && d <= x.b); if (w) w.v += t.amount; } });
+  S.tx.forEach((t) => { if (t.type === 'expense') { const d = +t.date.slice(8), w = weeks.find((x) => d >= x.a && d <= x.b); if (w) w.v += cost(t); } });
   return weeks.map((w) => { const l = w.a === w.b ? `${w.a}` : `${w.a}–${w.b}`; return { v: w.v, l, full: `${l} ${MONTHS[S.month.m]}`, on: cur ? td >= w.a && td <= w.b : true }; });
 }
 registerPage('month', {
@@ -142,7 +143,7 @@ registerPage('category', {
     const counts = (t) => { const k = M.kindOf(t); return k === 'daily' || k === 'large'; }, main = e ? mine.filter(counts) : mine, extra = e ? now.filter((t) => !counts(t)) : [], spent = e ? e.spent : sum(now);
     const months = lastMonths(6), pts = months.map((k) => ({ v: sum(main.filter((t) => t.date.startsWith(k))), l: MON[+k.slice(5) - 1], full: monthYear(k), on: k === key })), nowM = M.ym(new Date());
     const full = pts.filter((p, i) => p.v && months[i] !== nowM), avg = full.length ? full.reduce((a, p) => a + p.v, 0) / full.length : 0;
-    const group = (l, keyOf, nameOf) => { const m = new Map(); l.forEach((t) => { const k = keyOf(t); const g = m.get(k) || { k, name: nameOf(t), sum: 0, n: 0 }; g.sum += t.amount; g.n++; m.set(k, g); }); return bySum(m); };
+    const group = (l, keyOf, nameOf) => { const m = new Map(); l.forEach((t) => { const k = keyOf(t); const g = m.get(k) || { k, name: nameOf(t), sum: 0, n: 0 }; g.sum += cost(t); g.n++; m.set(k, g); }); return bySum(m); };
     const inLim = e ? now.filter(counts) : now, subs = root && ids.size > 1 ? group(inLim, (t) => t.categoryId, (t) => (t.categoryId === id ? 'Ogólnie' : catById(t.categoryId).name)) : [];
     const places = group(inLim, (t) => merchantKey(t.merchant || t.note || '') || '?', (t) => prettyName(t.merchant || t.note || cat.name)).filter((g) => g.k !== '?').slice(0, 5);
     const LIST = 8, noLim = !inc && !cat.none && !rootCat(id).fixed && !isTripCat(id), offNow = isPlannedCat(cat, rootCat(id));
@@ -177,6 +178,7 @@ registerPage('payment', {
     const key = t.date.slice(0, 7), months = lastMonths(6, key), pts = months.map((m) => ({ v: sum(same.filter((q) => q.date.startsWith(m))), l: MON[+m.slice(5) - 1], full: monthYear(m), on: m === key }));
     const inM = same.filter((q) => q.date.startsWith(key)), older = same.filter((q) => q.id !== t.id && q.date <= t.date).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 3);
     const pair = t.needsReview && (S.all || []).find((q) => q.id === t.reviewWith);
+    const back = S.refunds.back.get(id) || 0, ref = S.refunds.of.get(id), refTx = ref && M.findTx(ref.id), froms = back ? (S.all || []).filter((q) => S.refunds.of.get(q.id)?.id === id) : [];
     return `<div class="pay-hero">${x ? xferTile(t, 'xl') : catTile(t.categoryId, 'xl')}<h2>${txName(t)}</h2>${big(`${inc ? '+' : ''}${moneyNum(t.amount)}`, 'zł', `x44 ${inc ? 'is-in' : ''}`)}<p>${dayName(t.date)}${time}</p></div>
       ${t.needsReview ? card(`<div class="pad rv"><b>Is this the same payment?</b><p>${pair ? `${esc(prettyName(pair.merchant || pair.note || ''))}, ${zl(pair.amount)}, ${longDay(pair.date)}${pair.importId ? ', from the bank' : ''}` : 'It looks like one from your bank statement.'}</p><div class="btns"><button class="btn-fill"${act('review', { id: t.importId && pair ? pair.id : t.id, same: true })}>Same</button><button class="btn-soft"${act('review', { id: t.importId && pair ? pair.id : t.id, same: false })}>Separate</button></div></div>`) : ''}
       ${list([
@@ -187,6 +189,8 @@ registerPage('payment', {
         row({ t: 'Source', v: t.importId && t.source !== 'import' ? 'Bank and Apple Pay' : SRC[t.source] || 'Bank statement' }),
         !x && row({ t: 'Status', v: t.needsReview ? 'Needs review' : t.importId || t.source === 'import' ? 'Confirmed by bank' : 'Waiting for bank' }),
       ])}
+      ${back ? list([...froms.map((q) => row({ t: `Money back, ${esc(prettyName(q.merchant || q.note || ''))}`, sub: longDay(q.date), v: `+${zl(S.refunds.of.get(q.id).amount)}`, vcls: 'is-in', lead: tile('swap', COL.green), attrs: to('payment', { id: q.id }) })), row({ t: '<b>Real cost</b>', v: `<b>${zl(cost(t))}</b>`, vcls: 'ink' })]) : ''}
+      ${inc ? list([row({ t: 'Money back for', v: refTx ? txName(refTx) : 'Nothing', attrs: act('refundPick', { id }), chev: true })]) + note(refTx ? `${zl(ref.amount)} is taken off that payment, so it no longer counts as spent or as income.` : 'A refund, or friends paying you back? Pick the payment and your limits will count only your share.') : ''}
       ${x ? list([row({ t: 'Count as an expense or income', attrs: act('editTx', { id }), cls: 'is-link', chev: false })]) + note('Transfers between your own accounts and cash don’t count as spending.')
         : inc ? (noteT ? list([row({ t: 'Note', v: esc(noteT) })]) : '')
           : list([
@@ -571,23 +575,23 @@ registerPage('reports', {
     const top0 = `<div class="under-title">${pick}</div>${custom}`;
     if (!per.months.length) return `${top0}${empty('chart', 'No Payments', 'Nothing in this period.')}`;
     const W = S.all.filter((t) => t.date >= per.from && t.date <= per.to), days = dayDiff(per.from, per.to) + 1, nM = per.byMonth ? Math.max(1, per.months.length) : Math.max(days / 30.44, 1 / 30.44);
-    const exp = W.filter((t) => t.type === 'expense'), inc = W.filter((t) => t.type === 'income'), E = sum(exp), I = sum(inc), saved = I - E;
+    const exp = W.filter((t) => t.type === 'expense' && cost(t) > 0), inc = W.filter((t) => t.type === 'income' && cost(t) > 0), E = sum(exp), I = sum(inc), saved = I - E;
     const fx = sum(exp.filter((t) => isFixedCat(t.categoryId))), tr = sum(exp.filter((t) => isTripCat(t.categoryId))), BIG = 100000;
-    const cats = new Map(); exp.forEach((t) => { const id = rootId(t.categoryId), c = cats.get(id) || { id, sum: 0 }; c.sum += t.amount; cats.set(id, c); });
+    const cats = new Map(); exp.forEach((t) => { const id = rootId(t.categoryId), c = cats.get(id) || { id, sum: 0 }; c.sum += cost(t); cats.set(id, c); });
     const catL = bySum(cats);
     const months = per.months.map((m) => ({ m, e: sum(exp.filter((t) => t.date.startsWith(m))), i: sum(inc.filter((t) => t.date.startsWith(m))) }));
-    const mer = new Map(); exp.forEach((t) => { const raw = prettyName((t.merchant || t.note || catById(t.categoryId).name).replace(/^(https?:\/\/)?(www\.)?/i, '').replace(/\s+[A-Z]?\d[\w.]*$/, '').replace(/\*.*$/, '').trim()); let k = merchantKey(t.merchant || raw) || raw; if (k === 'csgofloat') k = 'csfloat'; const g = mer.get(k) || { k, name: NICE[k] || raw, sum: 0, n: 0 }; g.sum += t.amount; g.n++; mer.set(k, g); });
-    const places = bySum(mer).slice(0, 8), often = [...mer.values()].sort((a, b) => b.n - a.n).slice(0, 5), biggest = [...exp].sort((a, b) => b.amount - a.amount).slice(0, 5), small = exp.filter((t) => t.amount < 3000);
-    const wd = [0, 0, 0, 0, 0, 0, 0]; exp.filter((t) => t.amount <= BIG).forEach((t) => { wd[new Date(t.date + 'T12:00:00').getDay()] += t.amount; });
+    const mer = new Map(); exp.forEach((t) => { const raw = prettyName((t.merchant || t.note || catById(t.categoryId).name).replace(/^(https?:\/\/)?(www\.)?/i, '').replace(/\s+[A-Z]?\d[\w.]*$/, '').replace(/\*.*$/, '').trim()); let k = merchantKey(t.merchant || raw) || raw; if (k === 'csgofloat') k = 'csfloat'; const g = mer.get(k) || { k, name: NICE[k] || raw, sum: 0, n: 0 }; g.sum += cost(t); g.n++; mer.set(k, g); });
+    const places = bySum(mer).slice(0, 8), often = [...mer.values()].sort((a, b) => b.n - a.n).slice(0, 5), biggest = [...exp].sort((a, b) => cost(b) - cost(a)).slice(0, 5), small = exp.filter((t) => cost(t) < 3000);
+    const wd = [0, 0, 0, 0, 0, 0, 0]; exp.filter((t) => cost(t) <= BIG).forEach((t) => { wd[new Date(t.date + 'T12:00:00').getDay()] += cost(t); });
     const topWd = wd.indexOf(Math.max(...wd)), dear = [...months].sort((a, b) => b.e - a.e)[0], cheap = [...months].filter((x) => x.e).sort((a, b) => a.e - b.e)[0];
     const rate = S.payRate || 3150, work = per.months.map((m) => ({ m, h: hrs(workShifts(m)) })).filter((x) => x.h > 0), wh = work.reduce((s, x) => s + x.h, 0);
-    const incC = new Map(); inc.forEach((t) => { const c = incC.get(t.categoryId) || { id: t.categoryId, sum: 0 }; c.sum += t.amount; incC.set(t.categoryId, c); });
+    const incC = new Map(); inc.forEach((t) => { const c = incC.get(t.categoryId) || { id: t.categoryId, sum: 0 }; c.sum += cost(t); incC.set(t.categoryId, c); });
     return `${top0}
       ${card(`<div class="pad"><div class="ro"><span class="ro-l">${per.byMonth ? 'Spent per month' : `Spent in ${n1(days, 'day')}`}</span>${big(mr(per.byMonth ? E / nM : E), 'zł', 'x34')}<span class="ro-s">${fmtDay(per.from)} – ${fmtDay(per.to)}</span></div>
         ${stats([['Income', zr(I)], ['Spent', zr(E)], [saved >= 0 ? 'Saved' : 'Over income', zr(Math.abs(saved)), saved >= 0 ? 'is-in' : 'is-warn'], ['Saving rate', `${I ? Math.round((saved / I) * 100) : 0}%`]])}</div>`)}
       ${months.length > 1 ? card(`<div class="pad">${chart({ pts: months.map((x) => ({ v: x.e, l: MON[+x.m.slice(5) - 1][0], full: monthYear(x.m), s: `Income ${zr(x.i)}, <span class="${tone(x.i - x.e)}">${signedZl(x.i - x.e, true)}</span>`, on: true })), color: COL.green, h: 140, head: { l: 'Month by month', big: big(mr(E), 'zł'), s: 'Touch a bar for details' }, big: (v) => big(mr(v), 'zł') })}</div>`) : ''}
       ${sec('Categories')}${list(catL.map((c) => row({ t: esc(catById(c.id).name), sub: `${Math.max(1, Math.round((c.sum / E) * 100))}%${per.byMonth ? `, ${zr(c.sum / nM)} a month` : ''}`, v: zr(c.sum), lead: catTile(c.id), attrs: to('category', { id: c.id }) })))}
-      ${list([row({ t: 'Everyday', v: zr(E - fx - tr) }), row({ t: 'Fixed', v: zr(fx) }), tr && row({ t: 'Trips', v: zr(tr) }), row({ t: 'Without big purchases', sub: 'Over 1 000 zł each', v: `${zr(sum(exp.filter((t) => t.amount <= BIG)) / nM)} / month` })])}
+      ${list([row({ t: 'Everyday', v: zr(E - fx - tr) }), row({ t: 'Fixed', v: zr(fx) }), tr && row({ t: 'Trips', v: zr(tr) }), row({ t: 'Without big purchases', sub: 'Over 1 000 zł each', v: `${zr(sum(exp.filter((t) => cost(t) <= BIG)) / nM)} / month` })])}
       ${sec('Where It Goes')}${list(places.map((g) => row({ t: esc(g.name), sub: n1(g.n, 'payment'), v: zr(g.sum), attrs: to('merchant', { key: g.k }) })))}
       ${sec('Most Often')}${list(often.map((g) => row({ t: esc(g.name), sub: `About ${zr(g.sum / g.n)} each`, v: `${g.n}×`, attrs: to('merchant', { key: g.k }) })))}
       ${sec('Largest Payments')}${list(biggest.map((t) => payRow(t, 'date')))}
@@ -649,6 +653,15 @@ onAction('rate', async ({ id }) => {
   if (!v) return;
   t.necessity = v; renderNow();
   updateDoc(userDoc('transactions', id), { necessity: v }).catch(handleDbError);
+});
+/** Wpływ, który zwraca część zakupu: przelew od znajomych, zwrot ze sklepu o innej nazwie. */
+onAction('refundPick', async ({ id }) => {
+  const t = M.findTx(id); if (!t) return;
+  const now = S.refunds.of.get(id)?.id, from = addDays(t.date, -60), to2 = addDays(t.date, 14);
+  const l = (S.all || []).filter((q) => q.type === 'expense' && q.date >= from && q.date <= to2 && (q.id === now || cost(q) >= t.amount)).sort((a, b) => (b.id === now) - (a.id === now) || Math.abs(dayDiff(a.date, t.date)) - Math.abs(dayDiff(b.date, t.date)) || cost(b) - cost(a)).slice(0, 8);
+  const v = await choose({ title: 'Money back for', text: l.length ? '' : 'No payment big enough in the last 60 days.', items: [...l.map((q) => ({ label: `${prettyName(q.merchant || q.note || catById(q.categoryId).name)}, ${zl(q.amount)}, ${fmtDay(q.date)}`, value: q.id, on: q.id === now })), ...(now ? [{ label: 'Nothing', value: 'none' }] : [])] });
+  if (!v || v === now) return;
+  updateDoc(userDoc('transactions', id), { refundOf: v }).then(() => { M.budgetDirty(); toast(v === 'none' ? 'Counts as income' : 'Taken off that payment'); }).catch(handleDbError);
 });
 onAction('review', async ({ id, same }) => { await M.resolveReview(id, same); });
 onAction('editCat', ({ id }) => M.openCatSheet(S.cats.find((c) => c.id === id)));

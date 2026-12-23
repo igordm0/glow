@@ -1,7 +1,7 @@
 // ===== Glow – Summary: najważniejsze liczby dnia, każda karta otwiera szczegóły =====
 import {
   S, esc, todayISO, addDays, dowOf, WDAYS, WD, MONTHS, fmtDay, n1, fmt1, registerView, onAction, initials, bodyGoals, shiftOn, isOffDay, workShifts,
-  tripOn, dayDiff,
+  tripOn, dayDiff, cost,
 } from './core.js';
 import { openTasks, tasksForDay, shiftStatus, shiftShort, mondayOf } from './week.js';
 import { statementDue, cashNow, investNow } from './money.js';
@@ -11,7 +11,7 @@ import { openSummary, pendingSummary } from './insights.js';
 import { weightInfo, gymDays, lastSleep } from './body.js';
 import { COL, tile, mr, zr, zl, signedZl, tone, to, act, big, hmBig, row, list, card, bar, hcard, head, spark, svg as icon, CHEV as CHEVs } from './ui.js';
 
-const sum = (l) => l.reduce((s, t) => s + t.amount, 0);
+const sum = (l) => l.reduce((s, t) => s + cost(t), 0);
 const todayTx = () => S.txCur.filter((t) => t.date === todayISO() && t.type === 'expense').sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 export const worthPoints = () => (S.networth || []).filter((h) => h.total).map((h) => ({ date: h.date, v: h.total }));
 

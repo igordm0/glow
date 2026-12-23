@@ -3,7 +3,7 @@
 import {
   S, $, pad, isoDate, todayISO, addDays as addDaysCore, daysInMonth, esc, moneyNum, money, parseAmount, n1,
   catById, userCol, userDoc, toast, handleDbError, showSheet, hideSheets, render, go, back, openPage, topPage, ask, hook, setMonth, loadAll, freshAll,
-  COLORS, APP_VERSION, haptic, rootId, rootCat, subsOf, catLabel, isFixedCat, isTripCat, tripOn, tripCategoryFor,
+  COLORS, APP_VERSION, haptic, rootId, rootCat, subsOf, catLabel, isFixedCat, isTripCat, tripOn, tripCategoryFor, cost,
 } from './core.js';
 import { db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, serverTimestamp, writeBatch } from './fs.js';
 import { parseBankFile, guessCategory, merchantKey } from './importer.js';
@@ -490,9 +490,9 @@ function averagesNow() {
   for (let i = 6; i >= 1; i--) months.push(ym(new Date(n.getFullYear(), n.getMonth() - i, 1)));
   const set = new Set(months), byCat = new Map();
   (S.all || []).forEach((t) => {
-    if (t.type !== 'expense' || !set.has(t.date.slice(0, 7)) || t.amount > 100000) return;
+    if (t.type !== 'expense' || !set.has(t.date.slice(0, 7)) || cost(t) > 100000) return;
     const k = kindOf(t); if (k !== 'daily' && k !== 'large') return;
-    const rid = rootId(t.categoryId); byCat.set(rid, (byCat.get(rid) || 0) + t.amount);
+    const rid = rootId(t.categoryId); byCat.set(rid, (byCat.get(rid) || 0) + cost(t));
   });
   // gdy historia jest krótsza niż 6 miesięcy, dziel przez tyle miesięcy, ile jest danych
   const have = Math.max(1, months.filter((m) => (S.all || []).some((t) => t.type === 'expense' && t.date.startsWith(m))).length);
@@ -503,7 +503,7 @@ function averagesNow() {
   S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP && S.plan.targets?.[c.id] > 0 && !rows.some((r) => r.id === c.id))
     .forEach((cat) => rows.push({ cat, id: cat.id, avg: 0, essential: ESSENTIAL_CATS.includes(cat.name), suggested: S.plan.targets[cat.id] }));
   const inc = (S.all || []).filter((t) => t.type === 'income' && set.has(t.date.slice(0, 7)));
-  return { months, rows, total: rows.reduce((s, r) => s + r.avg, 0), income: Math.round(inc.reduce((s, t) => s + t.amount, 0) / have) };
+  return { months, rows, total: rows.reduce((s, r) => s + r.avg, 0), income: Math.round(inc.reduce((s, t) => s + cost(t), 0) / have) };
 }
 
 // Symulacja gotówki: scenariusz bazowy (jak dotąd) i z Twoimi cięciami
@@ -679,7 +679,7 @@ function goalPresets() {
 /** Średnio miesięcznie na Przyjemności (3 pełne miesiące) – do „szybciej, gdyby…”. */
 function funMonthly() {
   const n = new Date(), keys = [1, 2, 3].map((i) => ym(new Date(n.getFullYear(), n.getMonth() - i, 1)));
-  const tot = (S.all || []).filter((t) => t.type === 'expense' && keys.includes(t.date.slice(0, 7)) && rootCat(t.categoryId).name === 'Przyjemności').reduce((a, t) => a + (t.amount || 0), 0);
+  const tot = (S.all || []).filter((t) => t.type === 'expense' && keys.includes(t.date.slice(0, 7)) && rootCat(t.categoryId).name === 'Przyjemności').reduce((a, t) => a + cost(t), 0);
   return tot / 3;
 }
 /** Krótko na Przeglądzie: postęp celów (szczegóły i terminy w Planie). */

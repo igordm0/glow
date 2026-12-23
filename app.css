@@ -36,7 +36,7 @@ b { font-weight: 600; }
 .hidden { display: none !important; }
 .is-in { color: var(--in) !important; }
 .is-warn { color: var(--red) !important; }
-.dim { color: var(--label2); }
+.dim, s { color: var(--label2); }
 
 /* ---------- Start i logowanie ---------- */
 .splash { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 100; }
@@ -247,7 +247,7 @@ button.card.hc:active { transform: scale(.975); }
 .p-buy .amount-row { padding: 0 0 4px; } .chips-row { display: flex; flex-wrap: wrap; gap: 8px; } #buy-out { display: flex; flex-direction: column; gap: 12px; } .center-t { text-align: center; padding: 18px 28px; }
 .verdict { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 22px 24px 24px; } .v-ic { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--c); color: #FFFFFF; } .verdict h2 { margin-top: 12px; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.03em; } .verdict p { margin-top: 4px; line-height: 22px; color: var(--label2); }
 .p-buy .sub { display: flex; flex-wrap: wrap; row-gap: 2px; font-size: 13px; }
-.rate-c { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 12px 4px; animation: rateIn .28s cubic-bezier(.32, .72, 0, 1); } @keyframes rateIn { from { opacity: 0; transform: translateX(40px); } } .rate-n { font-size: 13px; line-height: 17px; color: var(--label2); margin-bottom: 14px; } .rate-c h2 { margin-top: 12px; font-size: 22px; line-height: 28px; font-weight: 600; } .rate-c p { font-size: 15px; line-height: 20px; color: var(--label2); }
+.rate-c { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 12px 4px; animation: rateIn .28s cubic-bezier(.32, .72, 0, 1); } @keyframes rateIn { from { opacity: 0; transform: translateY(14px) scale(.98); } } .rate-n { font-size: 13px; line-height: 17px; color: var(--label2); margin-bottom: 14px; } .rate-c h2 { margin-top: 12px; font-size: 22px; line-height: 28px; font-weight: 600; } .rate-c p { font-size: 15px; line-height: 20px; color: var(--label2); }
 .rate-b { display: grid; gap: 8px; } .rate-b button { display: flex; align-items: center; justify-content: center; gap: 10px; height: 52px; border-radius: 26px; background: var(--card); font-weight: 600; } .rate-b i { width: 14px; height: 14px; border-radius: 50%; } .rate-b button:active { background: var(--press); transform: scale(.985); }
 .split-l { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin-top: 14px; } .split-l span { display: grid; grid-template-columns: 9px 1fr; align-items: center; column-gap: 7px; font-size: 13px; line-height: 17px; color: var(--label2); } .split-l i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); } .split-l b { grid-column: 2; font-size: 15px; line-height: 20px; color: var(--label); font-variant-numeric: tabular-nums; }
 .arrows button:disabled { opacity: .3; }

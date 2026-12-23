@@ -1,7 +1,7 @@
 // ===== Glow – Calendar: kalendarz, dzień, zadania, praca w DSC =====
 import {
   S, $, $$, esc, pad, todayISO, addDays, dayDiff, dowOf, MONTHS, WDAYS, WD, fmtDay, longDay, dayName, n1, fmt, fmt1, registerView, registerPage, onAction, setParams, render, renderNow, userCol, userDoc, toast, handleDbError,
-  showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount,
+  showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount, cost,
 } from './core.js';
 import { addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from './fs.js';
 import { mutateDay } from './body.js';
@@ -173,7 +173,7 @@ onAction('paste', () => openPasteSheet());
 
 // ---------- Kalendarz ----------
 const dayTx = (d) => (S.all || S.txCur || []).filter((t) => t.date === d && t.type !== 'transfer');
-const daySpent = (d) => dayTx(d).filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+const daySpent = (d) => dayTx(d).filter((t) => t.type === 'expense').reduce((a, t) => a + cost(t), 0);
 const trained = (d) => !!(d?.workouts?.length || d?.gymVisits?.length);
 const eventsOn = (d) => S.events.filter((e) => e.date === d);
 const tasksOn = (d) => S.tasks.filter((t) => (t.status === 'open' ? t.due === d || (d === todayISO() && t.due && t.due < d) : t.doneDate === d && t.due)).sort((a, b) => (a.status === b.status ? (a.time || '99').localeCompare(b.time || '99') : a.status === 'open' ? -1 : 1));

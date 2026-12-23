@@ -1,6 +1,6 @@
 // ===== Glow – budżet i decyzje: Today's Budget, grupy wydatków, Can I Buy It?, lista „poczekaj”, rok, ocenianie =====
 import {
-  S, esc, todayISO, addDays, dayDiff, parseAmount, moneyNum, MONTHS, MON, WDAYS, dowOf, fmtDay, longDay, dayName, n1, fmt1, catById, rootId, rootCat, subsOf, isTripCat, registerPage, render, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, topPage, setParams,
+  S, esc, todayISO, addDays, dayDiff, parseAmount, moneyNum, MONTHS, MON, WDAYS, dowOf, fmtDay, longDay, dayName, n1, fmt1, catById, rootId, rootCat, subsOf, isTripCat, registerPage, render, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, topPage, setParams, cost,
 } from './core.js';
 import { setDoc, updateDoc } from './fs.js';
 import * as M from './money.js';
@@ -8,7 +8,7 @@ import { planNumbers, goalInfo, payRow, withCurrentMonth, monthYear, txName } fr
 import { judge } from './budget.js';
 import { COL, tile, catTile, catColor, catIcon, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, stats, chart, onChange, svg, CHEV } from './ui.js';
 
-const sum = (l) => l.reduce((a, t) => a + (t.amount || 0), 0);
+const sum = (l) => l.reduce((a, t) => a + cost(t), 0);
 export const LARGE_C = '#F08C00';
 /** Grupy, na które dzieli się każdy miesiąc. Razem dają całość wydatków. */
 export const GROUPS = [
@@ -59,11 +59,11 @@ registerPage('budget', {
 
 // ---------- Jedna grupa wydatków w miesiącu ----------
 registerPage('group', {
-  title: ({ k }) => GROUPS.find((g) => g[0] === k)[1],
+  title: ({ k }) => GROUPS.find((g) => g[0] === k)?.[1] || 'Payments',
   render({ k }) {
-    const key = `${S.month.y}-${String(S.month.m + 1).padStart(2, '0')}`, b = M.budgetFor(key), g = GROUPS.find((x) => x[0] === k); if (!b) return '';
-    const ids = new Set(b.buckets[k].ids), tx = S.tx.filter((t) => ids.has(t.id)).sort((a, c) => (k === 'large' ? c.amount - a.amount : a.date < c.date ? 1 : -1));
-    const cats = new Map(); tx.forEach((t) => { const id = k === 'planned' ? t.categoryId : rootId(t.categoryId), x = cats.get(id) || { id, sum: 0, n: 0 }; x.sum += t.amount; x.n++; cats.set(id, x); });
+    const key = `${S.month.y}-${String(S.month.m + 1).padStart(2, '0')}`, b = M.budgetFor(key), g = GROUPS.find((x) => x[0] === k); if (!b || !g) return empty('cart', 'Nothing Here', '');
+    const ids = new Set(b.buckets[k].ids), tx = S.tx.filter((t) => ids.has(t.id)).sort((a, c) => (k === 'large' ? cost(c) - cost(a) : a.date < c.date ? 1 : -1));
+    const cats = new Map(); tx.forEach((t) => { const id = k === 'planned' ? t.categoryId : rootId(t.categoryId), x = cats.get(id) || { id, sum: 0, n: 0 }; x.sum += cost(t); x.n++; cats.set(id, x); });
     const months = Array.from({ length: 6 }, (_, i) => M.ym(new Date(S.month.y, S.month.m - 5 + i, 1)));
     const pts = months.map((m) => { const x = M.budgetFor(m); return { v: x.buckets[k].sum, l: MON[+m.slice(5) - 1], full: monthYear(m), s: n1(x.buckets[k].n, 'payment'), on: m === key }; });
     return `${card(`<div class="pad">${chart({ pts, color: g[2], h: 130, head: { l: MONTHS[S.month.m], big: big(mr(b.buckets[k].sum), 'zł', 'x34'), s: n1(b.buckets[k].n, 'payment') }, big: (v) => big(mr(v), 'zł', 'x34') })}</div>`)}${note(g[4])}
@@ -75,7 +75,7 @@ onChange('txLimit', (on, el) => { const t = M.findTx(el.dataset.id); if (!t) ret
 onChange('catLimit', (on, el) => { const c = S.cats.find((x) => x.id === el.dataset.id); if (!c) return; c.noLimit = !on; M.budgetDirty(); renderNow(); updateDoc(userDoc('categories', c.id), { noLimit: !on }).catch(handleDbError); });
 
 // ---------- Can I Buy It? ----------
-const BUY = { price: '', name: '', cat: null };
+const BUY = { price: '', name: '', cat: null, wish: null }; // wish = wracamy do rzeczy z listy, znika z niej dopiero po decyzji
 const saveWishes = (items) => { S.wishes = items; renderNow(); return setDoc(userDoc('meta', 'wishlist'), { items, at: new Date().toISOString() }).catch(handleDbError); };
 /** Wszystko, co mówi, czy zakup ma sens: limit, gotówka po rachunkach, najgorszy moment roku, cel, godziny pracy. */
 export function buyFacts(price, cat) {
@@ -114,7 +114,7 @@ function buyResult() {
       row({ t: 'Cash after bills', v: zr(f.after - price), vcls: f.after - price < 0 ? 'is-warn' : '', lead: tile('bank', COL.gray) }),
       f.low.m && row({ t: 'Lowest cash ahead', sub: monthYear(f.low.m), v: zr(f.low.v - price), vcls: f.low.v - price < 0 ? 'is-warn' : '', lead: tile('trend', COL.blue), attrs: to('forecast') }),
     ])}
-    <div class="btns"><button class="btn-fill"${act('wishWait')}>Wait 7 Days</button><button class="btn-soft"${act('wishSkip')}>Not Buying</button></div>
+    <div class="btns"><button class="${f.verdict.v === 'yes' ? 'btn-soft' : 'btn-fill'}"${act('wishWait')}>Wait 7 Days</button><button class="btn-soft"${act('wishSkip')}>Not Buying</button></div>
     ${note('Paid with Apple Pay? The payment shows up by itself, you don’t need to add it.')}`;
 }
 const buyCats = () => S.cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && !isTripCat(c.id));
@@ -136,12 +136,12 @@ registerPage('buy', {
   },
 });
 onAction('buyCat', ({ id }) => { BUY.cat = id; renderNow(); });
-export const openBuy = () => { Object.assign(BUY, { price: '', name: '' }); openPage('buy'); };
+export const openBuy = () => { Object.assign(BUY, { price: '', name: '', wish: null }); openPage('buy'); };
 onAction('buyNew', openBuy);
 const addWish = (status) => {
   const price = parseAmount(BUY.price), today = todayISO(); if (!price) return;
   const item = { id: Math.random().toString(36).slice(2, 10), name: BUY.name.trim() || 'Zakup', price, cat: BUY.cat, at: today, until: status === 'wait' ? addDays(today, 7) : null, status, ...(status === 'skip' ? { doneAt: today } : {}) };
-  Object.assign(BUY, { price: '', name: '' }); saveWishes([item, ...S.wishes]); back();
+  const old = BUY.wish; Object.assign(BUY, { price: '', name: '', wish: null }); saveWishes([item, ...S.wishes.filter((x) => x.id !== old)]); back();
   toast(status === 'wait' ? `Ask yourself again on ${longDay(item.until)}` : `${zr(price)} stays with you`);
 };
 onAction('wishWait', () => addWish('wait'));
@@ -162,7 +162,7 @@ onAction('wish', async ({ id }) => {
   const w = S.wishes.find((x) => x.id === id); if (!w) return;
   const v = await choose({ title: w.name, text: zl(w.price), items: w.status === 'wait' ? [{ label: 'Check Again', value: 'check' }, { label: 'Not Buying', value: 'skip' }, { label: 'I Bought It', value: 'bought' }, { label: 'Delete', value: 'del', danger: true }] : [{ label: 'Check Again', value: 'check' }, { label: 'Delete', value: 'del', danger: true }] });
   if (!v) return;
-  if (v === 'check') { Object.assign(BUY, { price: moneyNum(w.price).replace(/\s/g, '').replace(',00', ''), name: w.name, cat: w.cat }); S.wishes = S.wishes.filter((x) => x.id !== id); saveWishes(S.wishes); openPage('buy'); return; }
+  if (v === 'check') { Object.assign(BUY, { price: moneyNum(w.price).replace(/\s/g, '').replace(',00', ''), name: w.name, cat: w.cat, wish: w.id }); openPage('buy'); return; }
   if (v === 'skip') toast(`${zr(w.price)} stays with you`);
   saveWishes(v === 'skip' ? S.wishes.map((x) => (x.id === id ? { ...x, status: 'skip', doneAt: todayISO() } : x)) : S.wishes.filter((x) => x.id !== id));
 });
@@ -170,8 +170,8 @@ onAction('wish', async ({ id }) => {
 // ---------- Rok ----------
 /** Od połowy grudnia pokazujemy już następny rok. */
 export const mainYear = () => { const t = todayISO(); return +t.slice(0, 4) + (t.slice(5) >= '12-15' ? 1 : 0); };
-/** Wydatek zaliczony do innego roku: przełącznik przy opłacie jednorazowej. Aparat dolny Igor liczy jako koszt 2026 roku. */
-const recYear = (r) => r.forYear ?? (r.id === 'aparat_dolny' ? 2026 : null);
+/** Wydatek zaliczony do innego roku niż rok płatności: przełącznik przy opłacie jednorazowej. */
+const recYear = (r) => r.forYear || null;
 export function yearData(y) {
   const today = todayISO(), other = new Set(S.recurring.filter((r) => recYear(r) && recYear(r) !== y).map((r) => r.id)), moved = [];
   const months = Array.from({ length: 12 }, (_, i) => {
@@ -211,8 +211,8 @@ export { recYear };
 export const NEC = { 5: ['Konieczny', '#34C759'], 4: ['Potrzebny', '#8CCB3F'], 3: ['W porządku', '#F0AD00'], 2: ['Zachcianka', '#FF7A00'], 1: ['Zbędny', '#FF3B30'] };
 const RT = { skip: new Set(), last: null };
 /** Nieocenione wydatki z ostatnich 45 dni, od największych; stałych opłat nie oceniamy. */
-export const toRate = () => { const from = addDays(todayISO(), -45); return (S.all || []).filter((t) => t.type === 'expense' && !t.necessity && t.date >= from && t.amount >= 500 && !t.needsReview && M.kindOf(t) !== 'planned').sort((a, b) => b.amount - a.amount); };
-export function worthParts(list) { const by = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 }; list.forEach((t) => { by[NEC[t.necessity] ? t.necessity : 0] += t.amount; }); return by; }
+export const toRate = () => { const from = addDays(todayISO(), -45); return (S.all || []).filter((t) => t.type === 'expense' && !t.necessity && t.date >= from && cost(t) >= 500 && !t.needsReview && M.kindOf(t) !== 'planned').sort((a, b) => cost(b) - cost(a)); };
+export function worthParts(list) { const by = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 }; list.forEach((t) => { by[NEC[t.necessity] ? t.necessity : 0] += cost(t); }); return by; }
 export function worthCard(txs, title) {
   const by = worthParts(txs), rated = [5, 4, 3, 2, 1].reduce((s, k) => s + by[k], 0); if (!rated) return '';
   return card(`<div class="pad"><div class="ro"><span class="ro-l">${title}</span>${big(mr(by[2] + by[1]), 'zł')}<span class="ro-s">on zachcianki and zbędne, ${Math.round(((by[2] + by[1]) / rated) * 100)}% of what you rated</span></div>${splitBar([5, 4, 3, 2, 1].map((k) => ({ v: by[k], c: NEC[k][1] })), 'fat')}<div class="split-l">${[5, 4, 3, 2, 1].filter((k) => by[k]).map((k) => `<span style="--c:${NEC[k][1]}"><i></i>${NEC[k][0]}<b>${zr(by[k])}</b></span>`).join('')}</div></div>`);
@@ -224,7 +224,7 @@ registerPage('rateall', {
     if (!S.all) return '<p class="ch-empty">Loading…</p>';
     const all = toRate(), q = all.filter((t) => !RT.skip.has(t.id)), t = q[0], mon = S.txCur.filter((x) => x.type === 'expense' && M.kindOf(x) !== 'planned');
     const c = t && catById(t.categoryId), rootN = t && rootCat(t.categoryId).name;
-    return `${t ? `<div class="rate-c"><span class="rate-n">${n1(q.length, 'payment')} left, ${zr(sum(q))}</span>${catTile(t.categoryId, 'xl')}<h2>${txName(t)}</h2>${big(moneyNum(t.amount), 'zł', 'x44')}<p>${dayName(t.date)}<br>${esc(c.parentId ? `${rootN}, ${c.name}` : c.name)}${t.note && t.note !== t.merchant ? `<br>${esc(t.note)}` : ''}</p></div>
+    return `${t ? `<div class="rate-c"><span class="rate-n">${n1(q.length, 'payment')} left, ${zr(sum(q))}</span>${catTile(t.categoryId, 'xl')}<h2>${txName(t)}</h2>${big(moneyNum(cost(t)), 'zł', 'x44')}<p>${dayName(t.date)}<br>${esc(c.parentId ? `${rootN}, ${c.name}` : c.name)}${t.note && t.note !== t.merchant ? `<br>${esc(t.note)}` : ''}</p></div>
       <div class="rate-b">${[5, 4, 3, 2, 1].map((k) => `<button${act('rateOne', { id: t.id, k })}><i style="background:${NEC[k][1]}"></i>${NEC[k][0]}</button>`).join('')}</div>${wide('Skip', act('rateSkip', { id: t.id }))}`
       : empty('check', 'All Rated', all.length ? `You skipped ${n1(all.length, 'payment')}.` : 'Nothing left from the last 45 days.')}
       ${worthCard(mon, `In ${MONTHS[new Date().getMonth()]}`)}`;

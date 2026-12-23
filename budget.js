@@ -7,6 +7,8 @@
 // 2. Limity to osobne koperty. Liczą się w nich wydatki codzienne i duże, bez zaplanowanych i wyjazdów.
 // 3. „Na dziś” = suma tego, co zostało w kopertach, podzielona przez dni do końca miesiąca. Przekroczona koperta daje 0,
 //    ale nie zabiera pieniędzy z innych (drogi zakup z Przyjemności nie zabiera budżetu na jedzenie).
+// 4. Zwrot pomniejsza zakup, którego dotyczy, zamiast udawać przychód. Zwroty ze sklepów łączą się same (ta sama nazwa),
+//    przelew od znajomego za wspólny zakup wskazuje Igor (pole refundOf przy wpływie: id wydatku albo 'none').
 
 export const LARGE = 20000; // grosze
 const TRIP = 'Wyjazd';
@@ -37,6 +39,34 @@ export function matchBills(tx, recs, keyOf = null) {
   return out;
 }
 
+const GENERIC = new Set(['sklep', 'blik', 'payu', 'paypal', 'przelew', 'zakup', 'zakupy', 'platnosc', 'google', 'apple', 'restauracja', 'apteka']);
+const MARKET = new Set(['vinted', 'olx', 'steam', 'csfloat', 'skinport', 'allegro']); // tu się też sprzedaje, więc łączymy tylko równe kwoty
+const brand = (s) => plainKey(s).replace(/^(https? )?(www )?/, '');
+const sameShop = (a, b) => { if (!a || !b) return false; const x = a.split(' ')[0], y = b.split(' ')[0]; return a === b || (x === y && x.length >= 4 && !GENERIC.has(x)); };
+/**
+ * Zwroty: { back: Map(id wydatku → ile wróciło), of: Map(id wpływu → { id, amount }) }.
+ * W tym samym miesiącu wystarczy ten sam sklep i kwota nie większa od zakupu; starszy zakup (do 60 dni) musi mieć równą kwotę.
+ */
+export function matchRefunds(tx, cats) {
+  const back = new Map(), of = new Map(), byId = new Map(cats.map((c) => [c.id, c])), exp = tx.filter((t) => t.type === 'expense' && t.date), ids = new Map(exp.map((t) => [t.id, t]));
+  const free = (t) => (t.amount || 0) - (back.get(t.id) || 0), link = (r, t) => { const amount = Math.min(free(t), r.amount || 0); if (amount > 0) { back.set(t.id, (back.get(t.id) || 0) + amount); of.set(r.id, { id: t.id, amount }); } };
+  const inc = tx.filter((t) => t.type === 'income' && t.date).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (b.amount || 0) - (a.amount || 0)));
+  inc.forEach((r) => { if (r.refundOf && ids.has(r.refundOf)) link(r, ids.get(r.refundOf)); });
+  for (const r of inc) {
+    if (r.refundOf || !(r.amount > 0) || !/^zwrot/i.test(byId.get(r.categoryId)?.name || '')) continue;
+    const k = brand(r.merchant || r.note), from = new Date(Date.parse(r.date) - 60 * 864e5).toISOString().slice(0, 10), m = r.date.slice(0, 7);
+    const c = exp.filter((t) => t.date <= r.date && t.date >= from && free(t) >= r.amount && sameShop(k, brand(t.merchant || t.note))).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.amount || 0) - (a.amount || 0)));
+    const now = c.filter((t) => t.date.slice(0, 7) === m), hit = now.find((t) => free(t) === r.amount) || (MARKET.has(k.split(' ')[0]) ? null : now[0]) || c.find((t) => free(t) === r.amount);
+    if (hit) link(r, hit);
+  }
+  return { back, of };
+}
+/** Te same operacje po odjęciu zwrotów: zakup zwrócony w całości i sam zwrot znikają. */
+export function netTx(tx, cats) {
+  const R = matchRefunds(tx, cats); if (!R.of.size) return tx;
+  return tx.map((t) => { const x = R.back.get(t.id) || R.of.get(t.id)?.amount; return x ? { ...t, amount: t.amount - x, gross: t.amount } : t; }).filter((t) => !(t.gross && t.amount <= 0));
+}
+
 /** Czy kategoria (albo jej nadrzędna) jest poza limitami. */
 export function isPlannedCat(cat, root) {
   if (!cat) return false;
@@ -55,16 +85,16 @@ export function makeBudget({ tx, cats, recs = [], plan = {}, today, month = toda
   const cur = today.slice(0, 7) === month, past = month < today.slice(0, 7);
   const dim = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate(), day = cur ? +today.slice(8, 10) : past ? dim : 0, daysLeft = cur ? dim - day + 1 : past ? 0 : dim;
   const list = tx.filter((t) => t.type === 'expense' && t.date?.slice(0, 7) === month && (!cur || t.date <= today));
-  const bills = matchBills(list, recs, keyOf);
+  const bills = matchBills(list, recs, keyOf), R = matchRefunds(tx, cats), cost = (t) => (t.amount || 0) - (R.back.get(t.id) || 0);
   const bucketOf = (t) => {
     const c = byId.get(t.categoryId), r = root(t.categoryId);
     if (r?.name === TRIP) return 'trip';
     if (t.noLimit === true || r?.fixed || (t.noLimit == null && (bills.has(t.id) || isPlannedCat(c, r)))) return 'planned';
-    return (t.amount || 0) >= LARGE ? 'large' : 'daily';
+    return cost(t) >= LARGE ? 'large' : 'daily';
   };
   const buckets = { daily: { sum: 0, n: 0, ids: [] }, large: { sum: 0, n: 0, ids: [] }, planned: { sum: 0, n: 0, ids: [] }, trip: { sum: 0, n: 0, ids: [] } };
   const kinds = new Map();
-  for (const t of list) { const k = bucketOf(t), b = buckets[k]; kinds.set(t.id, k); b.sum += t.amount || 0; b.n++; b.ids.push(t.id); }
+  for (const t of list) { const k = bucketOf(t), b = buckets[k]; kinds.set(t.id, k); if (cost(t) <= 0) continue; b.sum += cost(t); b.n++; b.ids.push(t.id); }
 
   // koperty
   const off = new Set(plan.off || []), roots = cats.filter((c) => !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP);
@@ -72,24 +102,24 @@ export function makeBudget({ tx, cats, recs = [], plan = {}, today, month = toda
   const suggested = !lim.length && !!avg;
   if (suggested) lim = roots.filter((c) => (avg[c.id] || 0) >= 500 && !off.has(c.id)).map((c) => [c, avg[c.id]]);
   const env = lim.map(([c, limit]) => {
-    const mine = list.filter((t) => (kinds.get(t.id) === 'daily' || kinds.get(t.id) === 'large') && root(t.categoryId)?.id === c.id), add = (f) => mine.reduce((s, t) => s + (f(t) ? t.amount || 0 : 0), 0);
+    const mine = list.filter((t) => (kinds.get(t.id) === 'daily' || kinds.get(t.id) === 'large') && root(t.categoryId)?.id === c.id), add = (f) => mine.reduce((s, t) => s + (f(t) ? cost(t) : 0), 0);
     const spent = add(() => true), todayS = cur ? add((t) => t.date === today) : 0, before = spent - todayS;
     const perDay = daysLeft ? Math.max(0, limit - before) / daysLeft : 0, ratio = spent / limit, pace = day / dim;
-    return { id: c.id, name: c.name, limit, spent, before, today: todayS, large: add((t) => kinds.get(t.id) === 'large'), n: mine.length, left: Math.max(0, limit - spent), over: Math.max(0, spent - limit), perDay: Math.round(perDay), ratio, pace,
+    return { id: c.id, name: c.name, limit, spent, before, today: todayS, large: add((t) => kinds.get(t.id) === 'large'), n: mine.filter((t) => cost(t) > 0).length, left: Math.max(0, limit - spent), over: Math.max(0, spent - limit), perDay: Math.round(perDay), ratio, pace,
       status: spent > limit ? 'over' : cur && ratio > pace + 0.1 && ratio > 0.4 ? 'fast' : 'ok' };
   }).sort((a, b) => { const o = (x) => { const i = ORDER.indexOf(x.name); return i < 0 ? 9 : i; }; return o(a) - o(b) || b.limit - a.limit; });
   const S = (k) => env.reduce((s, e) => s + e[k], 0), ids = new Set(env.map((e) => e.id));
   const perDay = Math.round(env.reduce((s, e) => s + (daysLeft ? Math.max(0, e.limit - e.before) / daysLeft : 0), 0)), todaySpent = S('today');
   // reszta: kategorie bez limitu
   const rest = new Map();
-  for (const t of list) { const k = kinds.get(t.id), r = root(t.categoryId); if ((k === 'daily' || k === 'large') && !ids.has(r?.id)) { const x = rest.get(r?.id || '') || { id: r?.id || null, spent: 0, n: 0 }; x.spent += t.amount || 0; x.n++; rest.set(r?.id || '', x); } }
+  for (const t of list) { const k = kinds.get(t.id), r = root(t.categoryId); if (cost(t) > 0 && (k === 'daily' || k === 'large') && !ids.has(r?.id)) { const x = rest.get(r?.id || '') || { id: r?.id || null, spent: 0, n: 0 }; x.spent += cost(t); x.n++; rest.set(r?.id || '', x); } }
   // narastająco dzień po dniu (tylko to, co liczy się w limitach)
   const byDay = Array(dim).fill(0);
-  for (const t of list) if ((kinds.get(t.id) === 'daily' || kinds.get(t.id) === 'large') && ids.has(root(t.categoryId)?.id)) byDay[+t.date.slice(8, 10) - 1] += t.amount || 0;
+  for (const t of list) if ((kinds.get(t.id) === 'daily' || kinds.get(t.id) === 'large') && ids.has(root(t.categoryId)?.id)) byDay[+t.date.slice(8, 10) - 1] += cost(t);
   let run = 0; const cum = byDay.map((v, i) => { run += v; return i < day ? run : null; });
   return {
     month, today, dim, day, daysLeft, cur, suggested, kinds, bills, buckets, env, rest: [...rest.values()].sort((a, b) => b.spent - a.spent), byDay, cum,
-    total: list.reduce((s, t) => s + (t.amount || 0), 0), limit: S('limit'), spent: S('spent'), left: S('left'), over: S('over'),
+    total: list.reduce((s, t) => s + cost(t), 0), refunded: list.reduce((s, t) => s + (R.back.get(t.id) || 0), 0), limit: S('limit'), spent: S('spent'), left: S('left'), over: S('over'),
     perDay, todaySpent, leftToday: perDay - todaySpent, tomorrow: daysLeft > 1 ? Math.round(S('left') / (daysLeft - 1)) : null,
   };
 }

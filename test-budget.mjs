@@ -1,7 +1,7 @@
 // Testy wspólnego silnika budżetu (node --test). Dane wymyślone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, makeBudget, matchBills } from './budget.js';
+import { judge, makeBudget, matchBills, matchRefunds, netTx } from './budget.js';
 
 const cats = [
   { id: 'food', name: 'Jedzenie' }, { id: 'shop', name: 'Zakupy spożywcze', parentId: 'food' }, { id: 'fun', name: 'Przyjemności' }, { id: 'games', name: 'Gry', parentId: 'fun' },
@@ -70,4 +70,20 @@ test('Can I Buy It: mieści się, lepiej poczekać, odpuść', () => {
   assert.notEqual(judge({ price: 45000, env, cash: 300000, low: 100000, monthly: 200000 }).v, 'yes');
   assert.equal(judge({ price: 400000, env, cash: 300000, low: 100000, monthly: 200000 }).v, 'no');
   assert.equal(judge({ price: 240000, env, cash: 300000, low: 100000, monthly: 200000 }).v, 'no');
+});
+
+test('zwrot pomniejsza zakup w limicie, a nie udaje przychodu', () => {
+  const cats = [{ id: 'p', name: 'Przyjemności' }, { id: 'r', name: 'Zwroty i sprzedaż', type: 'income' }, { id: 'i', name: 'Inne wpływy', type: 'income' }];
+  const e = (id, amount, date, merchant) => ({ id, type: 'expense', amount, date, merchant, categoryId: 'p' }), w = (id, amount, date, merchant, x = {}) => ({ id, type: 'income', amount, date, merchant, categoryId: 'r', ...x });
+  const tx = [e('a', 18000, '2026-12-07', 'amazon.pl'), e('b', 18000, '2026-12-07', 'amazon.pl'), e('c', 4000, '2026-12-07', 'amazon.pl'), e('g', 28000, '2026-12-03', 'prezent'), e('v', 9000, '2026-12-04', 'Vinted'), e('n', 5000, '2026-11-20', 'www.sklepik.pl'),
+    w('ra', 18000, '2026-12-07', 'amazon.pl'), w('rb', 8000, '2026-12-08', 'AMAZON.PL'), w('z1', 7000, '2026-12-03', 'Jan', { categoryId: 'i', refundOf: 'g' }), w('z2', 7000, '2026-12-03', 'Ola', { categoryId: 'i', refundOf: 'g' }), w('z3', 7000, '2026-12-04', 'Ewa', { categoryId: 'i' }),
+    w('rv', 3000, '2026-12-05', 'Vinted'), w('rn', 5000, '2026-12-02', 'www.sklepik.pl'), w('rx', 4000, '2026-12-09', 'amazon.pl', { refundOf: 'none' })];
+  const R = matchRefunds(tx, cats);
+  assert.equal((R.back.get('a') || 0) + (R.back.get('b') || 0), 26000); assert.equal(R.back.get('c'), undefined); // równa kwota, potem część drugiego zakupu; 'none' wyłącza
+  assert.equal(R.back.get('g'), 14000); assert.equal(R.of.has('z3'), false); assert.equal(R.of.has('rv'), false); assert.equal(R.back.get('n'), 5000);
+  const b = makeBudget({ tx, cats, plan: { targets: { p: 50000 } }, today: '2026-12-10' });
+  assert.equal(b.spent, 0 + 10000 + 4000 + 14000 + 9000); assert.equal(b.total, b.spent); assert.equal(b.refunded, 40000); assert.equal(b.buckets.large.sum, 0); // 280 zł po zwrotach to 140 zł, więc nie „duże”
+  const n = netTx(tx, cats), S = (k) => n.filter((t) => t.type === k && t.date >= '2026-12').reduce((s, t) => s + t.amount, 0);
+  assert.equal(S('expense'), b.total); assert.equal(n.some((t) => t.id === 'ra'), false);
+  assert.equal(S('income') - S('expense'), tx.filter((t) => t.date >= '2026-12').reduce((s, t) => s + (t.type === 'income' ? 1 : -1) * t.amount, 0) - 5000); // bilans się zgadza, tylko zwrot za listopad wraca do listopada
 });
