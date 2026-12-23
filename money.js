@@ -536,8 +536,19 @@ function simulate(horizon, v) {
   return { rows, dailyBase, dailyPlan };
 }
 
+/** Co się zmieniło w planie względem bazy. Zapis całego planu z pamięci telefonu przywracał limity usunięte w międzyczasie gdzie indziej (bot, drugi telefon). */
+export function planDiff(now, was) {
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), out = {};
+  for (const [k, v] of Object.entries(now || {})) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) { const d = Object.entries(v).filter(([i, x]) => !same(x, was?.[k]?.[i])); if (d.length) out[k] = Object.fromEntries(d); }
+    else if (!same(v, was?.[k])) out[k] = v;
+  }
+  return out;
+}
 async function savePlan() {
-  try { await setDoc(userDoc('meta', 'settings'), { plan: S.plan }, { merge: true }); } catch (e) { handleDbError(e); }
+  const plan = planDiff(S.plan, S.planDb); if (!Object.keys(plan).length) return;
+  S.planDb = JSON.parse(JSON.stringify(S.plan));
+  try { await setDoc(userDoc('meta', 'settings'), { plan }, { merge: true }); } catch (e) { handleDbError(e); }
 }
 
 const REC = { editing: null, every: 1, type: 'expense' };

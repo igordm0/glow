@@ -5,7 +5,7 @@ import {
 import { matchRefunds } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.1.2';
+export const APP_VERSION = '2.1.3';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -19,7 +19,7 @@ export const S = {
   month: { y: now.getFullYear(), m: now.getMonth() },
   filter: { type: 'all', cat: null, q: '' },
   ownName: '', imp: null, assets: [], recurring: [], prices: {}, networth: [], goalsInvest: false,
-  plan: { targets: {}, cancel: [] }, goals: [], ignoredSubs: [], payRate: 3150,
+  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, // planDb: plan tak, jak ostatnio przyszedł z bazy
   all: null, sumPeriod: 'last12', trend: null,
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
@@ -445,7 +445,7 @@ async function ensureRoles(meta) {
 }
 function applySettings(m) {
   S.ownName = m.ownName || S.user.displayName || '';
-  if (m.plan) S.plan = { targets: {}, cancel: [], ...m.plan };
+  if (m.plan) { S.planDb = JSON.parse(JSON.stringify(m.plan)); S.plan = { targets: {}, cancel: [], ...m.plan }; }
   if (m.ignoredSubs) S.ignoredSubs = m.ignoredSubs;
   if (m.payRate) S.payRate = m.payRate;
   S.goalsInvest = !!m.goalsInvest;

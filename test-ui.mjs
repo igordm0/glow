@@ -9,3 +9,9 @@ test('termin płatności z nazwy trafia do podpisu', () => {
   assert.deepEqual(f({ name: 'Czynsz - płatny do 10', day: 5 }), { name: 'Czynsz', day: 5 });
   for (const name of ['Netflix', 'Plan 50+ – płatna 45. dnia', 'Apple (iCloud)']) assert.deepEqual(f({ name }), { name });
 });
+test('zapis planu wysyła tylko zmiany, więc nie przywraca limitu usuniętego gdzie indziej', () => {
+  const f = grab('./money.js', 'planDiff'), was = { targets: { jedzenie: 60500, transport: 10000 }, cancel: ['x'], off: [] };
+  assert.deepEqual(f({ targets: { jedzenie: 60500, transport: 10000 }, cancel: ['x'], off: [] }, was), {}); // zmiana samego koloru kategorii
+  assert.deepEqual(f({ targets: { jedzenie: 70000, transport: 10000, inne: 10000 }, cancel: ['x'], off: ['z'] }, was), { targets: { jedzenie: 70000, inne: 10000 }, off: ['z'] });
+  assert.deepEqual(f({ targets: { jedzenie: null }, cancel: [] }, was), { targets: { jedzenie: null }, cancel: [] });
+});
