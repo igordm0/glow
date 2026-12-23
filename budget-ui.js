@@ -25,7 +25,7 @@ export function ring({ ratio, color, over, pace = null, size = 60, w = 7, inner 
   const r = (size - w) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, ratio)), a = pace == null ? 0 : pace * 2 * Math.PI - Math.PI / 2, m = size / 2, x = (k) => (m + Math.cos(a) * k).toFixed(1), y = (k) => (m + Math.sin(a) * k).toFixed(1);
   return `<span class="lring" style="width:${size}px;height:${size}px;--c:${over ? COL.red : color}"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" aria-hidden="true"><circle class="lr-t" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}"/>${p > 0 ? `<circle class="lr-f" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${m} ${m})"/>` : ''}${pace != null && !over ? `<path class="lr-p" d="M${x(r - w / 2 - 1.5)} ${y(r - w / 2 - 1.5)}L${x(r + w / 2 + 1.5)} ${y(r + w / 2 + 1.5)}"/>` : ''}</svg><span>${inner}</span></span>`;
 }
-const envRing = (e, b, size, w) => ring({ ratio: e.ratio, color: catColor(e.id), over: e.over > 0, pace: b.cur ? b.day / b.dim : null, size, w, inner: `<span style="color:${e.over ? 'var(--red)' : catColor(e.id)}">${svg(catIcon(e.id), size > 90 ? 34 : 22, 2.2)}</span>` });
+const envRing = (e, b, size, w) => ring({ ratio: e.ratio, color: catColor(e.id), over: e.over > 0, pace: b.cur ? b.day / b.dim : null, size, w, inner: `<span style="color:${e.over ? 'var(--red)' : catColor(e.id)}">${svg(catIcon(e.id), size > 90 ? 34 : size < 55 ? 20 : 22, 2.2)}</span>` });
 /** Kafel limitu na ekranie Money. */
 export const limitTile = (e, b) => `<button class="card lim"${to('category', { id: e.id })}><span class="lim-h">${envRing(e, b, 58, 7)}<em class="${e.status === 'over' ? 'is-warn' : ''}">${Math.round(e.ratio * 100)}%</em></span><b>${esc(e.name)}</b><span class="lim-v ${e.over ? 'is-warn' : ''}">${mr(e.over || e.left)}<i>zł ${e.over ? 'over' : 'left'}</i></span><small>${mr(e.spent)} of ${mr(e.limit)}</small></button>`;
 export { envRing };
@@ -38,18 +38,18 @@ export function budgetToday() {
 }
 const endDay = (b) => `${b.dim} ${MONTHS[+b.month.slice(5) - 1]}`;
 registerPage('budget', {
-  title: 'Today’s Budget',
+  title: 'Budget',
   right: () => pill('Limits', to('limits')),
   render() {
     const b = budgetToday();
     if (!b) return S.all ? empty('plan', 'No Limits Yet', 'Set a limit for food or fun and you’ll see how much you can spend each day.') + wide('Set Limits', to('limits'), 'is-fill') : '<p class="ch-empty">Loading…</p>';
     const over = b.leftToday < 0, today = todayISO(), spent = S.txCur.filter((t) => t.date === today && t.type === 'expense'), K = b.buckets;
     const pts = b.cum.map((v, i) => ({ v, l: `${i + 1} ${MON[+b.month.slice(5) - 1]}`, full: longDay(`${b.month}-${String(i + 1).padStart(2, '0')}`), s: b.byDay[i] ? `${zl(b.byDay[i])} that day` : 'Nothing that day' }));
-    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${over ? 'Over today’s budget' : 'Left for today'}</span>${big(zl(Math.abs(b.leftToday)).replace(' zł', ''), 'zł', `x44 ${over ? 'is-warn' : ''}`)}</div>${bar(b.perDay ? b.todaySpent / b.perDay : b.todaySpent ? 1 : 0, over ? COL.red : COL.green)}<p class="sub">${zl(b.todaySpent)} spent of ${zl(b.perDay)}</p></div>`)}
-      ${sec('Where It Comes From')}
-      ${list([...b.env.map((e) => row({ t: esc(e.name), sub: e.over ? `<span class="is-warn">${zr(e.over)} over the limit</span>` : `${zr(Math.max(0, e.limit - e.before))} left for ${n1(b.daysLeft, 'day')}`, v: e.perDay ? zl(e.perDay) : '0 zł', vcls: 'ink', lead: catTile(e.id), attrs: to('category', { id: e.id }) })), row({ t: '<b>Together, for today</b>', v: `<b>${zl(b.perDay)}</b>`, vcls: 'ink' })])}
-      ${note(`What is left in each limit, split evenly over the days until ${endDay(b)}. Going over one limit doesn’t take money from the others.${b.suggested ? ' You have no limits yet, so your averages are used.' : ''}`)}
-      ${b.tomorrow != null ? list([row({ t: 'Budget for tomorrow', v: zl(b.tomorrow) })]) : ''}
+    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Left until ${endDay(b)}</span>${big(mr(b.left), 'zł', 'x44')}</div>${bar(b.limit ? 1 - b.left / b.limit : 0, b.left ? COL.green : COL.red)}<p class="sub">of ${mr(b.limit)} zł in your limits</p></div>`)}
+      ${list([row({ t: 'For today', sub: b.todaySpent ? `${zl(b.todaySpent)} spent of ${zl(b.perDay)}` : 'Nothing spent yet', v: over ? `${zl(-b.leftToday)} over` : zl(b.leftToday), vcls: over ? 'is-warn' : 'ink' }), b.tomorrow != null && row({ t: 'For tomorrow', v: zl(b.tomorrow) })])}
+      ${sec('Limits')}
+      ${list(b.env.map((e) => row({ t: esc(e.name), sub: e.over ? `${mr(e.spent)} of ${mr(e.limit)} zł` : `${mr(e.spent)} of ${mr(e.limit)} zł, ${zr(e.left / b.daysLeft)} a day`, v: e.over ? `${zr(e.over)} over` : `${zr(e.left)} left`, vcls: e.over ? 'is-warn' : 'ink', lead: catTile(e.id), attrs: to('category', { id: e.id }) })))}
+      ${note(`For today: what is left in each limit, split evenly over the days until ${endDay(b)}. Going over one limit doesn’t take money from the others.${b.suggested ? ' You have no limits yet, so your averages are used.' : ''}`)}
       ${sec(MONTHS[+b.month.slice(5) - 1])}
       ${card(`<div class="pad">${chart({ type: 'line', color: b.spent > b.limit ? COL.red : COL.blue, h: 170, pts, second: { pts: pts.map((_, i) => (b.limit * (i + 1)) / b.dim) }, zeroBase: true, head: { l: 'Spent from your limits', big: big(mr(b.spent), `of ${mr(b.limit)} zł`), s: '<span class="lgd"><i></i>You</span><span class="lgd is-2"><i></i>Even pace</span>' }, big: (v) => big(mr(v), 'zł') })}</div>`)}
       ${K.planned.sum || K.trip.sum ? sec('Not in Your Limits') + list(GROUPS.filter(([k]) => (k === 'planned' || k === 'trip') && K[k].sum).map(([k, t, c, ic]) => row({ t, sub: n1(K[k].n, 'payment'), v: zr(K[k].sum), lead: tile(ic, c), attrs: to('group', { k }) }))) : ''}

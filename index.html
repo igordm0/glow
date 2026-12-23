@@ -13,15 +13,16 @@
   <meta name="apple-mobile-web-app-title" content="Glow">
   <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
-  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
+  <link rel="icon" type="image/png" href="icon-192.png?v=3">
   <link rel="stylesheet" href="app.css?v=210">
 </head>
 <body>
-  <div id="splash" class="splash"><img src="icon-192.png" alt="" class="splash-icon"></div>
+  <div class="edge" aria-hidden="true"></div>
+  <div id="splash" class="splash"><img src="icon-192.png?v=3" alt="" class="splash-icon"></div>
 
   <section id="login" class="login hidden">
-    <img src="icon-512.png" alt="" class="login-icon">
+    <img src="icon-512.png?v=3" alt="" class="login-icon">
     <h1>Glow</h1>
     <p>Money, body, work and tasks.<br>Your whole day in one place.</p>
     <button id="btn-login" class="btn-google">
@@ -34,7 +35,7 @@
 
   <div id="app" class="app hidden">
     <aside class="sidebar">
-      <div class="side-brand"><img src="icon-192.png" alt=""><b>Glow</b></div>
+      <div class="side-brand"><img src="icon-192.png?v=3" alt=""><b>Glow</b></div>
       <nav class="side-nav" aria-label="Main">
         <button class="tab t-today" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg><span>Summary</span></button>
         <button class="tab t-money" data-tab="money"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="14" rx="3.5"/><path d="M2.5 10.5h19"/></svg><span>Money</span></button>

@@ -50,6 +50,9 @@ b { font-weight: 600; }
 .error { color: var(--red) !important; max-width: 340px; font-size: 15px; margin-top: 18px; }
 
 /* ---------- Układ ---------- */
+/* Od iOS 26 system rozmywa górę aplikacji dodanej z Safari i zasłania datę. Nie robi tego, gdy przy krawędzi stoi pełny, nieprzezroczysty pasek na całą szerokość
+   (min. ok. 11 px, bez backdrop-filter): wtedy pasek stanu bierze jego kolor. Nie usuwać i nie dawać tu przezroczystości. */
+.edge { position: fixed; top: 0; left: 0; right: 0; z-index: 35; height: calc(var(--safe-t) + 12px); background-color: var(--bg); pointer-events: none; }
 .app { min-height: 100dvh; }
 .sidebar { display: none; }
 .main { min-width: 0; }
@@ -57,7 +60,8 @@ b { font-weight: 600; }
 .is-detail .view { padding-top: 0; padding-bottom: calc(var(--safe-b) + 40px); display: block; }
 .page.detail { display: flex; flex-direction: column; gap: 12px; }
 .demo-bar { display: none; }
-body.is-demo:not(.is-detail) .demo-bar { display: block; text-align: center; font-size: 13px; color: var(--label2); padding: calc(var(--safe-t) + 8px) 16px 0; letter-spacing: 0; }
+@media (display-mode: standalone) { body:not(.is-detail) .view { padding-top: calc(var(--safe-t) + 20px); } }
+body.is-demo:not(.is-detail) .demo-bar { display: block; text-align: center; font-size: 13px; color: var(--label2); padding: calc(var(--safe-t) + 16px) 16px 0; letter-spacing: 0; }
 body.is-demo:not(.is-detail) .view { padding-top: 10px; }
 .demo-bar a { color: var(--link); text-decoration: none; }
 
@@ -72,7 +76,7 @@ body.scrolled:not(.is-detail) .navbar { opacity: 1; }
 .avatar span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #D1D1D6; color: #1C1C1E; font-size: 14px; font-weight: 600; letter-spacing: 0; }
 
 /* Ekran szczegółów: okrągły przycisk wstecz, tytuł na środku, akcja po prawej */
-.nav-head { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 0 calc(var(--pad) * -1); padding: calc(var(--safe-t) + 8px) var(--pad) 8px; min-height: calc(var(--safe-t) + 60px); }
+.nav-head { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 0 calc(var(--pad) * -1); padding: calc(var(--safe-t) + 14px) var(--pad) 8px; min-height: calc(var(--safe-t) + 66px); }
 .nav-head::before { content: ''; position: absolute; inset: 0 0 -16px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .18s; background: color-mix(in srgb, var(--bg) 84%, transparent); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); -webkit-mask: linear-gradient(#000 62%, transparent); mask: linear-gradient(#000 62%, transparent); }
 body.scrolled .nav-head::before { opacity: 1; }
 .nav-back, .arrows button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
@@ -239,6 +243,8 @@ button.card.hc:active { transform: scale(.975); }
 .lim-h { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; } .lim-h em { font-style: normal; font-size: 15px; line-height: 20px; color: var(--label2); font-variant-numeric: tabular-nums; }
 .lim > b { display: block; font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lim-v { display: block; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; } .lim-v i { font-style: normal; font-size: 13px; font-weight: 600; margin-left: 4px; color: var(--label2); letter-spacing: -.005em; } .lim small { display: block; font-size: 13px; line-height: 17px; color: var(--label2); letter-spacing: -.005em; font-variant-numeric: tabular-nums; }
 .left { display: flex; align-items: flex-end; gap: 14px; padding: 14px 16px; } .left > span:first-child { flex: 1; } .left small { display: block; font-size: 13px; line-height: 17px; color: var(--label2); letter-spacing: -.005em; } .left .chev { align-self: center; } .left-d { text-align: right; } .left-d b { display: block; font-size: 20px; line-height: 32px; letter-spacing: -.025em; font-variant-numeric: tabular-nums; } .left:active { background: var(--press); }
+.hc-num + .hc-s { margin-top: 0; } .envs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 2px 8px 14px; } .envs button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 2px 0; text-align: center; border-radius: 14px; } .envs button:active { opacity: .5; }
+.envs b { margin-top: 8px; font-size: 15px; line-height: 20px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; } .envs small { max-width: 100%; font-size: 12px; line-height: 16px; color: var(--label2); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lim-hero { display: flex; align-items: center; gap: 20px; } .lim-hero > div { flex: 1; min-width: 0; } .lim-hero p { font-size: 15px; line-height: 20px; color: var(--label2); } .lim-hero p b { color: var(--label); }
 .sub-rows { margin-left: 16px; } .sub-rows p { display: flex; justify-content: space-between; gap: 12px; padding: 11px 16px 11px 0; border-top: .5px solid var(--sep); font-size: 15px; line-height: 20px; } .sub-rows span { color: var(--label2); } .sub-rows b { font-weight: 400; font-variant-numeric: tabular-nums; }
 .bar.mid { height: 10px; border-radius: 5px; } .bar.mid i { border-radius: 5px; }

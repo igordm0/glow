@@ -5,7 +5,7 @@ import {
 } from './core.js';
 import { openTasks, tasksForDay, shiftStatus, shiftShort, mondayOf } from './week.js';
 import { statementDue, cashNow, investNow } from './money.js';
-import { budgetToday, wishesReady, yearData } from './budget-ui.js';
+import { envRing, budgetToday, wishesReady, yearData } from './budget-ui.js';
 import { payRow, reviewCount, inRange } from './money-ui.js';
 import { openSummary, pendingSummary } from './insights.js';
 import { weightInfo, gymDays, lastSleep } from './body.js';
@@ -20,13 +20,14 @@ registerView('today', {
     const today = todayISO(), n = new Date(), hide = new Set(S.ui.hidden || []), d = S.days[today] || {};
     const b = budgetToday(), spent = todayTx(), shift = shiftOn(today), next = workShifts().find((s) => s.date > today);
     const due = tasksForDay(today), late = openTasks().filter((t) => t.due && t.due < today).length;
-    const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek, over = b && b.leftToday < 0;
+    const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek;
     const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), st = statementDue();
     const W = worthPoints(), wl = W[W.length - 1], wk = wl && [...W].reverse().find((x) => x.date <= addDays(wl.date, -7)), wd = wk ? wl.v - wk.v : null, worth = wl ? wl.v : S.assets.length ? cashNow() + investNow() : 0;
     const journal = n.getHours() >= (S.ui.journalFrom ?? 18) || d.journal;
     const C = {
-budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="--t:var(--t-money)">${icon('card')}<span>Today’s Budget</span>${CHEVs}</span>
-        ${b ? `<span class="hc-num">${big(zl(Math.abs(b.leftToday)).replace(' zł', '').replace(',00', ''), over ? 'zł over' : 'zł left', `x34 ${over ? 'is-warn' : ''}`)}</span>${bar(b.perDay ? b.todaySpent / b.perDay : b.todaySpent ? 1 : 0, over ? COL.red : COL.green)}<small class="hc-s">${zl(b.todaySpent)} spent of ${zl(b.perDay)}</small>` : `<span class="hc-num">${big('—', '', 'x34')}</span><small class="hc-s">${S.all ? 'Set limits in Money' : 'Loading…'}</small>`}</button>
+budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="--t:var(--t-money)">${icon('card')}<span>${MONTHS[n.getMonth()]} Limits</span>${CHEVs}</span>
+        ${b ? `<span class="hc-num">${big(mr(b.left), 'zł left', 'x34')}</span><small class="hc-s">of ${mr(b.limit)} zł, until ${b.dim} ${MONTHS[n.getMonth()]}</small>` : `<span class="hc-num">${big('—', '', 'x34')}</span><small class="hc-s">${S.all ? 'Set your limits to see what is left' : 'Loading…'}</small>`}</button>
+        ${b ? `<div class="envs">${b.env.slice(0, 4).map((e) => `<button${to('category', { id: e.id })}>${envRing(e, b, 50, 6)}<b class="${e.over ? 'is-warn' : ''}">${e.over ? '−' : ''}${mr(e.over || e.left)} zł</b><small>${esc(e.name)}</small></button>`).join('')}</div>` : ''}
         ${spent.slice(0, 2).map((t) => payRow(t, 'none')).join('')}`, 'list w2'),
       praca: () => hcard({ t: 'Work', ic: 'work', tc: 'work', chev: false, attrs: to('work'), val: big(shift ? shiftShort(shift) : 'Off'), sub: shift ? shiftStatus(shift) : next ? `Next: ${next.date === addDays(today, 1) ? 'tomorrow' : WD[dowOf(next.date)]} ${shiftShort(next)}` : isOffDay(today) ? 'Day off' : 'No schedule yet' }),
       zadania: () => hcard({ t: 'Tasks', ic: 'check', tc: 'task', chev: false, attrs: to('tasks'), val: big(due.length), sub: late ? `${late} overdue` : due.length ? 'For today' : 'All done for today' }),
