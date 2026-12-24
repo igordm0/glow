@@ -1,17 +1,10 @@
 // ===== Glow – przepływ pieniędzy: ile można odłożyć, na ile starczy, nietypowe wydatki, dni bez wydatków, kalkulatory (czyste liczenie) =====
 import { plus } from './life.js';
 import { annuity } from './car.js';
+export { putAside } from './cash.js';
 
 export const median = (l) => { const s = [...l].sort((a, b) => a - b), n = s.length; return !n ? 0 : n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
 
-/**
- * Ile można dziś spokojnie odłożyć: najniższy stan gotówki w ciągu najbliższych miesięcy (prognoza z limitami) minus zapas, którego nie ruszamy.
- * rows – miesiące prognozy [{ m, end }], cash – gotówka po stałych opłatach tego miesiąca. Zwraca { v, low, m }: m = miesiąc, który ogranicza.
- */
-export function putAside({ rows, cash, keep = 50000, months = 6 }) {
-  const l = rows.slice(0, months).reduce((a, r) => (r.end < a.v ? { v: r.end, m: r.m } : a), { v: cash, m: null });
-  return { v: Math.max(0, Math.floor((l.v - keep) / 1000) * 1000), low: l.v, m: l.m };
-}
 /** Na ile miesięcy wystarczy pieniędzy, gdyby wypłata się skończyła. */
 export const runway = (have, monthly) => (monthly > 0 ? Math.max(0, Math.round((have / monthly) * 10) / 10) : null);
 

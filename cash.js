@@ -201,3 +201,12 @@ export function fixedMonth({ today, month = today.slice(0, 7), tx, cats, recs, k
   const sum = (l) => { const p = l.filter((x) => x.paid), S = (q) => q.reduce((s, x) => s + x.amount, 0); return { paid: S(p), due: S(l) - S(p), total: S(l), n: l.length, done: p.length }; };
   return { items, ...sum(items), by: Object.fromEntries(['must', 'sub', 'once', 'usual'].map((k) => [k, sum(items.filter((x) => x.kind === k))])) };
 }
+
+/**
+ * Ile można dziś spokojnie odłożyć: najniższy stan gotówki w ciągu najbliższych miesięcy (prognoza z limitami) minus zapas, którego nie ruszamy.
+ * rows – miesiące prognozy [{ m, end }], cash – gotówka po stałych opłatach tego miesiąca. Zwraca { v, low, m }: m = miesiąc, który ogranicza.
+ */
+export function putAside({ rows, cash, keep = 50000, months = 6 }) {
+  const l = rows.slice(0, months).reduce((a, r) => (r.end < a.v ? { v: r.end, m: r.m } : a), { v: cash, m: null });
+  return { v: Math.max(0, Math.floor((l.v - keep) / 1000) * 1000), low: l.v, m: l.m };
+}

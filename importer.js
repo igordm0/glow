@@ -68,6 +68,8 @@ function hash(str) {
 }
 
 // --- PKO BP ---
+/** Wpłata do domu maklerskiego to odkładanie, a nie wydatek. */
+const BROKER = /\bxtb\b|x-trade brokers|\bbossa\b|biuro maklerskie|dom maklerski/i;
 export function detectBank(rows) {
   const h = (rows[0] || []).map((x) => x.trim());
   if (h[0] === 'Data operacji' && h[1] === 'Data waluty' && h[2] === 'Typ transakcji') return 'pko';
@@ -110,7 +112,7 @@ export function parsePKO(rows, ownName = '') {
     let kind = 'normal';
     if (t === 'blokada') kind = 'pending';
     else if (/bankomat|wplatomat|wplata gotowki/.test(t)) kind = 'cash';
-    else if (/^revolut\*/i.test(merchant) || isOwn(counterparty) || (/revolut bank/i.test(counterparty) && isOwn(title))) kind = 'own';
+    else if (/^revolut\*/i.test(merchant) || isOwn(counterparty) || (/revolut bank/i.test(counterparty) && isOwn(title)) || BROKER.test(`${merchant} ${counterparty}`)) kind = 'own';
 
     const raw = [dOp, dVal, bankType, amountStr, ...desc].join('|');
     const n = (seen.get(raw) || 0) + 1;
@@ -158,6 +160,7 @@ export function parseRevolut(rows, ownName = '') {
     let kind = 'normal';
     if (/TOPUP|EXCHANGE/.test(t) || /revolut digital assets|exchanged to|exchanged from/i.test(desc)) kind = 'own';
     else if (t === 'TRANSFER' && (isOwn(desc) || /savings|pocket|vault/i.test(desc))) kind = 'own';
+    else if (BROKER.test(desc)) kind = 'own';
     else if (t === 'ATM') kind = 'cash';
 
     let merchant = desc.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\*.*$/, '').trim() || rtype;

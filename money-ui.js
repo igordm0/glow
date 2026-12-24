@@ -290,10 +290,10 @@ registerPage('accounts', {
   right: () => pill('Add', act('newAsset', { kind: 'account' })),
   render() {
     const live = withCurrentMonth(M.liveAccounts), of = new Map(live.list.map((p) => [p.a.id, p]));
-    const accs = S.assets.filter((a) => a.kind === 'account').sort(M.assetSort);
-    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Total</span>${big(moneyNum(live.total), 'zł', 'x34')}<span class="ro-s">${live.due ? '&nbsp;' : 'All fixed payments are paid'}</span></div>${live.due ? `${splitBar([{ v: Math.max(0, live.total - live.due), c: COL.green }, { v: live.due, c: FIX_H }], 'fat')}<div class="stats top0 gap"><div><span>Really yours</span><b class="${live.total - live.due < 0 ? 'is-warn' : ''}">${zr(live.total - live.due)}</b></div><div><span>Almost spent</span><b>${zr(live.due)}</b></div></div>` : ''}</div>`)}
+    const accs = S.assets.filter((a) => a.kind === 'account').sort(M.assetSort), free = M.freeCash(live.total - live.due);
+    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Total</span>${big(moneyNum(live.total), 'zł', 'x34')}<span class="ro-s">${live.due ? '&nbsp;' : 'All fixed payments are paid'}</span></div>${live.due ? `${splitBar([{ v: Math.max(0, live.total - live.due), c: COL.green }, { v: live.due, c: FIX_H }], 'fat')}<div class="stats top0 gap"><div><span>${free.t}</span><b class="${free.v < 0 ? 'is-warn' : ''}">${zr(free.v)}</b></div><div><span>Almost spent</span><b>${zr(live.due)}</b></div></div>` : ''}</div>`)}
       ${list(accs.map((a) => { const p = of.get(a.id); return row({ t: esc(a.name), sub: p?.due && p.after < 0 ? `<span class="is-warn">${zr(-p.after)} short for fixed payments</span>` : a.role ? M.ROLE_LABEL[a.role] : p ? fmtDay(p.asOf) : 'Tap to add the balance', v: p ? zl(p.now) : '', lead: tile(/revolut/i.test(a.name) ? 'card' : 'bank', /revolut/i.test(a.name) ? COL.dark : /credit/i.test(a.name) ? '#00857C' : '#1B3A6B'), attrs: to('account', { id: a.id }) }); })) || card('<p class="ch-empty">Import a statement or add an account.</p>')}
-      ${note('Balance from the last statement plus everything added since.')}
+      ${note(`Balance from the last statement plus everything added since.${free.pay ? ` This month’s fixed payments are bigger than your cash now, so ${zr(free.pay)} of pay that is still to come is added.` : ''}`)}
       ${list([row({ t: 'Net Worth', v: zr(live.total + M.investNow()), lead: tile('trend', COL.blue), attrs: to('networth') }), row({ t: 'Import Statements', lead: tile('down', COL.green), attrs: to('statements') })])}`;
   },
 });

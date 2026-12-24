@@ -523,6 +523,14 @@ export function cashNowPlan(moves = null) {
   }));
   return moves ? { ...base, ...base.withMoves(moves) } : base; // próba przesunięcia nie liczy średnich od nowa, więc kilkadziesiąt wariantów idzie od razu
 }
+/**
+ * „Naprawdę wolne”: gotówka po stałych opłatach. Na początku miesiąca opłaty bywają większe od konta, bo wypłata przychodzi dopiero ok. 10.,
+ * więc wtedy liczymy ją razem i mówimy o tym wprost.
+ */
+export function freeCash(v) {
+  const pay = v < 0 ? (cashNowPlan().usual[0]?.items || []).filter((x) => x.kind === 'pay').reduce((s, x) => s + x.amount, 0) : 0;
+  return pay ? { t: 'After your pay', v: v + pay, pay } : { t: 'Really yours', v, pay: 0 };
+}
 /** Symulacja w kształcie, którego używają cele, plan i rok: B – jak zwykle, P – z limitami i wyłączonymi subskrypcjami. */
 function simulate() {
   const c = cashNowPlan();
