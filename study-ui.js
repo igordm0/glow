@@ -1,10 +1,8 @@
 // ===== Glow – Exams: sesja, projekty i obrona. Plan nauki układa study.js wokół zmian w DSC =====
-import {
-  S, esc, todayISO, addDays, dayDiff, dowOf, WD, WDAYS, MON, fmtDay, longDay, dayName, n1, fmt1, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, shiftOn, toMin, topPage, setParams, hrs,
-} from './core.js';
+import { S, esc, todayISO, addDays, dayDiff, dowOf, WD, WDAYS, longDay, dayName, n1, fmt1, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, ask, shiftOn, toMin } from './core.js';
 import { setDoc } from './fs.js';
 import { ahead, daysTo, hoursLeft, logged, studyPlan, studyStart } from './study.js';
-import { COL, tile, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, chart, svg, onChange } from './ui.js';
+import { COL, tile, to, act, big, row, card, list, sec, note, pill, wide, empty, seg, bar, chart, onChange } from './ui.js';
 
 const KIND = { exam: ['Exam', 'cap', COL.indigo], project: ['Project', 'doc', COL.blue], thesis: ['Thesis', 'book', COL.teal], defence: ['Defence', 'shield', '#F08C00'] };
 const kindOf = (it) => KIND[it.kind] || KIND.exam, kTile = (it, cls) => tile(kindOf(it)[1], it.done ? COL.gray : kindOf(it)[2], cls), hh = (h) => `${fmt1(h)}\u00a0h`;
@@ -72,6 +70,8 @@ onAction('studySkip', ({ d }) => { const was = S.studySet.skip || [], on = was.i
 onChange('studyMax', (v) => { const n = Math.round((parseFloat(String(v).replace(',', '.')) || 0) * 2) / 2; if (n < 1 || n > 14) { toast('Enter 1 to 14 hours'); renderNow(); return; } save(S.study, { max: n }); });
 
 function addLog(id, h) { const it = itemOf(id), t = todayISO(), was = S.study; if (!it) return; save(was.map((x) => (x.id === id ? { ...x, log: { ...(x.log || {}), [t]: Math.max(0, Math.round(((+x.log?.[t] || 0) + h) * 2) / 2) } } : x))); toast(`${h > 0 ? '+' : '−'}${hh(Math.abs(h))}, ${it.name}`, 6000, () => save(was)); }
+/** Czas z ekranu Focus: dokładne minuty, a nie pełne pół godziny. */
+export function logFocus(id, min, date) { const was = S.study; if (itemOf(id)) save(was.map((x) => (x.id === id ? { ...x, log: { ...(x.log || {}), [date]: Math.round(((+x.log?.[date] || 0) + min / 60) * 100) / 100 } } : x))); }
 onAction('studyLog', ({ id, h }) => addLog(id, h));
 
 // ---------- Jeden termin ----------

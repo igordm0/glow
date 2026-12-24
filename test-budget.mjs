@@ -1,7 +1,7 @@
 // Testy wspólnego silnika budżetu (node --test). Dane wymyślone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, limitPatch, makeBudget, matchBills, matchRefunds, netTx, promotePlan, twinMap } from './budget.js';
+import { budgetFrom, judge, limitPatch, makeBudget, matchBills, matchRefunds, netTx, promotePlan, twinMap } from './budget.js';
 
 const cats = [
   { id: 'food', name: 'Jedzenie' }, { id: 'shop', name: 'Zakupy spożywcze', parentId: 'food' }, { id: 'fun', name: 'Przyjemności' }, { id: 'games', name: 'Gry', parentId: 'fun' },
@@ -111,7 +111,7 @@ test('limity na następny miesiąc: do końca miesiąca działają stare, od 1. 
   const cats = [{ id: 'j', name: 'Jedzenie' }, { id: 'z', name: 'Zdrowie' }], plan = { targets: { j: 60500, z: 25000 }, off: ['x'], next: { month: '2027-01', targets: { j: 50000 } } };
   const b = (today, month) => makeBudget({ tx: [], cats, plan, today, ...(month ? { month } : {}) }).env.map((e) => [e.id, e.limit]);
   assert.deepEqual(b('2026-12-31'), [['j', 60500], ['z', 25000]]); assert.deepEqual(b('2027-01-01'), [['j', 50000]]); assert.deepEqual(b('2026-12-23', '2027-01'), [['j', 50000]]);
-  assert.equal(promotePlan(plan, '2026-12'), null); assert.deepEqual(promotePlan(plan, '2027-01'), { targets: { j: 50000, z: null }, off: [], next: null });
+  assert.equal(promotePlan(plan, '2026-12'), null); assert.deepEqual(promotePlan(plan, '2027-01'), { targets: { j: 50000, z: null }, off: [], next: null, prev: { month: '2026-12', targets: { j: 60500, z: 25000 } } });
 });
 
 test('zmiana jednego limitu: od zaraz, z wyprzedzeniem i po wejściu nowych', () => {
@@ -121,4 +121,26 @@ test('zmiana jednego limitu: od zaraz, z wyprzedzeniem i po wejściu nowych', ()
   const two = { ...plan, next: { month: '2027-01', targets: { j: 45000, z: 20000 } } };
   assert.deepEqual(limitPatch(two, { main: 'z', amount: 0, from: '2027-01', today: '2026-12-23' }).slice(1), [[['plan', 'next', 'targets', 'j'], 45000], [['plan', 'next', 'targets', 'z'], null]]);
   assert.deepEqual(limitPatch(two, { main: 'z', amount: 10000, today: '2027-01-05' }), [[['plan', 'next', 'targets', 'z'], 10000]]);
+});
+
+test('podlimit pilnuje podkategorii i nic nie zabiera z całego limitu', () => {
+  const cats2 = [...cats, { id: 'out', name: 'Jedzenie na mieście', parentId: 'food' }, { id: 'out2', name: 'Jedzenie na mieście', parentId: 'food' }], p = { ...plan, subs: { out: 20000, games: 0, nope: 100 } };
+  const b = B([t('2026-12-02', 15000, 'out'), t('2026-12-03', 8000, 'out2'), t('2026-12-05', 10000, 'shop')], { cats: cats2, plan: p }), f = b.env.find((e) => e.id === 'food');
+  assert.equal(f.spent, 33000); assert.equal(f.left, 27000); assert.equal(f.subs.length, 1);
+  assert.deepEqual([f.subs[0].spent, f.subs[0].over, f.subs[0].n], [23000, 3000, 2]); // obie kopie kategorii razem
+  assert.equal(b.env.find((e) => e.id === 'fun').subs.length, 0);
+  assert.equal(b.limit, B([]).limit);
+});
+test('niewydana część limitu przechodzi na następny miesiąc: raz, tylko dla włączonych i nie więcej niż cały limit', () => {
+  const p = { ...plan, roll: { fun: '2026-11' } }, tx = [t('2026-11-10', 30000, 'games'), t('2026-11-12', 10000, 'shop'), t('2026-12-02', 10000, 'games')];
+  const b = B(tx, { plan: p }), fun = b.env.find((e) => e.id === 'fun');
+  assert.deepEqual([fun.base, fun.roll, fun.limit, fun.left], [50000, 20000, 70000, 60000]); assert.equal(b.env.find((e) => e.id === 'food').roll, 0);
+  assert.equal(B([], { plan: p }).env.find((e) => e.id === 'fun').roll, 50000); // pusty listopad: najwyżej jeden limit
+  assert.equal(B([t('2026-11-10', 90000, 'games')], { plan: p }).env.find((e) => e.id === 'fun').roll, 0); // przekroczenie nie zabiera z następnego
+  assert.equal(B(tx, { plan: { ...plan, roll: { fun: '2026-12' } } }).env.find((e) => e.id === 'fun').roll, 0); // włączone dopiero w grudniu
+  assert.equal(B(tx, { plan: p, month: '2027-01' }).env.find((e) => e.id === 'fun').roll, 0); // przyszły miesiąc: jeszcze nie wiadomo
+  // po wejściu nowych limitów reszta liczy się od starego
+  const jan = promotePlan({ ...p, next: { month: '2027-01', targets: { fun: 30000 } } }, '2027-01'), j = makeBudget({ tx: [t('2026-12-05', 20000, 'games')], cats, recs, plan: jan, today: '2027-01-03' }).env.find((e) => e.id === 'fun');
+  assert.deepEqual([j.base, j.roll], [30000, 30000]);
+  assert.equal(budgetFrom(p, '2026-12'), '2026-11-01'); assert.equal(budgetFrom(plan, '2026-12'), '2026-12-01'); assert.equal(budgetFrom(p, '2026-11'), '2026-11-01');
 });

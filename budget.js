@@ -93,7 +93,7 @@ export function isPlannedCat(cat, root) {
 /** Plan obowiązujący w danym miesiącu. Limity ustawione z wyprzedzeniem (plan.next = { month, targets }) wchodzą dopiero od swojego miesiąca. */
 export const planFor = (plan, month) => (plan?.next?.month && month >= plan.next.month ? { ...plan, targets: plan.next.targets || {}, off: [] } : plan || {});
 /** Gdy nadejdzie miesiąc z plan.next: plan po przejściu na nowe limity (stare klucze = null, bo zapis scala mapy). Inaczej null. */
-export const promotePlan = (plan, month) => (plan?.next?.month && month >= plan.next.month ? { ...plan, targets: { ...Object.fromEntries(Object.keys(plan.targets || {}).map((k) => [k, null])), ...plan.next.targets }, off: [], next: null } : null);
+export const promotePlan = (plan, month) => (plan?.next?.month && month >= plan.next.month ? { ...plan, targets: { ...Object.fromEntries(Object.keys(plan.targets || {}).map((k) => [k, null])), ...plan.next.targets }, off: [], next: null, prev: { month: prevMonth(plan.next.month), targets: plan.targets || {} } } : null);
 
 /**
  * Zmiana jednego limitu jako lista [ścieżka, wartość | null = usuń]. ids – kopie tej samej kategorii, main – ta, która trzyma limit.
@@ -106,11 +106,19 @@ export function limitPatch(plan, { main, ids = [main], amount, from, today }) {
   return [[['plan', 'next', 'month'], from], ...[...new Set([...Object.keys(nx?.targets || {}), ...Object.keys(set)])].map((k) => [['plan', 'next', 'targets', k], set[k] || null])];
 }
 
+/** Limity z tego miesiąca dla kategorii głównych: [[kategoria, kwota]] (kopie tej samej kategorii liczą się raz). */
+const limitsOf = (plan, cats, twins) => { const off = new Set(plan.off || []); return cats.filter((c) => twins.get(c.id) === c.id && !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP && !off.has(c.id) && (plan.targets?.[c.id] || 0) > 0).map((c) => [c, plan.targets[c.id]]); };
+export const prevMonth = (m) => (m.slice(5) === '01' ? `${+m.slice(0, 4) - 1}-12` : `${m.slice(0, 5)}${String(+m.slice(5) - 1).padStart(2, '0')}`);
+/** Czy do policzenia miesiąca potrzebne są też płatności z poprzedniego (przenoszenie reszty): od którego dnia pobrać dane. */
+export const budgetFrom = (plan, month) => `${Object.values(plan?.roll || {}).some((m) => m && m <= prevMonth(month)) ? prevMonth(month) : month}-01`;
 /**
+ * plan.subs  { idPodkategorii: grosze } – limit wewnątrz limitu (np. jedzenie na mieście w Jedzeniu). Nic nie zabiera z całości, tylko pilnuje.
+ * plan.roll  { idKategorii: 'RRRR-MM' } – od tego miesiąca niewydana część limitu przechodzi na następny miesiąc (raz, najwyżej cały limit).
+ *
  * tx – wydatki (dowolny zakres, silnik sam bierze miesiąc), cats – kategorie, recs – stałe opłaty, plan – meta/settings.plan (kwoty w groszach).
  * avg – opcjonalne średnie { idKategorii: grosze }, używane tylko wtedy, gdy nie ma ani jednego limitu.
  */
-export function makeBudget({ tx, cats, recs = [], plan: rawPlan = {}, today, month = today.slice(0, 7), avg = null, keyOf = null }) {
+export function makeBudget({ tx, cats, recs = [], plan: rawPlan = {}, today, month = today.slice(0, 7), avg = null, keyOf = null, carry = true }) {
   const plan = planFor(rawPlan, month);
   const raw = new Map(cats.map((c) => [c.id, c])), twins = twinMap(cats, plan.targets), byId = new Map(cats.map((c) => [c.id, raw.get(twins.get(c.id))])), root = (id) => { const c = byId.get(id); return c?.parentId ? byId.get(c.parentId) || c : c; };
   const cur = today.slice(0, 7) === month, past = month < today.slice(0, 7);
@@ -129,16 +137,22 @@ export function makeBudget({ tx, cats, recs = [], plan: rawPlan = {}, today, mon
 
   // koperty
   const off = new Set(plan.off || []), roots = cats.filter((c) => twins.get(c.id) === c.id && !c.parentId && !c.hidden && (c.type || 'expense') === 'expense' && !c.fixed && c.name !== TRIP);
-  let lim = roots.filter((c) => (plan.targets?.[c.id] || 0) > 0 && !off.has(c.id)).map((c) => [c, plan.targets[c.id]]);
+  let lim = limitsOf(plan, cats, twins);
+  // reszta z poprzedniego miesiąca: tylko dla włączonych kategorii i tylko raz (nie rośnie w nieskończoność)
+  const pm = prevMonth(month), rolls = lim.filter(([c]) => { const m = plan.roll?.[c.id]; return m && m <= pm; }), rest0 = new Map();
+  if (carry && rolls.length && month <= today.slice(0, 7)) { const was = makeBudget({ tx, cats, recs, plan: rawPlan.prev?.month === pm && !rawPlan.next?.month ? { ...rawPlan, targets: rawPlan.prev.targets, off: [] } : rawPlan, today, month: pm, keyOf, carry: false }); rolls.forEach(([c, l]) => { const e = was.env.find((x) => x.id === c.id); if (e) rest0.set(c.id, Math.min(l, e.left)); }); }
   const suggested = !lim.length && !!avg;
   if (suggested) lim = roots.filter((c) => (avg[c.id] || 0) >= 500 && !off.has(c.id)).map((c) => [c, avg[c.id]]);
   const own = new Set(lim.map(([c]) => c.id)), other = lim.find(([c]) => c.name === OTHER)?.[0].id || null, envOf = new Map();
   for (const t of list) { const k = kinds.get(t.id), r = root(t.categoryId); if (k !== 'daily' && k !== 'large') continue; const e = own.has(r?.id) ? r.id : NOT_OTHER.includes(r?.name) ? null : other; if (e) envOf.set(t.id, e); }
-  const env = lim.map(([c, limit]) => {
+  const subOf = (t) => { const id = twins.get(t.categoryId); return byId.get(id)?.parentId ? id : null; };
+  const env = lim.map(([c, base]) => {
+    const roll = rest0.get(c.id) || 0, limit = base + roll;
     const mine = list.filter((t) => envOf.get(t.id) === c.id), add = (f) => mine.reduce((s, t) => s + (f(t) ? cost(t) : 0), 0);
     const spent = add(() => true), todayS = cur ? add((t) => t.date === today) : 0, before = spent - todayS;
     const perDay = daysLeft ? Math.max(0, limit - before) / daysLeft : 0, ratio = spent / limit, pace = day / dim;
-    return { id: c.id, name: c.name, limit, spent, before, today: todayS, large: add((t) => kinds.get(t.id) === 'large'), n: mine.filter((t) => cost(t) > 0).length, left: Math.max(0, limit - spent), over: Math.max(0, spent - limit), perDay: Math.round(perDay), ratio, pace,
+    return { id: c.id, name: c.name, limit, spent, before, today: todayS, large: add((t) => kinds.get(t.id) === 'large'), n: mine.filter((t) => cost(t) > 0).length, left: Math.max(0, limit - spent), over: Math.max(0, spent - limit), perDay: Math.round(perDay), ratio, pace, base, roll,
+      subs: Object.entries(plan.subs || {}).filter(([k, v]) => v > 0 && twins.get(k) === k && twins.get(byId.get(k)?.parentId) === c.id).map(([k, v]) => { const l = mine.filter((t) => subOf(t) === k && cost(t) > 0), spent = l.reduce((s, t) => s + cost(t), 0); return { id: k, name: byId.get(k).name, limit: v, spent, n: l.length, left: Math.max(0, v - spent), over: Math.max(0, spent - v), ratio: spent / v }; }).sort((a, b) => b.ratio - a.ratio),
       status: spent > limit ? 'over' : cur && ratio > pace + 0.1 && ratio > 0.4 ? 'fast' : 'ok' };
   }).sort((a, b) => { const o = (x) => { const i = ORDER.indexOf(x.name); return i < 0 ? 9 : i; }; return o(a) - o(b) || b.limit - a.limit; });
   const S = (k) => env.reduce((s, e) => s + e[k], 0);

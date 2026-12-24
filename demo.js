@@ -2,6 +2,7 @@
 import { db } from './fs.js';
 import { todayISO, addDays, pad } from './core.js';
 import { weekOf } from './shift.js';
+import { PLANS } from './training.js';
 
 export function seedDemo() {
   let seed = 11;
@@ -107,11 +108,16 @@ export function seedDemo() {
       { id: 'y3', title: '150 treningów', kind: 'treningi', target: 150, unit: 'treningów' }, { id: 'y4', title: 'Przeczytać 12 książek', kind: 'liczba', target: 12, current: 3, unit: 'książek' },
     ],
     challenge: { title: '3 litry wody codziennie', description: 'Nawodnienie = energia i lepsza skóra.', metric: 'woda', dailyTarget: 3000, targetDays: 6, start: mon, end: addDays(mon, 6) },
+    long: { id: 'l1', title: 'Glow 30', start: addDays(today, -11), days: 30, rules: [{ id: 'sleep', text: 'Sleep enough', auto: 'sleep' }, { id: 'gym', text: 'Workout or a long walk' }, { id: 'sweets', text: 'No sweets' }] },
+    without: [{ id: 'o1', name: 'Bez: Fast food', since: addDays(today, -9), best: 21 }, { id: 'o2', name: 'Bez: Papierosy', since: addDays(today, -64), best: 12 }],
     week_plan: { start: mon, end: addDays(mon, 6), note: 'Tydzień sesji: najpierw projekt z PO, potem reszta.', priorities: [
       { text: 'Oddać projekt z Przetwarzania Obrazów', status: 'w trakcie' }, { text: '4 treningi mimo pracy', status: 'do zrobienia' },
       { text: 'Wgrać wyciągi i ustawić limity na styczeń', status: 'zrobione' }, { text: 'Kupić prezent dla mamy', status: 'do zrobienia' },
     ] },
   });
+  // nastrój zależy trochę od snu i treningu, żeby ekran Mood miał co pokazać (osobny generator: reszta danych demo zostaje bez zmian)
+  let sd2 = 77; const r2 = () => ((sd2 = (sd2 * 16807) % 2147483647) / 2147483647), JR = ['Spokojny dzień, dużo zrobione.', 'Po treningu od razu lepiej.', 'Długa zmiana, padam.', 'Kino z ekipą, super wieczór.', 'Nauka do sesji, ale idzie do przodu.'];
+  const feel = (i, h, gym) => { const f = r2() < 0.3, st = r2() < 0.18, m = Math.max(1, Math.min(5, Math.round(3 + (h - 7) * 0.5 + (gym ? 0.4 : 0) + (f ? 0.9 : 0) - (st ? 1.1 : 0) + (r2() - 0.5) * 1.4))); return { mood: i === 0 ? null : m, energy: i === 0 ? null : Math.max(1, Math.min(5, Math.round(3 + (h - 7) * 0.9 + (r2() - 0.5)))), tags: i === 0 ? [] : [...(f ? ['Znajomi'] : []), ...(st ? ['Stres'] : []), ...(r2() < 0.25 ? ['Nauka'] : [])], ...(i && r2() < 0.35 ? { journal: JR[Math.floor(r2() * JR.length)] } : {}), long: i > 0 && i < 12 ? { gym: r2() < 0.8, sweets: r2() < 0.85, sleep: h >= 6.8 } : {} }; };
   let weight = 81.4, bench = 60;
   const plan = { 1: 'Góra – klata, plecy', 2: 'Dół – nogi', 4: 'Góra – barki, ręce', 5: 'Dół + brzuch' };
   for (let i = 160; i >= 0; i--) {
@@ -135,9 +141,9 @@ export function seedDemo() {
       waterMl: i === 0 ? 1250 : 1750 + Math.round((rnd() * 1500) / 250) * 250,
       kcal: meals.reduce((s, m) => s + m.kcal, 0), protein: meals.reduce((s, m) => s + m.protein, 0), workoutMin: workouts[0]?.durationMin || 0,
       ...(rnd() < 0.55 ? { weightKg: Math.round(weight * 10) / 10, bodyFat: Math.round((20 + (weight - 74) * 0.8 + rnd()) * 10) / 10 } : {}),
-      sleepH, sleepStart: hm(st), sleepEnd: hm(end), sleepSource: 'iPhone', steps: 4000 + Math.round(rnd() * 8000), mood: 3 + Math.round(rnd() * 2),
+      sleepH, sleepStart: hm(st), sleepEnd: hm(end), sleepSource: 'iPhone', steps: 4000 + Math.round(rnd() * 8000), ...feel(i, sleepH, !!workouts.length),
       habits: i === 0 ? { h1: true } : { h1: rnd() < 0.9, h2: rnd() < 0.75, h3: rnd() < 0.5, h4: rnd() < 0.7 },
-      ...(dow === 0 ? { measurements: { waistCm: Math.round((89 - (160 - i) / 30 + rnd() * 0.6) * 10) / 10 } } : {}),
+      ...(dow === 0 ? { measurements: { waistCm: Math.round((89 - (160 - i) / 30 + rnd() * 0.6) * 10) / 10, ...(i % 14 < 7 ? { armCm: Math.round((34 + (160 - i) / 90) * 10) / 10 } : {}) } } : {}),
     });
   }
 
@@ -147,7 +153,7 @@ export function seedDemo() {
   task('k2', 'Zadzwonić do ortodonty w sprawie aparatu', today, { time: '12:00', area: 'zdrowie' });
   task('k3', 'Kupić kreatynę', today, { area: 'zdrowie', priority: 'niski' });
   task('k4', 'Prezent dla mamy na święta', addDays(today, 3), { area: 'dom', priority: 'wysoki' });
-  task('k5', 'Wgrać wyciąg z PKO za grudzień', addDays(today, 16), { area: 'finanse' });
+  task('k5', 'Wgrać wyciąg z PKO', addDays(today, 16), { area: 'finanse', repeat: 'month', repeatDay: 9 });
   task('k6', 'Przeczytać rozdział o filtrach Gabora', null, { area: 'studia', priority: 'niski' });
   task('k7', 'Odnowić karnet na siłownię', addDays(today, -2), { status: 'done', doneDate: today });
   task('k8', 'Wysłać grafik na KW 52', addDays(today, -1), { status: 'done', doneDate: addDays(today, -1) });
@@ -177,6 +183,14 @@ export function seedDemo() {
     { id: 'e4', name: 'Obrona', kind: 'defence', date: D(62), time: '11:00', hours: 12, log: {} },
     { id: 'e0', name: 'Bazy danych', kind: 'exam', date: D(-20), time: null, hours: 12, log: { [D(-24)]: 6, [D(-22)]: 6 }, done: true, grade: '4,5' },
   ] });
+  // --- plan treningu, ważne daty, reguły sklepów ---
+  put('meta', 'gym', { bar: 20, routines: PLANS.ul.routines.map((r, i) => ({ id: `r${i + 1}`, name: r.name, ex: r.ex })) });
+  const y0 = +today.slice(0, 4);
+  put('meta', 'dates', { items: [
+    { id: 'd1', name: 'Mama', kind: 'birthday', date: `1975-${D(6).slice(5)}`, yearly: true, note: 'Perfumy albo kolacja' }, { id: 'd2', name: 'Buty z Zalando', kind: 'return', date: D(9) }, { id: 'd3', name: 'Dowód osobisty', kind: 'document', date: D(400) },
+    { id: 'd4', name: 'Laptop', kind: 'warranty', date: `${y0 + 1}-09-14` }, { id: 'd5', name: 'Kacper', kind: 'birthday', date: `2003-${D(47).slice(5)}`, yearly: true },
+  ] });
+  [['zabka', 'Żabka', 'groc_1'], ['biedronka', 'Biedronka', 'groc_0'], ['lidl', 'Lidl', 'groc_0'], ['glovo', 'Glovo', 'food_2'], ['orlen', 'Orlen', 'trans_5'], ['steam', 'Steam', 'fun_7']].forEach(([id, merchant, categoryId]) => put('rules', id, { merchant, categoryId }));
   // --- powiadomienia ---
   const at = (n, h, m) => { const d = new Date(`${D(n)}T${pad(h)}:${pad(m)}:00`); return d.toISOString(); };
   put('meta', 'push', { key: 'demo', demo: false, kinds: {} });

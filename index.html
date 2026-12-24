@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
   <link rel="icon" type="image/png" href="icon-192.png?v=3">
-  <link rel="stylesheet" href="app.css?v=240">
+  <link rel="stylesheet" href="app.css?v=250">
 </head>
 <body>
   <div class="edge" aria-hidden="true"></div>
@@ -115,7 +115,7 @@
   <section id="task-sheet" class="sheet  hidden" role="dialog" aria-modal="true">
     <div class="grabber"></div><div class="sheet-bar"><button id="tk-cancel" class="bar-btn">Cancel</button><h3 id="tk-title-h">New Task</h3><button id="tk-save" class="bar-btn strong">Save</button></div>
     <div class="form-group"><label class="form-row "><input type="text" id="tk-title" class="form-wide" placeholder="What needs to be done?" maxlength="140"></label></div>
-    <div class="form-group"><label class="form-row "><span>Date</span><input type="date" id="tk-due"></label><label class="form-row "><span>Time</span><input type="time" id="tk-time"></label><label class="form-row "><span>Area</span><input type="text" id="tk-area" placeholder="studia, praca, dom" list="areas" maxlength="30"></label></div>
+    <div class="form-group"><label class="form-row "><span>Date</span><input type="date" id="tk-due"></label><label class="form-row "><span>Time</span><input type="time" id="tk-time"></label><label class="form-row "><span>Area</span><input type="text" id="tk-area" placeholder="studia, praca, dom" list="areas" maxlength="30"></label><label class="form-row "><span>Repeat</span><select id="tk-repeat" class="form-select"><option value="">Never</option><option value="day">Every day</option><option value="work">Work days</option><option value="week">Every week</option><option value="week2">Every 2 weeks</option><option value="month">Every month</option><option value="year">Every year</option></select></label></div>
     <datalist id="areas"><option value="studia"><option value="praca"><option value="zdrowie"><option value="finanse"><option value="dom"></datalist>
     <div class="seg" id="tk-prio"><button data-p="wysoki">Important</button><button data-p="średni" class="active">Normal</button><button data-p="niski">Someday</button></div>
     <div class="form-group"><div id="tk-steps" class="steps"></div><input type="text" id="tk-step-add" class="step-input" placeholder="Add a step" maxlength="100" enterkeyhint="done"></div>
@@ -151,6 +151,6 @@
   </section>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script type="module" src="main.js?v=240"></script>
+  <script type="module" src="main.js?v=250"></script>
 </body>
 </html>

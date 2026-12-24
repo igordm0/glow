@@ -1,13 +1,12 @@
 // ===== Glow – codzienny rytm: Close the Day, nawyki, cele roku, rok w kratkach =====
-import {
-  S, esc, todayISO, addDays, dayDiff, dowOf, MONTHS, MON, WD, WDAYS, fmt, fmt1, longDay, dayName, n1, norm, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, cost, shiftOn, isOffDay, bodyGoals, toMin, okWeight, setParams, workShifts, hrs, haptic,
-} from './core.js';
+import { S, esc, todayISO, addDays, dayDiff, dowOf, MON, WD, WDAYS, fmt, fmt1, longDay, n1, norm, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, cost, shiftOn, isOffDay, okWeight, setParams, workShifts, haptic } from './core.js';
 import { setDoc, updateDoc } from './fs.js';
-import { mutateDay } from './body.js';
+import { mutateDay, tonight } from './body.js';
+import { tagRow } from './life-ui.js';
 import { openTasks, shiftShort, taskRow, mondayOf } from './week.js';
 import { toRate } from './budget-ui.js';
 import { dueOn } from './money.js';
-import { COL, tile, recTile, mr, zl, zr, hm, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, svg } from './ui.js';
+import { COL, tile, recTile, zl, zr, hm, to, act, big, row, card, list, sec, link, note, pill, wide, empty, bar, svg, onChange } from './ui.js';
 
 const trained = (d) => !!(d?.workouts?.length || d?.gymVisits?.length);
 const saveProfile = (up) => { S.profile = { ...S.profile, ...up }; renderNow(); return setDoc(userDoc('glowup_meta', 'profile'), up, { merge: true }).catch(handleDbError); };
@@ -22,6 +21,10 @@ const habitTile = (h) => { const n = norm(h.name), x = HIC.find(([re]) => re.tes
 const TICK = svg('tick', 18, 3);
 export const habitRow = (h, d = todayISO(), sub = '') => `<div class="row task hab ${didHabit(h.id, d) ? 'is-on' : ''}"><button class="tk" aria-label="${didHabit(h.id, d) ? 'Undo' : 'Done'}: ${esc(h.name)}"${act('habit', { id: h.id, d })}><i>${TICK}</i></button><button class="row-in"${to('habit', { id: h.id })}><span class="row-t"><span class="row-n">${esc(h.name)}</span>${sub ? `<small>${sub}</small>` : ''}</span></button></div>`;
 onAction('habit', ({ id, d }) => mutateDay(d, (x) => { x.habits = { ...(x.habits || {}), [id]: !x.habits?.[id] }; }).catch(handleDbError));
+/** Podpis nawyku: seria dni albo, przy celu tygodniowym, ile już w tym tygodniu. */
+const habitSub = (h, t = todayISO()) => { if (h.perWeek && h.perWeek < 7) { const m = mondayOf(t), n = Array.from({ length: 7 }, (_, i) => addDays(m, i)).filter((d) => d <= t && didHabit(h.id, d)).length; return n >= h.perWeek ? `<span class="is-in">${n} of ${h.perWeek} this week</span>` : `${n} of ${h.perWeek} this week`; } const s = streak((d) => didHabit(h.id, d)); return s > 1 ? `${s} days in a row` : ''; };
+onChange('habWhen', (v, el) => { saveProfile({ habits: habits().map((h) => { if (h.id !== el.dataset.id) return h; const { when, ...x } = h; return v ? { ...x, when: v } : x; }) }); });
+onChange('habWeek', (v, el) => { const n = Math.max(1, Math.min(7, Math.round(+v || 7))); saveProfile({ habits: habits().map((h) => { if (h.id !== el.dataset.id) return h; const { perWeek, ...x } = h; return n < 7 ? { ...x, perWeek: n } : x; }) }); });
 const PRESET = ['Kreatyna', 'Skincare wieczorem', '10 min czytania', 'Rozciąganie', 'Bez słodyczy', '30 min nauki'];
 registerPage('habits', {
   title: 'Habits',
@@ -31,8 +34,9 @@ registerPage('habits', {
     if (!l.length) return `${empty('check', 'No Habits Yet', 'Small things you want to do every day. Tap one to add it.')}${list(PRESET.map((n) => row({ t: n, lead: habitTile({ name: n }), attrs: act('habitNew', { n }), after: `<span class="add-i">${svg('cross', 18, 2.4)}</span>` })))}`;
     const done = l.filter((h) => didHabit(h.id, t)).length;
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Today</span>${big(done, `of ${l.length}`, 'x34')}</div>${bar(done / l.length, COL.green, 'mid')}</div>`)}
-      ${list(l.map((h) => habitRow(h, t, streak((d) => didHabit(h.id, d)) > 1 ? `${streak((d) => didHabit(h.id, d))} days in a row` : '')))}
+      ${[['rano', 'Morning'], ['', l.some((h) => h.when) ? 'Any Time' : ''], ['wieczór', 'Evening']].map(([w, n]) => { const g = l.filter((h) => (h.when || '') === w); return g.length ? (n ? sec(n) : '') + list(g.map((h) => habitRow(h, t, habitSub(h, t)))) : ''; }).join('')}
       ${sec('This Week')}${card(`<div class="hab-w"><span></span>${wk.map((d) => `<b class="${d === t ? 'now' : ''}">${WD[dowOf(d)]}</b>`).join('')}${l.map((h) => `<span>${esc(h.name)}</span>${wk.map((d) => (d > t ? '<i class="nil"></i>' : `<button class="${didHabit(h.id, d) ? 'on' : ''}" aria-label="${esc(h.name)}, ${longDay(d)}"${act('habit', { id: h.id, d })}><i></i></button>`)).join('')}`).join('')}</div>`)}
+      ${list([row({ t: 'Challenge', sub: '30, 60 or 75 days with a few rules', lead: tile('flag', COL.red), attrs: to('challenge') }), row({ t: 'Days Without', sub: 'Fast food, delivery, anything you quit', lead: tile('shield', COL.green), attrs: to('without') })])}
       ${note('You can also write to the bot: zrobiłem kreatynę i skincare.')}`;
   },
 });
@@ -49,7 +53,7 @@ registerPage('habit', {
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">In a row</span>${big(streak((d) => didHabit(id, d)), 'days', 'x44')}</div></div>`)}
       ${list([row({ t: 'Last 30 days', v: `${Math.round((n30 / span) * 100)}%` }), row({ t: 'Longest streak', v: n1(best, 'day') }), row({ t: 'Done in total', v: n1(days.length, 'time') })])}
       ${card(`<div class="pad"><span class="ro-l">Last 5 weeks</span><div class="hab-m">${Array.from({ length: 35 }, (_, i) => { const d = addDays(mondayOf(t), i - 28); return d > t ? '<i class="nil"></i>' : `<button class="${didHabit(id, d) ? 'on' : ''} ${d === t ? 'now' : ''}" aria-label="${longDay(d)}"${act('habit', { id, d })}>${+d.slice(8)}</button>`; }).join('')}</div></div>`)}
-      ${list([field])}${wide('Delete Habit', act('habitDel', { id }), 'is-danger')}`;
+      ${list([field, `<label class="row"><span class="row-in"><span class="row-t">When</span><select class="sel" data-change="habWhen" data-id="${id}" aria-label="When">${[['', 'Any time'], ['rano', 'Morning'], ['wieczór', 'Evening']].map(([k, n]) => `<option value="${k}" ${(h.when || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></span></label>`, `<label class="row"><span class="row-in"><span class="row-t">How often</span><span class="num-wrap"><input class="num-in" inputmode="numeric" value="${h.perWeek || 7}" data-change="habWeek" data-id="${id}" aria-label="Days a week"><i>days a week</i></span></span></label>`])}${wide('Delete Habit', act('habitDel', { id }), 'is-danger')}`;
   },
   bind(v, { id }) { const i = v.querySelector('#hab-name'); if (!i) return; if (id === 'new') { setTimeout(() => i.focus({ preventScroll: true }), 400); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveHabit(id, i.value); } }); } else i.addEventListener('change', () => saveHabit(id, i.value)); },
 });
@@ -74,13 +78,13 @@ registerPage('close', {
   title: 'Close the Day',
   render() {
     const d = closeDate(), { x, rate, parts } = dayParts(d), t2 = addDays(d, 1), left = openTasks().filter((t) => t.due && t.due <= d), s = shiftOn(t2), ev = S.events.filter((e) => e.date === t2), tk = openTasks().filter((t) => t.due === t2), bills = dueOn(t2);
-    const ok = parts.filter(Boolean).length, need = bodyGoals().sleep, up = s && toMin(s.start) <= 660 ? toMin(s.start) - 90 : null, bed = up != null ? ((up - Math.round(need * 60)) % 1440 + 1440) % 1440 : null, h5 = (m) => { const r = Math.round(m / 5) * 5 % 1440; return `${String(Math.floor(r / 60)).padStart(2, '0')}:${String(r % 60).padStart(2, '0')}`; };
+    const ok = parts.filter(Boolean).length, tn = tonight(d);
     return `<p class="under-date">${WDAYS[dowOf(d)]}, ${longDay(d)}</p>
-      ${card(`<div class="pad"><b class="q">How do you feel?</b>${scale5('mood', x.mood, FACE)}<b class="q">Energy</b>${scale5('energy', x.energy, ['Empty', 'Low', 'Okay', 'High', 'Full'])}</div>`)}
+      ${card(`<div class="pad"><b class="q">How do you feel?</b>${scale5('mood', x.mood, FACE)}<b class="q">Energy</b>${scale5('energy', x.energy, ['Empty', 'Low', 'Okay', 'High', 'Full'])}<b class="q">What was in it?</b>${tagRow(d)}</div>`)}
       ${list([row({ t: 'Journal', sub: x.journal ? esc(x.journal) : 'One sentence about today', lead: tile('book', COL.orange), attrs: act('journal', { d }), chev: true, cls: x.journal ? 'long' : '' }), rate.length ? row({ t: 'Rate today’s payments', v: String(rate.length), lead: tile('star', '#F0AD00'), attrs: to('rateall') }) : row({ t: 'Payments rated', v: '<span class="is-in">Done</span>', lead: tile('star', '#F0AD00') })])}
       ${habits().length ? sec('Habits') + list(habits().map((h) => habitRow(h, d))) : ''}
       ${left.length ? sec('Not Finished', link('Move All to Tomorrow', act('moveAll', { d }))) + list(left.map((t) => taskRow(t, t.due < d))) : ''}
-      ${sec('Tomorrow')}${list([s ? row({ t: 'Work', sub: `${fmt1(s.hours)} h at DSC`, v: shiftShort(s), lead: tile('work', COL.indigo), attrs: to('work') }) : row({ t: isOffDay(t2) ? 'Day off' : 'No shift', lead: tile('work', COL.gray) }), ...ev.map((e) => row({ t: esc(e.title), v: e.allDay || !e.start ? 'All day' : e.start, lead: tile('cal', COL.green), attrs: to('day', { date: t2 }) })), ...tk.map((t) => row({ t: esc(t.title), v: t.time || '', lead: tile('check', COL.orange), attrs: act('editTask', { id: t.id }), chev: true })), ...bills.map((b) => row({ t: esc(b.r.name), sub: 'Bill due', v: zl(b.r.amount), lead: recTile(b.r), attrs: to('recurring', { id: b.r.id }) })), bed != null && row({ t: 'Asleep by', sub: `${hm(need)} of sleep, up at ${h5(up)}`, v: h5(bed), lead: tile('moon', COL.teal) })])}
+      ${sec('Tomorrow')}${list([s ? row({ t: 'Work', sub: `${fmt1(s.hours)} h at DSC`, v: shiftShort(s), lead: tile('work', COL.indigo), attrs: to('work') }) : row({ t: isOffDay(t2) ? 'Day off' : 'No shift', lead: tile('work', COL.gray) }), ...ev.map((e) => row({ t: esc(e.title), v: e.allDay || !e.start ? 'All day' : e.start, lead: tile('cal', COL.green), attrs: to('day', { date: t2 }) })), ...tk.map((t) => row({ t: esc(t.title), v: t.time || '', lead: tile('check', COL.orange), attrs: act('editTask', { id: t.id }), chev: true })), ...bills.map((b) => row({ t: esc(b.r.name), sub: 'Bill due', v: zl(b.r.amount), lead: recTile(b.r), attrs: to('recurring', { id: b.r.id }) })), tn?.bed && row({ t: 'Go to bed at', sub: `${hm(tn.goal)} of sleep, up at ${tn.wake}`, v: tn.bed, lead: tile('moon', COL.teal), attrs: to('sleep') })])}
       ${closedOn(d) ? card(`<div class="verdict" style="--c:${COL.green}"><span class="v-ic">${svg('tick', 32, 2.6)}</span><h2>Day Closed</h2><p>${dayStreak() > 1 ? `${dayStreak()} days in a row.` : 'See you tomorrow.'}</p></div>`) : wide(`Close the Day${ok < parts.length ? `, ${ok} of ${parts.length} done` : ''}`, act('closeDay', { d }), 'is-fill')}`;
   },
 });

@@ -1,15 +1,19 @@
 // ===== Glow – Summary: najważniejsze liczby dnia, każda karta otwiera szczegóły =====
 import {
   S, esc, todayISO, addDays, dowOf, WDAYS, WD, MONTHS, fmtDay, n1, fmt1, registerView, onAction, initials, bodyGoals, shiftOn, isOffDay, workShifts,
-  tripOn, dayDiff, cost, longDay, dayMonth, renderNow, isLive,
+  tripOn, dayDiff, cost, longDay, dayMonth, renderNow, startDate, catById,
 } from './core.js';
-import { openTasks, tasksForDay, shiftStatus, shiftShort, mondayOf } from './week.js';
+import { openTasks, tasksForDay, shiftStatus, shiftShort } from './week.js';
 import * as M from './money.js';
 import { envRing, fixRing, budgetToday, wishesReady, yearData } from './budget-ui.js';
 import { cashAlert, limitsDue, owedMatch, owedOpen, priceChanges, staleBanks } from './cash-ui.js';
 import { dayClosed, dayStreak, closeDate, habits, habitRow } from './daily.js';
 import { newsUnseen, NEWS } from './search.js';
 import { studyAlert } from './study-ui.js';
+import { dateAlert } from './dates-ui.js';
+import { focusNow, readyList, reviewDue } from './life-ui.js';
+import { asideNow, oddNow, paidLately } from './flow-ui.js';
+import { clock, training } from './train-ui.js';
 import { reviewCount, inRange, worthNow } from './money-ui.js';
 import { openSummary, pendingSummary, pendingYear } from './insights.js';
 import { weightInfo, gymDays, lastSleep } from './body.js';
@@ -28,7 +32,7 @@ registerView('today', {
     const b = budgetToday(), shift = shiftOn(today), next = workShifts().find((s) => s.date > today);
     const due = tasksForDay(today), late = openTasks().filter((t) => t.due && t.due < today).length;
     const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek;
-    const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges(), st = studyAlert();
+    const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges(), st = studyAlert(), dt = dateAlert(), tr0 = training(), fo = focusNow(), rl = readyList(), rlN = rl ? rl.filter((x) => !x[0]).length : 0, pay = paidLately(), asd = pay ? asideNow() : null, odd = oddNow();
     const W = worthPoints(), wl = W[W.length - 1], wk = wl && [...W].reverse().find((x) => x.date <= addDays(wl.date, -7)), wd = wk ? worthNow() - wk.v : null, worth = S.assets.length ? worthNow() : 0;
     const f = S.all ? M.fixedNow() : { n: 0 }, cash = S.all && S.assets.some((a) => a.kind === 'account' && a.value != null) ? M.liveAccounts(false) : null;
     const mainL = (b?.env || []).filter((e) => e.name !== 'Inne'), lims = f.n ? [...mainL, ...(b?.env || []).filter((e) => e.name === 'Inne')].slice(0, 3) : (b?.env || []).slice(0, 4); // „Inne” jest na ekranie Money
@@ -52,14 +56,21 @@ budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="
       <div class="grid2">${order.map((k) => C[k]()).join('')}</div>
       ${hb.length && !hide.has('nawyki') ? sec('Habits', `<span class="sec-v">${hb.filter((h) => d.habits?.[h.id]).length} of ${hb.length}</span>`) + list(hb.map((h) => habitRow(h))) : ''}
       ${alerts([
+        tr0 && row({ t: `Workout: ${esc(tr0.title)}`, sub: 'In progress', v: 'Continue', lead: tile('gym', COL.pink), attrs: to('train') }),
+        fo && row({ t: `Focus: ${esc(fo.what)}`, sub: `${clock(fo.left)} left`, lead: tile('clock', COL.purple), attrs: to('focus') }),
         evening && !hide.has('dziennik') && row({ t: closed ? 'Day Closed' : 'Close the Day', sub: closed ? (dayStreak() > 1 ? `${dayStreak()} days in a row` : 'See you tomorrow') : 'Mood, journal and a look at tomorrow', lead: tile(closed ? 'tick' : 'moon', closed ? COL.green : COL.indigo), attrs: to('close') }),
         st && row({ ...st, lead: tile('cap', COL.purple), attrs: to('study') }),
+        dt && row({ t: esc(dt.name), sub: `${dt.kind === 'birthday' ? (dt.age ? `Turns ${dt.age}, ` : 'Birthday, ') : ''}${dt.days === 0 ? 'today' : dt.days === 1 ? 'tomorrow' : `in ${dt.days} days`}`, lead: tile('gift', '#AF52DE'), attrs: to('date', { id: dt.id }) }),
+        asd?.v > 0 && row({ t: 'Your pay is in', sub: `You can put aside ${zr(asd.v)}`, lead: tile('in', COL.green), attrs: to('aside') }),
+        rlN && row({ t: `Ready for ${startDate().slice(0, 4)}?`, sub: `${rl.length - rlN} of ${rl.length} done`, lead: tile('flag', COL.blue), attrs: to('ready') }),
         ca && row({ t: `Cash below zero: ${MONTHS[+ca.first.m.slice(5) - 1].toLowerCase()}`, sub: `Down to ${zr(ca.usual.v)}. See what helps`, lead: tile('trend', COL.red), attrs: to('forecast') }),
         py && row({ t: `Your ${py} Recap`, sub: 'The whole year in a few cards', lead: tile('spark', COL.indigo), attrs: act('recap', { ym: py }), chev: true }),
         ps && row({ t: `Recap: ${ps.label}`, lead: tile('spark', COL.indigo), attrs: act('recap', { ym: ps.ym }), chev: true }),
-        lm && row({ t: `New limits: ${MONTHS[+lm.slice(5) - 1].toLowerCase()}`, sub: 'A proposal is ready', lead: tile('plan', COL.indigo), attrs: to('newlimits', { m: lm }) }),
+        reviewDue() && row({ t: 'Week Review', sub: 'Five minutes: money, body, next week', lead: tile('cal', COL.indigo), attrs: to('review') }),
+        !rlN && lm && row({ t: `New limits: ${MONTHS[+lm.slice(5) - 1].toLowerCase()}`, sub: 'A proposal is ready', lead: tile('plan', COL.indigo), attrs: to('newlimits', { m: lm }) }),
         rv && row({ t: `${n1(rv, 'payment')} to review`, lead: tile('alert', COL.orange), attrs: to('review') }),
-        sb.length && row({ t: sb.length === 1 ? `${esc(sb[0].name)}: add a statement` : `${sb.length} bank statements are old`, sub: `The oldest is from ${longDay(sb[0].asOf)}`, lead: tile('down', COL.green), attrs: to('sources') }),
+        !rlN && sb.length && row({ t: sb.length === 1 ? `${esc(sb[0].name)}: add a statement` : `${sb.length} bank statements are old`, sub: `The oldest is from ${longDay(sb[0].asOf)}`, lead: tile('down', COL.green), attrs: to('sources') }),
+        odd[0] && odd[0].kind === 'cat' && row({ t: `${esc(catById(odd[0].id).name)}: more than usual`, sub: `${zr(odd[0].now)}, usually ${zr(odd[0].usual)} by now`, lead: tile('alert', '#F08C00'), attrs: to('odd') }),
         trip && row({ t: esc(trip.name || 'Wyjazd'), sub: 'Payments go to Wyjazd', lead: tile('plane', '#32ADE6'), attrs: to('trips') }),
         soon && row({ t: esc(soon.name || 'Wyjazd'), sub: `${fmtDay(soon.from)}${soon.to ? ` – ${fmtDay(soon.to)}` : ''}`, lead: tile('plane', '#32ADE6'), attrs: to('trips') }),
         paidBack && row({ t: `${esc(paidBack.who)} may have paid you back`, sub: zr(paidBack.amount), lead: tile('people', COL.green), attrs: to('owed') }),

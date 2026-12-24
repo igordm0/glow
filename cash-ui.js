@@ -1,13 +1,11 @@
 // ===== Glow – co będzie z pieniędzmi: Cash Ahead, nowe limity, zmiany cen, kto komu wisi, świeżość danych =====
-import {
-  S, esc, todayISO, addDays, dayDiff, dowOf, parseAmount, MONTHS, MON, WD, fmtDay, longDay, n1, fmt1, catById, rootId, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, userCol, choose, ask, topPage, setParams, cost, workShifts, dayMonth, okWeight,
-} from './core.js';
+import { S, esc, todayISO, addDays, dayDiff, parseAmount, MONTHS, MON, fmtDay, longDay, fmt1, catById, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, cost, workShifts, dayMonth, okWeight } from './core.js';
 import { setDoc, updateDoc } from './fs.js';
 import * as M from './money.js';
-import { planNumbers, monthYear, withCurrentMonth, txName } from './money-ui.js';
+import { monthYear, txName } from './money-ui.js';
 import { everydayFilter, firstBelow, lowPoint, lowWith, pickCut, proposeLimits, usualSpend, ymAdd } from './cash.js';
 import { netTx } from './budget.js';
-import { COL, tile, catTile, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, chart, onChange } from './ui.js';
+import { COL, tile, catTile, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, note, pill, wide, empty, seg, chart, onChange } from './ui.js';
 
 const inMonth = (m) => MONTHS[+m.slice(5) - 1].toLowerCase(), cap = (s) => s[0].toUpperCase() + s.slice(1);
 const GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];

@@ -1,10 +1,6 @@
 // ===== Glow – Pieniądze: logika (konta, limity, plan, import) i okna edycji =====
 // Ekrany są w money-ui.js.
-import {
-  S, $, pad, isoDate, todayISO, addDays as addDaysCore, daysInMonth, esc, moneyNum, money, parseAmount, n1,
-  catById, userCol, userDoc, toast, handleDbError, showSheet, hideSheets, render, go, back, openPage, topPage, ask, hook, setMonth, loadAll, freshAll,
-  COLORS, APP_VERSION, haptic, rootId, rootCat, subsOf, catLabel, isFixedCat, isTripCat, tripOn, tripCategoryFor, cost, workShifts,
-} from './core.js';
+import { S, $, pad, isoDate, todayISO, addDays as addDaysCore, daysInMonth, esc, moneyNum, money, parseAmount, n1, catById, userCol, userDoc, toast, handleDbError, showSheet, hideSheets, render, go, back, openPage, topPage, ask, hook, setMonth, loadAll, freshAll, COLORS, haptic, rootId, rootCat, subsOf, catLabel, isFixedCat, isTripCat, tripOn, tripCategoryFor, cost, workShifts } from './core.js';
 import { db, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, where, serverTimestamp, writeBatch } from './fs.js';
 import { parseBankFile, guessCategory, merchantKey } from './importer.js';
 import { TRIP, guessPath as guessPathTree } from './cattree.js';
@@ -41,6 +37,8 @@ async function resolveReview(id, same) {
   try {
     if (same && b) {
       const bank = b.importId ? b : q, other = b.importId ? q : b;
+      const kids = other.splitTotal ? (S.all || []).filter((x) => x.splitOf === other.id) : []; // części podzielonego wpisu przechodzą do wpisu z banku
+      if (kids.length) { await Promise.all(kids.map((k) => updateDoc(userDoc('transactions', k.id), { splitOf: bank.id, account: bank.account || null, bank: bank.bank || null }))); await updateDoc(userDoc('transactions', bank.id), { amount: Math.max(0, bank.amount - kids.reduce((s, k) => s + k.amount, 0)), splitTotal: bank.amount }); }
       await updateDoc(userDoc('transactions', bank.id), { categoryId: other.categoryId || bank.categoryId, ...(other.necessity ? { necessity: other.necessity, necessityNote: other.necessityNote || '' } : {}), note: bank.note || other.note || '', needsReview: false, reviewWith: null, mergedFrom: other.id, status: 'confirmed' });
       await deleteDoc(userDoc('transactions', other.id));
       toast('Merged with the bank entry');
@@ -470,7 +468,7 @@ const BM = { sig: [], map: new Map(), rev: 0 };
 /** Po zmianie pojedynczego wydatku w pamięci (zanim przyjdzie z bazy). */
 export const budgetDirty = () => { BM.rev++; };
 function memo(key, fn) {
-  const sig = [S.all, S.cats, S.recurring, S.plan, S.plan.targets, S.plan.off, S.plan.cancel, S.plan.skipUsual, S.plan.next, S.work, S.assets, S.payRate, S.hoursPlan, S.spendK, todayISO(), BM.rev];
+  const sig = [S.all, S.cats, S.recurring, S.plan, S.plan.targets, S.plan.off, S.plan.cancel, S.plan.skipUsual, S.plan.next, S.plan.subs, S.plan.roll, S.work, S.assets, S.payRate, S.hoursPlan, S.spendK, todayISO(), BM.rev];
   if (sig.some((x, i) => x !== BM.sig[i])) { BM.sig = sig; BM.map.clear(); }
   if (!BM.map.has(key)) BM.map.set(key, fn());
   return BM.map.get(key);
@@ -777,6 +775,8 @@ function summaryPeriods() {
 // ---------- Import z banku ----------
 const dayDiff = (a, b) => Math.abs((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 86400000);
 
+/** Kwota z banku: płatność podzielona na kategorie trzyma całość w splitTotal. */
+const whole = (t) => t.splitTotal || t.amount;
 async function startImport(files) {
   if (!files.length) return;
   try {
@@ -804,11 +804,11 @@ async function startImport(files) {
     for (const r of rows.sort((a, b) => a.date.localeCompare(b.date))) {
       if (known.has(r.importId)) { plan.already++; continue; }
       if (r.kind === 'own' || r.kind === 'cash') { plan.transfers.push(r); continue; }
-      const m = manual.filter((t) => !used.has(t.id) && t.type === r.type && t.amount === r.amount && dayDiff(t.date, r.date) <= 2)
+      const m = manual.filter((t) => !used.has(t.id) && t.type === r.type && whole(t) === r.amount && dayDiff(t.date, r.date) <= 2)
         .sort((a, b) => dayDiff(a.date, r.date) - dayDiff(b.date, r.date))[0];
       if (m) { used.add(m.id); plan.matched.push({ row: r, tx: m }); continue; }
       // niepewne: ta sama kwota, ale 3–5 dni różnicy, albo prawie ta sama kwota (napiwek, przewalutowanie) – import z prośbą o potwierdzenie
-      const near = manual.find((t) => !used.has(t.id) && t.type === r.type && ((t.amount === r.amount && dayDiff(t.date, r.date) <= 5) || (Math.abs(t.amount - r.amount) <= Math.max(100, t.amount * 0.05) && dayDiff(t.date, r.date) <= 2)));
+      const near = manual.find((t) => !used.has(t.id) && t.type === r.type && ((whole(t) === r.amount && dayDiff(t.date, r.date) <= 5) || (Math.abs(whole(t) - r.amount) <= Math.max(100, whole(t) * 0.05) && dayDiff(t.date, r.date) <= 2)));
       if (near) { used.add(near.id); r.review = near.id; }
       const gk = r.type + ':' + r.key;
       let g = plan.groups.get(gk);

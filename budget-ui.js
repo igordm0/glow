@@ -1,12 +1,10 @@
 // ===== Glow – budżet i decyzje: Today's Budget, grupy wydatków, Can I Buy It?, lista „poczekaj”, rok, ocenianie =====
-import {
-  S, esc, todayISO, addDays, dayDiff, parseAmount, moneyNum, MONTHS, MON, WDAYS, dowOf, fmtDay, longDay, dayName, n1, fmt1, catById, rootId, rootCat, subsOf, isTripCat, registerPage, render, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, ask, topPage, setParams, cost, dayMonth,
-} from './core.js';
+import { S, esc, todayISO, addDays, dayDiff, parseAmount, moneyNum, MONTHS, MON, longDay, dayName, n1, fmt1, catById, rootId, rootCat, isTripCat, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, choose, setParams, cost, dayMonth } from './core.js';
 import { setDoc, updateDoc } from './fs.js';
 import * as M from './money.js';
-import { planNumbers, goalInfo, payRow, withCurrentMonth, monthYear, txName, monthWindow, goMonth } from './money-ui.js';
+import { planNumbers, payRow, withCurrentMonth, monthYear, txName, monthWindow, goMonth } from './money-ui.js';
 import { judge } from './budget.js';
-import { COL, tile, catTile, catColor, catIcon, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, stats, chart, onChange, svg, CHEV } from './ui.js';
+import { COL, tile, catTile, catColor, catIcon, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, note, pill, wide, empty, bar, chart, onChange, svg } from './ui.js';
 
 const sum = (l) => l.reduce((a, t) => a + cost(t), 0);
 export const LARGE_C = '#F08C00';
@@ -52,6 +50,7 @@ registerPage('budget', {
       ${list([row({ t: 'For today', sub: b.todaySpent ? `${zl(b.todaySpent)} spent of ${zl(b.perDay)}` : 'Nothing spent yet', v: over ? `${zl(-b.leftToday)} over` : zl(b.leftToday), vcls: over ? 'is-warn' : 'ink' }), b.tomorrow != null && row({ t: 'For tomorrow', v: zl(b.tomorrow) })])}
       ${sec('Limits')}
       ${list(b.env.map((e) => row({ t: esc(e.name), sub: e.over ? `${mr(e.spent)} of ${mr(e.limit)} zł` : `${mr(e.spent)} of ${mr(e.limit)} zł, ${zr(e.left / b.daysLeft)} a day`, v: e.over ? `${zr(e.over)} over` : `${zr(e.left)} left`, vcls: e.over ? 'is-warn' : 'ink', lead: catTile(e.id), attrs: to('category', { id: e.id }) })))}
+      ${b.env.some((e) => e.subs.length) ? sec('Inside Your Limits') + list(b.env.flatMap((e) => e.subs.map((s) => row({ t: esc(s.name), sub: `${mr(s.spent)} of ${mr(s.limit)} zł, in ${esc(e.name)}`, v: s.over ? `${zr(s.over)} over` : `${zr(s.left)} left`, vcls: s.over ? 'is-warn' : 'ink', lead: catTile(s.id), attrs: to('category', { id: s.id }) })))) : ''}
       ${note(`For today: what is left in each limit, split evenly over the days until ${endDay(b)}. Going over one limit doesn’t take money from the others.${b.suggested ? ' You have no limits yet, so your averages are used.' : ''}`)}
       ${sec(MONTHS[+b.month.slice(5) - 1])}
       ${card(`<div class="pad">${chart({ type: 'line', color: b.spent > b.limit ? COL.red : COL.blue, h: 170, pts, second: { pts: pts.map((_, i) => (b.limit * (i + 1)) / b.dim) }, zeroBase: true, head: { l: 'Spent from your limits', big: big(mr(b.spent), `of ${mr(b.limit)} zł`), s: '<span class="lgd"><i></i>You</span><span class="lgd is-2"><i></i>Even pace</span>' }, big: (v) => big(mr(v), 'zł') })}</div>`)}

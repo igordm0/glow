@@ -1,15 +1,13 @@
 // ===== Glow – wyszukiwanie wszystkiego, szybkie dodawanie tekstem, skróty klawiszowe, ukrywanie kwot, eksport =====
-import {
-  S, $, esc, todayISO, addDays, dowOf, WDAYS, fmtDay, longDay, dayName, n1, norm, catById, rootCat, registerPage, renderNow, openPage, go, back, onAction, toast, handleDbError, userCol, userDoc, APP_VERSION, cost, hook, afterRender, beforeRender, topPage, showSheet, hideSheets, parseAmount, render, fmt1, shiftOn,
-} from './core.js';
-import { getDocs, getDoc, doc } from './fs.js';
+import { S, $, esc, todayISO, addDays, dowOf, longDay, dayName, n1, norm, catById, rootCat, registerPage, renderNow, openPage, go, back, onAction, toast, handleDbError, userCol, userDoc, APP_VERSION, cost, hook, afterRender, topPage, showSheet, hideSheets, parseAmount, render, shiftOn } from './core.js';
+import { getDocs, getDoc } from './fs.js';
 import { openTxSheet, prettyName, merchantKey } from './money.js';
 import { payRow } from './money-ui.js';
-import { openTaskSheet, openEventSheet, taskRow, saveShift } from './week.js';
+import { openTaskSheet, taskRow, saveShift } from './week.js';
 import { parseShift } from './shift.js';
 import { openBuy } from './budget-ui.js';
 import { quick } from './add.js';
-import { COL, tile, catTile, recTile, goalTile, zl, zr, to, act, row, card, list, sec, note, wide, empty, svg, onChange, IC } from './ui.js';
+import { COL, tile, catTile, recTile, goalTile, zl, zr, to, act, row, list, sec, note, wide, empty, svg, onChange } from './ui.js';
 
 // ---------- Ekrany i akcje, po angielsku i po polsku ----------
 const W = [
@@ -21,6 +19,11 @@ const W = [
   ['Close the Day', 'moon', COL.indigo, to('close'), 'zamknij dzien wieczor podsumowanie nastroj'], ['Habits', 'check', COL.green, to('habits'), 'nawyki'], ['Year Goals', 'flag', COL.blue, to('ygoals'), 'cele na rok postanowienia'], ['Day by Day', 'cal', COL.blue, to('yearmap'), 'rok w kratkach mapa heatmap'], ['Tasks', 'check', COL.orange, to('tasks'), 'zadania'], ['Work', 'work', COL.indigo, to('work'), 'praca grafik dsc'],
   ['Car', 'car', COL.blue, to('car'), 'auto samochod oc paliwo rata kredyt ile kosztuje'], ['Exams', 'cap', COL.purple, to('study'), 'egzamin egzaminy sesja kolokwium obrona praca inzynierska projekt nauka studia plan nauki deadline'], ['Notifications', 'bell', COL.red, to('push'), 'powiadomienia push iphone'], ['Messages', 'bell', COL.gray, to('inbox'), 'wiadomosci skrzynka od bota'],
   ['Trips', 'plane', '#32ADE6', to('trips'), 'wyjazdy podroz'], ['Data Sources', 'cloud', COL.blue, to('sources'), 'zrodla danych swiezosc'], ['Export', 'doc', COL.blue, to('export'), 'eksport kopia backup csv json'], ['Settings', 'gear', COL.gray, to('settings'), 'ustawienia'], ['What’s New', 'spark', COL.indigo, to('news'), 'nowosci'], ['Shortcuts', 'phone', COL.dark, to('keys'), 'skroty klawiatura'],
+  ['Put Aside', 'in', COL.green, to('aside'), 'ile odlozyc oszczedzanie wyplata zainwestowac'], ['Cash Flow', 'swap', COL.green, to('flow'), 'przeplywy bilans stopa oszczednosci na ile starczy poduszka runway'], ['Worth a Look', 'alert', '#F08C00', to('odd'), 'nietypowe wydatki alerty'], ['No-Spend Days', 'cal', COL.green, to('quiet'), 'dni bez wydatkow'],
+  ['Investing Calculator', 'chart', COL.indigo, to('calc', { k: 'grow' }), 'kalkulator procent skladany ike ikze oki belka inwestowanie'], ['Flat Calculator', 'house', COL.teal, to('calc', { k: 'flat' }), 'mieszkanie kredyt hipoteka rata wklad'], ['Store Rules', 'bag', '#F08C00', to('rules'), 'reguly sklepy kategoria automatyczna'],
+  ['Start a Workout', 'gym', COL.pink, to('train'), 'trening zapis serie zacznij przerwa stoper'], ['Workout Plan', 'list', COL.pink, to('routines'), 'plan treningowy fbw push pull legs'], ['Records', 'star', '#F0AD00', to('records'), 'rekordy zyciowki pr'], ['Sets per Muscle', 'body', COL.indigo, to('muscles'), 'partie miesnie objetosc serie'], ['Plates and Max', 'scale', COL.gray, to('plates'), 'talerze sztanga 1rm maksymalny ciezar'],
+  ['Food', 'food', COL.orange, to('food'), 'jedzenie kalorie bialko posilek dieta makro woda'], ['Measurements', 'body', COL.purple, to('measures'), 'wymiary obwod pas klatka'], ['Body Goals', 'target', COL.purple, to('bodygoals'), 'cele ciala sen kroki kalorie bialko'], ['Mood', 'spark', COL.green, to('mood'), 'nastroj energia samopoczucie'], ['Journal', 'book', COL.orange, to('journal'), 'dziennik pamietnik wpisy'],
+  ['Challenge', 'flag', COL.red, to('challenge'), 'wyzwanie 30 75 dni glow up'], ['Focus', 'clock', COL.purple, to('focus'), 'skupienie pomodoro timer nauka'], ['Dates', 'gift', '#AF52DE', to('dates'), 'urodziny gwarancja dowod paszport zwrot rocznica wazne daty'], ['Days Without', 'shield', COL.green, to('without'), 'dni bez nalog fast food rzucam'], ['Week Review', 'cal', COL.indigo, to('review'), 'przeglad tygodnia podsumowanie priorytety'], ['Ready for the New Year', 'flag', COL.blue, to('ready'), 'start 2027 lista przygotowania'],
   ['Hide Amounts', 'shield', COL.gray, act('hideMoney'), 'ukryj kwoty prywatnosc'],
 ];
 
@@ -123,7 +126,7 @@ onAction('exportAll', async () => {
   try {
     toast('Preparing your data…', 8000); const out = { exportedAt: new Date().toISOString(), version: APP_VERSION };
     for (const c of COLS) out[c] = (await getDocs(userCol(c))).docs.map(plainDoc);
-    for (const [k, p] of [['settings', ['meta', 'settings']], ['ui', ['meta', 'ui']], ['wishlist', ['meta', 'wishlist']], ['owed', ['meta', 'owed']], ['study', ['meta', 'study']], ['profile', ['glowup_meta', 'profile']]]) { const d = await getDoc(userDoc(...p)); if (d.exists()) out[k] = d.data(); }
+    for (const [k, p] of [['settings', ['meta', 'settings']], ['ui', ['meta', 'ui']], ['wishlist', ['meta', 'wishlist']], ['owed', ['meta', 'owed']], ['study', ['meta', 'study']], ['dates', ['meta', 'dates']], ['gym', ['meta', 'gym']], ['profile', ['glowup_meta', 'profile']]]) { const d = await getDoc(userDoc(...p)); if (d.exists()) out[k] = d.data(); }
     save(`glow-${todayISO()}.json`, JSON.stringify(out, null, 1), 'application/json'); toast(`${n1(COLS.reduce((s, c) => s + out[c].length, 0), 'record')} exported`);
   } catch (e) { handleDbError(e); }
 });
@@ -141,7 +144,19 @@ registerPage('export', {
 });
 
 // ---------- Co nowego ----------
-export const NEWS = { v: '2.4', items: [
+export const NEWS = { v: '2.5', items: [
+  ['gym', COL.pink, 'Workouts', 'Pick a plan and tick your sets. Glow suggests the weight, counts the rest and spots records.', to('train')],
+  ['in', COL.green, 'Put Aside', 'How much you can safely put aside today, without running out in the months ahead.', to('aside')],
+  ['swap', COL.green, 'Cash Flow', 'What stays each month, your saving rate and how long your money would last.', to('flow')],
+  ['plan', COL.indigo, 'Limits Inside Limits', 'For example 200 zł for eating out inside Jedzenie. Unspent money can move to the next month.', to('budget')],
+  ['moon', COL.teal, 'When to Go to Bed', 'Counted from tomorrow’s shift and the sleep you are missing.', to('sleep')],
+  ['food', COL.orange, 'Food', 'Calories and protein, with one tap for what you eat often.', to('food')],
+  ['flag', COL.red, 'Challenge', '30, 60 or 75 days with a few rules of your own.', to('challenge')],
+  ['gift', '#AF52DE', 'Dates', 'Birthdays, warranties, last days to return things. A reminder comes in time.', to('dates')],
+  ['clock', COL.purple, 'Focus', 'A timer that adds the time to your exam plan.', to('focus')],
+  ['cal', COL.indigo, 'Week Review', 'Five minutes on Sunday: money, body, next week and three priorities.', to('review')],
+  ['spark', COL.green, 'Mood', 'What goes with your good and bad days.', to('mood')],
+  ['chart', COL.indigo, 'Calculators', 'Investing with OKI, IKE or a normal account, and what a flat really needs.', to('calc', { k: 'grow' })],
   ['bell', COL.red, 'Notifications', 'Glow can now write to your iPhone by itself, without Discord. You choose what about.', to('push')],
   ['cap', COL.purple, 'Exams', 'Exams, projects and your defence with a countdown, and a study plan that fits around your shifts.', to('study')],
   ['car', COL.blue, 'Car', 'What a car really takes each month, and the first month you can afford it.', to('car')],
@@ -151,13 +166,6 @@ export const NEWS = { v: '2.4', items: [
   ['trend', COL.blue, 'Cash Ahead', 'Your cash for the next 12 months, counted from your real schedule. Move a big cost or split it and see the effect.', to('forecast')],
   ['moon', COL.indigo, 'Close the Day', 'Half a minute in the evening: mood, journal, habits, tomorrow.', to('close')],
   ['search', COL.gray, 'Search and Quick Add', 'Type 35 żabka or jutro oddać projekt. On a computer press Cmd K or Ctrl K.', to('find')],
-  ['plan', COL.indigo, 'New Limits', 'A proposal for next month from what you really spend.', to('newlimits')],
-  ['check', COL.green, 'Habits and Year Goals', 'Your habits are back, with streaks. Goals count weight, lifts and workouts by themselves.', to('habits')],
-  ['cal', COL.teal, 'Day by Day', 'The whole year in small squares: spending, gym, sleep, work.', to('yearmap')],
-  ['people', '#F08C00', 'Money Owed', 'Who owes you. Glow notices when the transfer arrives.', to('owed')],
-  ['cloud', COL.blue, 'Data Sources', 'See which data is fresh and which statement is missing.', to('sources')],
-  ['shield', COL.gray, 'Hide Amounts', 'For the bus. In Settings, or press H.', to('settings')],
-  ['swap', COL.green, 'Undo', 'Deleted something? You have a few seconds to bring it back.', ''],
 ] };
 export const newsUnseen = () => { try { return localStorage.getItem('glow.news') !== NEWS.v; } catch { return false; } };
 registerPage('news', {
@@ -167,7 +175,7 @@ registerPage('news', {
 });
 
 // ---------- Linki: ?open=find, ?quick=35 żabka ----------
-const OPEN = { find: 'find', buy: 'buy', close: 'close', cash: 'forecast', budget: 'budget', habits: 'habits', owed: 'owed', rate: 'rateall', limits: 'newlimits', year: 'yearmap', goals: 'ygoals', sources: 'sources', study: 'study', car: 'car', push: 'push', inbox: 'inbox', tasks: 'tasks', work: 'work', payments: 'payments', bills: 'subscriptions', weight: 'weight', sleep: 'sleep', gym: 'gym' };
+const OPEN = { find: 'find', buy: 'buy', close: 'close', cash: 'forecast', budget: 'budget', habits: 'habits', owed: 'owed', rate: 'rateall', limits: 'newlimits', year: 'yearmap', goals: 'ygoals', sources: 'sources', study: 'study', car: 'car', push: 'push', inbox: 'inbox', tasks: 'tasks', work: 'work', payments: 'payments', bills: 'subscriptions', weight: 'weight', sleep: 'sleep', gym: 'gym', train: 'train', food: 'food', focus: 'focus', dates: 'dates', review: 'review', aside: 'aside', flow: 'flow', challenge: 'challenge', mood: 'mood', ready: 'ready' };
 /** Otwiera ekran z linku (?open=…, z powiadomienia także ?open=inbox&id=…). Zwraca true, gdy był co otworzyć. */
 export function openLink(url) {
   const p = new URL(url, location.href).searchParams, o = OPEN[p.get('open')], q = p.get('quick'), id = p.get('id');

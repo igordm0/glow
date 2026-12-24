@@ -1,11 +1,9 @@
 // ===== Glow – rdzeń: stan, pomocnicze, nawigacja, arkusze, subskrypcje =====
-import {
-  DEMO, db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp, onUser, signIn,
-} from './fs.js';
+import { DEMO, db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot, query, where, writeBatch, serverTimestamp, onUser, signIn } from './fs.js';
 import { matchRefunds, promotePlan } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -19,7 +17,7 @@ export const S = {
   month: { y: now.getFullYear(), m: now.getMonth() },
   filter: { type: 'all', cat: null, q: '' },
   ownName: '', imp: null, assets: [], recurring: [], prices: {}, networth: [], goalsInvest: false,
-  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, hoursPlan: {}, spendK: 1, owed: [], study: [], studySet: {}, push: null, inbox: [], car: null, // hoursPlan i spendK wspólne z botem // planDb: plan tak, jak ostatnio przyszedł z bazy
+  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, hoursPlan: {}, spendK: 1, owed: [], study: [], studySet: {}, push: null, inbox: [], car: null, gym: { routines: [], bar: 20 }, dates: [], keep: 50000, quietGoal: 10, // hoursPlan i spendK wspólne z botem // planDb: plan tak, jak ostatnio przyszedł z bazy
   all: null, sumPeriod: 'last12', trend: null,
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
@@ -158,7 +156,7 @@ export function choose({ title = '', text = '', items = [], cancel = 'Cancel' })
     el.querySelector('.as').focus({ preventScroll: true });
   });
 }
-export const ask = async (title, action, text = '') => (await choose({ title, text, items: [{ label: action, value: true, danger: true }] })) === true;
+export const ask = async (title, action, text = '', danger = true) => (await choose({ title, text, items: [{ label: action, value: true, danger }] })) === true;
 
 // ---------- Widoki ----------
 // Cztery zakładki (VIEWS) i ekrany szczegółów (PAGES), które wchodzą z prawej jak w iOS.
@@ -203,7 +201,7 @@ export function renderNow(soft = false) {
   $$('.tab').forEach((b) => b.classList.toggle('active', (b.dataset.tab === 'more' ? top?.name === 'settings' : b.dataset.tab === S.tab && !(S.stack[0]?.name === 'settings'))));
   if (top) {
     const def = PAGES[top.name], out = safe(() => def.render(top.params)) || '';
-    const title = typeof def.title === 'function' ? def.title(top.params) : def.title || '';
+    let title = def.title || ''; if (typeof title === 'function') try { title = title(top.params); } catch { title = ''; }
     const prev = S.stack[S.stack.length - 2], prevT = prev ? PAGES[prev.name].title : TAB_TITLES[S.tab];
     const right = def.right?.(top.params) || '';
     v.innerHTML = `<div class="page detail p-${top.name}"><header class="nav-head"><button class="nav-back" data-do="back" aria-label="Back${typeof prevT === 'string' ? ` to ${prevT}` : ''}">${CHEV_BACK}</button><h1 class="nav-title">${title}</h1><div class="nav-right">${right}</div></header>${out}</div>`;
@@ -466,7 +464,7 @@ function applySettings(m) {
   S.car = m.car || null;
   if (m.payRate) S.payRate = m.payRate;
   S.hoursPlan = m.hoursPlan || {}; S.spendK = m.spendK > 0.5 && m.spendK < 2 ? m.spendK : 1;
-  S.goalsInvest = !!m.goalsInvest;
+  S.goalsInvest = !!m.goalsInvest; S.keep = m.keep ?? 50000; S.quietGoal = m.quietGoal || 10;
 }
 
 function subscribeAll() {
@@ -480,6 +478,8 @@ function subscribeAll() {
   live(userDoc('meta', 'settings'), (s) => { if (s.exists()) applySettings(s.data()); });
   live(userDoc('meta', 'wishlist'), (s) => { S.wishes = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'study'), (s) => { const d = s.exists() ? s.data() : {}; S.study = d.items || []; S.studySet = { max: d.max || 4, skip: d.skip || [] }; }, true);
+  live(userDoc('meta', 'gym'), (s) => { const d = s.exists() ? s.data() : {}; S.gym = { routines: d.routines || [], bar: d.bar || 20 }; }, true);
+  live(userDoc('meta', 'dates'), (s) => { S.dates = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'push'), (s) => { S.push = s.exists() ? s.data() : null; }, true);
   live(userDoc('meta', 'inbox'), (s) => { S.inbox = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'owed'), (s) => { S.owed = s.exists() ? s.data().items || [] : []; }, true);

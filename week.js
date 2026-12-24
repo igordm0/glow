@@ -3,11 +3,13 @@ import {
   S, $, $$, esc, pad, todayISO, addDays, dayDiff, dowOf, MONTHS, WDAYS, WD, fmtDay, longDay, dayName, n1, fmt, fmt1, registerView, registerPage, onAction, setParams, render, renderNow, userCol, userDoc, toast, handleDbError,
   showSheet, hideSheets, haptic, ask, workShifts, shiftOn, isOffDay, shiftEnded, hrs, hFmt, rateZl, toMin, parseAmount, cost, topPage, openPage, back,
 } from './core.js';
-import { addDoc, setDoc, updateDoc, serverTimestamp } from './fs.js';
+import { addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from './fs.js';
 import { mutateDay } from './body.js';
 import { payRow } from './money-ui.js';
 import { dueOn, removeDoc } from './money.js';
 import { examOn, studyRows } from './study-ui.js';
+import { REPEAT, repeatTask } from './life.js';
+import { dateOn, dateRows } from './dates-ui.js';
 import { hourOf, hoursOf, weekOf, withShift } from './shift.js';
 import { COL, tile, recTile, svg, zl, zr, hm, to, act, big, row, list, card, sec, note, pill, wide, link, empty, seg, stats, head, chart, onChange } from './ui.js';
 
@@ -28,11 +30,12 @@ export const openTasks = () => S.tasks.filter((t) => t.status === 'open').sort((
 });
 export const tasksForDay = (date) => openTasks().filter((t) => t.due === date || (date === todayISO() && t.due && t.due < date));
 const TICK = svg('tick', 18, 3);
+export const RPT = { day: 'Every day', work: 'Work days', week: 'Every week', week2: 'Every 2 weeks', month: 'Every month', year: 'Every year' };
 /** Zadanie: kółko odhacza, reszta wiersza otwiera edycję. */
 export function taskRow(t, showDue = true) {
   const today = todayISO(), done = t.status === 'done', late = !done && t.due && t.due < today, steps = t.steps || [], sd = steps.filter((s) => s.done).length;
   const when = !t.due || !showDue ? '' : late ? `${n1(dayDiff(t.due, today), 'day')} overdue` : dayName(t.due).replace(/, .*/, (m) => (dayDiff(today, t.due) < 7 ? '' : m));
-  const meta = [when ? `<span class="${late ? 'is-warn' : ''}">${when}</span>` : '', steps.length ? `${sd} of ${steps.length} steps` : '', t.area && t.area !== 'inne' ? esc(t.area) : ''].filter(Boolean).join(', ');
+  const meta = [when ? `<span class="${late ? 'is-warn' : ''}">${when}</span>` : '', steps.length ? `${sd} of ${steps.length} steps` : '', RPT[t.repeat] || '', t.area && t.area !== 'inne' ? esc(t.area) : ''].filter(Boolean).join(', ');
   return `<div class="row task ${done ? 'is-done' : ''}"><button class="tk" aria-label="${done ? 'Mark as not done' : 'Mark as done'}"${act('taskDone', { id: t.id })}><i>${TICK}</i></button><button class="row-in"${act('editTask', { id: t.id })}><span class="row-t"><span class="row-n">${esc(t.title)}</span>${meta ? `<small>${meta}</small>` : ''}</span>${t.priority === 'wysoki' && !done ? '<span class="prio" aria-label="Important">!</span>' : ''}${t.time ? `<span class="row-v">${t.time}</span>` : ''}</button></div>`;
 }
 export async function toggleTask(id) {
@@ -40,9 +43,14 @@ export async function toggleTask(id) {
   if (!t) return;
   haptic();
   const done = t.status !== 'done';
+  const nx = done ? repeatTask(t, todayISO()) : null, back1 = !done && t.nextId ? S.tasks.find((x) => x.id === t.nextId && x.status === 'open') : null; // powtarzane: od razu powstaje następne, a cofnięcie je zabiera
   Object.assign(t, { status: done ? 'done' : 'open', doneDate: done ? todayISO() : null });
   render();
-  try { await updateDoc(userDoc('glowup_tasks', id), { status: t.status, doneDate: t.doneDate });  } catch (e) { handleDbError(e); }
+  try {
+    let nextId = null; if (nx) { nextId = (await addDoc(userCol('glowup_tasks'), { ...nx, createdAt: serverTimestamp(), createdDate: todayISO(), source: 'web' })).id; toast(`Next: ${longDay(nx.due)}`); }
+    await updateDoc(userDoc('glowup_tasks', id), { status: t.status, doneDate: t.doneDate, ...(t.repeat ? { nextId } : {}) });
+    if (back1) await deleteDoc(userDoc('glowup_tasks', back1.id));
+  } catch (e) { handleDbError(e); }
 }
 onAction('taskDone', ({ id }) => toggleTask(id));
 onAction('editTask', ({ id }) => openTaskSheet(S.tasks.find((x) => x.id === id)));
@@ -69,6 +77,7 @@ export function openTaskSheet(t, pre = {}) {
   $('#tk-due').value = t?.due || pre.due || '';
   $('#tk-time').value = t?.time || pre.time || '';
   $('#tk-area').value = t?.area && t.area !== 'inne' ? t.area : '';
+  $('#tk-repeat').value = REPEAT[t?.repeat] ? t.repeat : '';
   setPrio(t?.priority || 'średni');
   renderSteps();
   $('#tk-delete').classList.toggle('hidden', !t);
@@ -81,8 +90,8 @@ $('#tk-cancel').addEventListener('click', hideSheets);
 $('#tk-save').addEventListener('click', async () => {
   const title = $('#tk-title').value.trim();
   if (!title) { toast('Enter a title'); return; }
-  const due = $('#tk-due').value || null, time = $('#tk-time').value || null;
-  const data = { title, priority: TK.prio, area: $('#tk-area').value.trim() || 'inne', due, time, steps: TK.steps };
+  const repeat = $('#tk-repeat').value || null, due = $('#tk-due').value || (repeat ? todayISO() : null), time = $('#tk-time').value || null;
+  const data = { title, priority: TK.prio, area: $('#tk-area').value.trim() || 'inne', due, time, steps: TK.steps, repeat, ...(repeat === 'month' || repeat === 'year' ? { repeatDay: +due.slice(8) } : {}) };
   hideSheets();
   try {
     if (TK.editing) {
@@ -224,17 +233,19 @@ registerView('week', {
     for (let i = 0; i < 42; i++) {
       const d = addDays(start, i), inM = d.startsWith(key);
       if (i >= 35 && !inM) break;
-      const s = inM && shiftOn(d), g = inM && trained(S.days[d]), t = inM && S.tasks.some((x) => x.due === d && x.status === 'open'), e = inM && (eventsOn(d).length || tripOnDay(d) || examOn(d));
+      const s = inM && shiftOn(d), g = inM && trained(S.days[d]), t = inM && S.tasks.some((x) => x.due === d && x.status === 'open'), e = inM && (eventsOn(d).length || tripOnDay(d) || examOn(d) || dateOn(d));
       const what = [s && 'work', g && 'gym', t && 'tasks', e && 'event'].filter(Boolean);
       cells.push(`<button class="cd ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''}" aria-label="${longDay(d)}${what.length ? `, ${what.join(', ')}` : ''}"${act('calDay', { d })}><b>${+d.slice(8)}</b><span>${s ? `<i style="--c:${COL.indigo}"></i>` : ''}${g ? `<i style="--c:${COL.pink}"></i>` : ''}${t ? `<i style="--c:${COL.orange}"></i>` : ''}${e ? `<i style="--c:${COL.green}"></i>` : ''}</span></button>`);
     }
     const s = shiftOn(sel), sp = sel <= today ? daySpent(sel) : 0, dd = S.days[sel], tr = tripOnDay(sel), sh = workShifts(key), H = hrs(sh);
-    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), s && shiftRow(s), ...studyRows(sel).map((x) => x[1]), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...dueOn(sel).map(billRow), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
+    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), ...dateRows(sel), s && shiftRow(s), ...studyRows(sel).map((x) => x[1]), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...dueOn(sel).map(billRow), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
     return `${head(MONTHS[S.calMonth.m], { over: String(S.calMonth.y), right: arrows('calMove') })}
       ${card(`<div class="cal"><div class="cal-w">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<span>${WD[i]}</span>`).join('')}</div><div class="cal-g">${cells.join('')}</div></div>`)}
       ${sec(dayName(sel), sp ? `<span class="sec-v">${zl(sp)} spent</span>` : '')}
       ${list([...rows, !rows.length && row({ t: `<span class="dim">${isOffDay(sel) ? 'Day off, nothing planned' : 'Nothing planned'}</span>` }), row({ t: 'Day Details', attrs: to('day', { date: sel }), cls: 'is-link' })])}
-      ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), attrs: to('work') }), row({ t: 'All tasks', v: `${openTasks().length}`, attrs: to('tasks') }), row({ t: 'Exams and deadlines', v: S.study.filter((x) => !x.done && x.date >= today).length || '', attrs: to('study') }), row({ t: 'Year, day by day', attrs: to('yearmap', { y: Math.min(S.calMonth.y, +today.slice(0, 4)) }) }), key <= today.slice(0, 7) && row({ t: 'Month recap', attrs: act('recap', { ym: key }), chev: true })])}`;
+      ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', lead: tile('work', COL.indigo), attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), lead: tile('in', COL.green), attrs: to('work') })])}
+      ${list([row({ t: 'All tasks', v: `${openTasks().length}`, lead: tile('check', COL.orange), attrs: to('tasks') }), row({ t: 'Exams and deadlines', v: S.study.filter((x) => !x.done && x.date >= today).length || '', lead: tile('cap', COL.purple), attrs: to('study') }), row({ t: 'Dates', v: (S.dates || []).length || '', lead: tile('gift', '#AF52DE'), attrs: to('dates') }), row({ t: 'Focus', lead: tile('clock', COL.purple), attrs: to('focus') })])}
+      ${list([row({ t: 'Week Review', lead: tile('cal', COL.indigo), attrs: to('review') }), row({ t: 'Journal', lead: tile('book', COL.orange), attrs: to('journal') }), row({ t: 'Year, Day by Day', lead: tile('chart', COL.teal), attrs: to('yearmap', { y: Math.min(S.calMonth.y, +today.slice(0, 4)) }) }), key <= today.slice(0, 7) && row({ t: 'Month Recap', lead: tile('spark', COL.indigo), attrs: act('recap', { ym: key }), chev: true })])}`;
   },
 });
 
@@ -251,7 +262,7 @@ registerPage('day', {
     if (s) T.push([toMin(s.start), shiftRow(s)]);
     (dd.gymVisits || []).forEach((v) => v.start && T.push([toMin(v.start), row({ t: 'Gym', sub: v.end ? `${Math.max(0, toMin(v.end) - toMin(v.start))} min` : 'Now', v: `${v.start}${v.end ? ` – ${v.end}` : ''}`, lead: tile('gym', COL.pink), attrs: to('workout', { date }) })]));
     (dd.workouts || []).filter(() => !(dd.gymVisits || []).length).forEach((w) => T.push([w.time ? toMin(w.time) : 1439, row({ t: esc(w.title), sub: w.durationMin ? `${w.durationMin} min` : 'Workout', v: w.time || '', lead: tile('gym', COL.pink), attrs: to('workout', { date }) })]));
-    T.push(...studyRows(date));
+    T.push(...dateRows(date).map((x) => [-2, x]), ...studyRows(date));
     eventsOn(date).forEach((e) => T.push([e.start && !e.allDay ? toMin(e.start) : -1, eventRow(e)]));
     T.sort((a, b) => a[0] - b[0]);
     const tasks = tasksOn(date), body = [dd.sleepH && !dd.sleepEnd && row({ t: 'Sleep', v: hm(dd.sleepH), attrs: to('sleep') }), dd.weightKg && row({ t: 'Weight', v: `${fmt1(dd.weightKg)} kg`, attrs: to('weight') }), dd.bodyFat && row({ t: 'Body fat', v: `${fmt1(dd.bodyFat)}%`, attrs: to('fat') }), dd.steps && row({ t: 'Steps', v: fmt(dd.steps), attrs: to('steps') }), dd.mood != null && row({ t: 'Mood', v: `${dd.mood} of 5` }), dd.energy != null && row({ t: 'Energy', v: `${dd.energy} of 5` })].filter(Boolean);
@@ -264,7 +275,7 @@ registerPage('day', {
       ${dueOn(date).length ? sec('Bills') + list(dueOn(date).map(billRow)) : ''}
       ${past || tx.length ? sec('Payments', sp ? `<span class="sec-v">${zl(sp)}</span>` : '') + (tx.length ? list(tx.map((t) => payRow(t))) : card('<p class="ch-empty">Nothing spent</p>')) : ''}
       ${body.length ? sec('Body') + list(body) : ''}
-      ${meals.length ? sec('Food', dd.kcal ? `<span class="sec-v">${fmt(dd.kcal)} kcal</span>` : '') + list(meals.map((m) => row({ t: esc(m.name), sub: esc(m.type || ''), v: m.kcal ? `${fmt(m.kcal)} kcal` : '' }))) : ''}
+      ${meals.length ? sec('Food', dd.kcal ? `<span class="sec-v">${fmt(dd.kcal)} kcal</span>` : '') + list(meals.map((m) => row({ t: esc(m.name), v: m.kcal ? `${fmt(m.kcal)} kcal` : '', attrs: to('food', { date }) }))) : ''}
       ${(dd.notes || []).length ? sec('Notes') + list(dd.notes.map((n) => row({ t: esc(n.text), cls: 'long' }))) : ''}`;
   },
 });

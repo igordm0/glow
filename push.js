@@ -1,5 +1,5 @@
 // ===== Glow – Notifications: powiadomienia prosto z Glow na iPhone'a i skrzynka wiadomości (wysyła serwer, push.js w glow-server) =====
-import { S, esc, todayISO, dayName, registerPage, renderNow, openPage, back, onAction, toast, handleDbError, userDoc, hook, isoDate, pad, hideSheets } from './core.js';
+import { S, esc, dayName, registerPage, renderNow, onAction, toast, handleDbError, userDoc, hook, isoDate, pad, hideSheets } from './core.js';
 import { setDoc, DEMO } from './fs.js';
 import { openLink } from './search.js';
 import { COL, tile, to, act, row, card, list, sec, note, pill, wide, empty, onChange } from './ui.js';

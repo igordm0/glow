@@ -11,6 +11,7 @@ registerPage('settings', {
     return `<div class="me"><span class="avatar big-av"><span>${initials()}</span></span><h2>${esc(S.user.displayName || 'You')}</h2><p>${esc(S.user.email || '')}</p></div>
       ${list([
         row({ t: 'Categories', lead: tile('tag', COL.orange), attrs: to('categories') }),
+        row({ t: 'Store Rules', v: Object.keys(S.rules || {}).length || '', lead: tile('bag', '#F08C00'), attrs: to('rules') }),
         row({ t: 'Bank Statements', lead: tile('down', COL.green), attrs: to('statements') }),
         row({ t: 'Data Sources', v: staleBanks().length ? 'Check' : 'Fresh', lead: tile('cloud', COL.blue), attrs: to('sources') }),
         row({ t: 'Trips', v: S.trips.filter((t) => !t.cancelled && (t.to || '9999') >= todayISO()).length || '', lead: tile('plane', '#32ADE6'), attrs: to('trips') }),
@@ -24,6 +25,7 @@ registerPage('settings', {
         row({ t: 'Notifications', v: pushOn() ? 'On' : '', lead: tile('bell', COL.red), attrs: to('push') }),
         row({ t: 'iPhone Widget', lead: tile('phone', COL.dark), attrs: to('widget') }),
         row({ t: 'Apple Pay Shortcut', lead: tile('card', COL.dark), attrs: to('applepay') }),
+        row({ t: 'Send Statements From iPhone', lead: tile('down', COL.dark), attrs: to('stshort') }),
         row({ t: 'Shortcuts and Links', lead: tile('bolt', COL.dark), attrs: to('keys') }),
         row({ t: 'Export', lead: tile('doc', COL.blue), attrs: to('export') }),
       ])}
@@ -101,6 +103,13 @@ registerPage('widget', {
   render: () => `${steps(['Install <b>Scriptable</b> from the App Store. It’s free.', 'Copy the code below, add a new script in Scriptable, paste it and name it <b>Glow</b>.', 'Run it once and paste your token. Get it on the server: <code>grep IPHONE_TOKEN /opt/glow/secrets/.env</code>', 'On the Home Screen: Edit, Add Widget, Scriptable (medium), Edit Widget, Script: <b>Glow</b>, When Interacting: <b>Run Script</b>.'])}<button class="wide-btn is-fill"${act('copyWidget')}>Copy Widget Code</button>`,
 });
 onAction('copyWidget', async () => { try { await navigator.clipboard.writeText(await (await fetch('widget-scriptable.js', { cache: 'no-store' })).text()); toast('Copied, paste it in Scriptable'); } catch { window.open('widget-scriptable.js', '_blank'); } });
+registerPage('stshort', {
+  title: 'Send From iPhone',
+  render: () => `${card('<div class="pad"><p class="para"><b>The easy way:</b> open the statement, tap Share, choose Discord and send it to your bot. It imports the file and tells you what was added. Nothing to set up.</p></div>')}
+    ${sec('Without Discord')}${card(`<ol class="howto"><li>Open <b>Shortcuts</b> and make a new one. Name it <b>Wyciąg do Glow</b>.</li><li>In its details turn on <b>Show in Share Sheet</b> and accept only <b>Files</b>.</li><li>Add <b>Get Contents of URL</b>. The address is the one from your Apple Pay shortcut, with <code>/api/wyciag</code> at the end instead of <code>/api/pay</code>.</li><li>Tap <b>Show More</b>: Method <b>POST</b>, the same <b>Authorization</b> header, Request Body <b>File</b>, and as the file choose <b>Shortcut Input</b>.</li><li>Add <b>Show Result</b>.</li></ol>`)}
+    ${note('Then in Revolut or in a file from your bank: Share, Wyciąg do Glow. You see what was added. The same file sent twice adds nothing.')}
+    ${note('No Apple Pay shortcut with an address like that? Then use Discord, it does the same.')}`,
+});
 registerPage('applepay', {
   title: 'Apple Pay Shortcut',
   render: () => `${card(`<div class="pad"><p class="para">The bot already saves Apple Pay payments through your automation in Shortcuts and rates them.</p><p class="para">To add them by hand instead, use the <b>Open URL</b> action with this address:</p><code class="block">${esc(location.origin + location.pathname)}?amount=<b>[Amount]</b>&amp;merchant=<b>[Merchant]</b></code></div>`)}`,

@@ -1,11 +1,11 @@
 // ===== Glow – Car: ile auto kosztuje miesięcznie i od kiedy na nie stać (rachunek w car.js, gotówka z Cash Ahead) =====
-import { S, esc, todayISO, parseAmount, MONTHS, MON, fmt, fmt1, n1, norm, rootCat, registerPage, renderNow, onAction, toast, handleDbError, userDoc, userCol, rateZl } from './core.js';
+import { S, esc, parseAmount, MON, fmt, fmt1, norm, rootCat, registerPage, renderNow, onAction, toast, handleDbError, userDoc, userCol, rateZl } from './core.js';
 import { setDoc, addDoc, updateDoc } from './fs.js';
 import * as M from './money.js';
 import { monthYear } from './money-ui.js';
 import { splitBar } from './budget-ui.js';
 import { CAR0, carCost, carWhen, maxPrice, withCar } from './car.js';
-import { COL, tile, goalTile, mr, zl, zr, to, act, big, row, card, list, sec, link, note, wide, empty, seg, stats, chart, onChange } from './ui.js';
+import { COL, tile, goalTile, mr, zl, zr, to, act, big, row, card, list, sec, note, wide, empty, seg, chart, onChange } from './ui.js';
 
 const inMonth = (m) => monthYear(m).toLowerCase();
 const carGoal = () => S.goals.find((g) => /\bauto\b|samoch/.test(norm(g.name || '')));
