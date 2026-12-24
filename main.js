@@ -24,6 +24,8 @@ try {
   core.startAuth();
   // odświeżaj widok co minutę (godzina zmiany, tempo wody, budżet dnia)
   setInterval(() => { if (!document.body.classList.contains('sheet-open')) core.render(); }, 60000);
+  // powrót do aplikacji po przerwie: od razu dzisiejszy dzień, a nie dopiero po minucie
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.body.classList.contains('sheet-open')) core.render(); });
 } catch (e) {
   console.error(e);
   document.getElementById('splash').classList.add('hidden');

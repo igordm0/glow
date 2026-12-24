@@ -179,22 +179,30 @@ const typing = () => { const a = document.activeElement; return !!a && $('#view'
 export function render() {
   if (!S.user || renderQueued) return;
   renderQueued = true;
-  requestAnimationFrame(() => { renderQueued = false; if (typing()) { renderWaiting = true; return; } renderNow(); });
+  requestAnimationFrame(() => { renderQueued = false; if (typing()) { renderWaiting = true; return; } renderNow(true); });
 }
-document.addEventListener('focusout', () => { if (renderWaiting) setTimeout(() => { if (renderWaiting && !typing()) { renderWaiting = false; renderNow(); } }, 80); });
+document.addEventListener('focusout', () => { if (renderWaiting) setTimeout(() => { if (renderWaiting && !typing()) { renderWaiting = false; renderNow(true); } }, 80); });
+/** Wpisane, a jeszcze niezapisane pola: odświeżenie w tle ma je zostawić. */
+const fieldKey = (i) => i.id || JSON.stringify({ ...i.dataset });
+const drafts = (v) => new Map([...v.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea')].filter((i) => i.value !== i.defaultValue).map((i) => [fieldKey(i), [i.value, i.defaultValue]]));
+let dayYm = todayISO().slice(0, 7), shownAt = '';
 
+/** Błąd jednego ekranu nie zabiera całej aplikacji: zostaje pasek, reszta działa, a błąd trafia do raportu. */
+const safe = (f) => { try { return f(); } catch (e) { console.error(e); reportError(e); return '<div class="empty"><b>This Screen Has a Problem</b><span>The rest of Glow works. The error was saved.</span></div>'; } };
 const CHEV_BACK = '<svg width="11" height="19" viewBox="0 0 11 19" aria-hidden="true"><path d="M9.5 1.5l-8 8 8 8"/></svg>';
-export function renderNow() {
+export function renderNow(soft = false) {
   if (!S.user) return;
   renderWaiting = false;
+  // nowy miesiąc przy otwartej aplikacji: Money przechodzi na niego, jeśli pokazywało dotąd „ten” miesiąc
+  const ym = todayISO().slice(0, 7); if (ym !== dayYm) { const was = `${S.month.y}-${pad(S.month.m + 1)}` === dayYm; dayYm = ym; if (was) S.month = { y: +ym.slice(0, 4), m: +ym.slice(5) - 1 }; if (S.all) deriveTx(); }
   if (S.plan.next) S.plan = promotePlan(S.plan, todayISO().slice(0, 7)) || S.plan;
   BEFORE.forEach((f) => f());
-  const v = $('#view'), top = topPage();
+  const v = $('#view'), top = topPage(), at = JSON.stringify([S.tab, top?.name, top?.params]), kept = soft === true && at === shownAt ? drafts(v) : null; shownAt = at;
   document.body.dataset.tab = S.tab;
   document.body.classList.toggle('is-detail', !!top);
   $$('.tab').forEach((b) => b.classList.toggle('active', (b.dataset.tab === 'more' ? top?.name === 'settings' : b.dataset.tab === S.tab && !(S.stack[0]?.name === 'settings'))));
   if (top) {
-    const def = PAGES[top.name], out = def.render(top.params) || '';
+    const def = PAGES[top.name], out = safe(() => def.render(top.params)) || '';
     const title = typeof def.title === 'function' ? def.title(top.params) : def.title || '';
     const prev = S.stack[S.stack.length - 2], prevT = prev ? PAGES[prev.name].title : TAB_TITLES[S.tab];
     const right = def.right?.(top.params) || '';
@@ -205,9 +213,10 @@ export function renderNow() {
     const def = VIEWS[S.tab];
     $('#nav-title').textContent = TAB_TITLES[S.tab] || '';
     if (!def) return;
-    v.innerHTML = def.render();
+    v.innerHTML = safe(() => def.render());
     def.bind?.(v);
   }
+  if (kept?.size) v.querySelectorAll('input, textarea').forEach((i) => { const d = kept.get(fieldKey(i)); if (d && d[1] === i.defaultValue) i.value = d[0]; });
   AFTER.forEach((f) => f(v));
 }
 
@@ -226,7 +235,7 @@ function animate(kind, fn) {
   if (!document.startViewTransition || calm || !kind || window.innerWidth >= 900 || document.hidden) { fn(); return; }
   const root = document.documentElement;
   root.dataset.nav = kind;
-  try { document.startViewTransition(fn).finished.finally(() => { if (root.dataset.nav === kind) delete root.dataset.nav; }); } catch { fn(); }
+  try { const tr = document.startViewTransition(fn); tr.ready.catch(() => {}); tr.updateCallbackDone.catch((e) => console.error(e)); tr.finished.catch(() => {}).finally(() => { if (root.dataset.nav === kind) delete root.dataset.nav; }); } catch { fn(); }
 }
 const show = (y) => { renderNow(); window.scrollTo({ top: y, behavior: 'instant' }); onScroll(); };
 /** Otwórz ekran szczegółów, np. openPage('payment', { id }). */
