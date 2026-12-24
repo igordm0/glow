@@ -31,14 +31,13 @@ export function noSpend(by, from, today) {
 }
 
 // ---------- Kalkulatory ----------
-/** Stawki na 2027 r.: podatek Belki 19%, limit wpłat IKE 30 099 zł, OKI bez Belki do 100 000 zł, od nadwyżki 0,85% rocznie. */
-export const TAX = { year: 2027, belka: 0.19, ike: 3009900, okiFree: 10000000, oki: 0.0085 };
+/** Stawki na 2027 r.: podatek Belki 19%, limit wpłat IKE 30 099 zł. */
+export const TAX = { year: 2027, belka: 0.19, ike: 3009900 };
 /** Oszczędzanie co miesiąc. rate w procentach rocznie. Zwraca lata [{ y, in, v }], wynik po podatku i podatek. */
 export function grow({ start = 0, monthly = 0, years = 10, rate = 7, how = 'belka' }) {
   const q = (1 + rate / 100) ** (1 / 12); let v = start, put = start, tax = 0; const list = [{ y: 0, in: start, v: start }];
   for (let y = 1; y <= years; y++) {
-    let avg = 0; for (let i = 0; i < 12; i++) { v = v * q + monthly; put += monthly; avg += v / 12; }
-    if (how === 'oki') { const t = Math.max(0, avg - TAX.okiFree) * TAX.oki; v -= t; tax += t; }
+    for (let i = 0; i < 12; i++) { v = v * q + monthly; put += monthly; }
     list.push({ y, in: Math.round(put), v: Math.round(v) });
   }
   if (how === 'belka') { tax = Math.max(0, v - put) * TAX.belka; v -= tax; }

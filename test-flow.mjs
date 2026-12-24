@@ -20,12 +20,11 @@ test('dni bez wydatków', () => {
   const r = noSpend({ '2026-11-30': 500, '2026-12-02': 100, '2026-12-05': 1 }, '2026-11-28', '2026-12-07'); assert.deepEqual([r.month, r.of, r.row, r.best], [5, 7, 2, 2]);
   assert.equal(noSpend({}, '2026-12-01', '2026-12-03').row, 3);
 });
-test('kalkulator oszczędzania: wpłaty, Belka, IKE i OKI', () => {
+test('kalkulator oszczędzania: wpłaty, Belka i IKE', () => {
   const a = grow({ monthly: 50000, years: 10, rate: 0 }); assert.deepEqual([a.end, a.put, a.tax], [6000000, 6000000, 0]);
   const b = grow({ start: 100000, years: 10, rate: 10 }); assert.ok(Math.abs(b.end - (100000 + 159374 * 0.81)) < 3); // 1,1^10 = 2,59374
   const i = grow({ start: 100000, years: 10, rate: 10, how: 'ike' }); assert.ok(Math.abs(i.end - 259374) < 3); assert.equal(i.tax, 0); assert.equal(i.overIke, false); assert.equal(grow({ monthly: 260000, years: 1, how: 'ike' }).overIke, true);
-  assert.equal(grow({ start: 100000, years: 10, rate: 10, how: 'oki' }).end, i.end); // poniżej 100 tys. zł bez podatku
-  const o = grow({ start: 20000000, years: 1, rate: 0, how: 'oki' }); assert.equal(o.tax, 85000); assert.equal(grow({ start: 100000, years: 5, rate: -5 }).tax, 0); assert.equal(b.list.length, 11);
+  assert.equal(grow({ start: 100000, years: 5, rate: -5 }).tax, 0); assert.equal(b.list.length, 11);
 });
 test('kredyt i mieszkanie', () => {
   const l = loan(30000000, 7, 30); assert.ok(Math.abs(l.pay - 199591) < 5, String(l.pay)); assert.equal(loan(1200, 0, 1).pay, 100);

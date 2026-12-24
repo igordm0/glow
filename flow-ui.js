@@ -93,11 +93,11 @@ registerPage('quiet', {
 onChange('quietGoal', (v) => { const n = Math.max(1, Math.min(31, Math.round(+v || 0))); S.quietGoal = n; renderNow(); saveSet({ quietGoal: n }); });
 
 // ---------- Kalkulatory (liczby zostają tylko w tej przeglądarce) ----------
-const CALC = { grow: { start: 0, monthly: 50000, years: 10, rate: 7, how: 'oki' }, flat: { price: 40000000, down: 20, rate: 7, years: 30, fees: 2 } };
+const CALC = { grow: { start: 0, monthly: 50000, years: 10, rate: 7, how: 'belka' }, flat: { price: 40000000, down: 20, rate: 7, years: 30, fees: 2 } };
 try { const c = JSON.parse(localStorage.getItem('glow.calc') || 'null'); if (c) Object.keys(CALC).forEach((k) => Object.assign(CALC[k], c[k])); } catch { /* brak */ }
 /** Pierwsze liczby z Twoich danych, dopóki nic nie wpiszesz. */
 const fillGrow = (k) => { if (k !== 'grow' || CALC.grow.touched) return; CALC.grow.start = M.investNow() || 0; const p = S.all ? planNumbers().plan : 0; if (p > 5000) CALC.grow.monthly = Math.round(p / 5000) * 5000; };
-const HOW = { oki: ['OKI', 'OKI: from January 2027. No tax on gains, you can take the money out any time. Above 100 000 zł you pay 0,85% of the surplus a year.'], ike: ['IKE', 'IKE: no tax on gains if you take the money out after 60. In 2027 you can put in up to 30 099 zł.'], belka: ['Normal', 'A normal account: 19% tax on what you earn, counted here at the end.'] };
+const HOW = { belka: ['Normal', 'A normal account: 19% tax on what you earn, counted here at the end.'], ike: ['IKE', 'IKE: no tax on gains if you take the money out after 60. In 2027 you can put in up to 30 099 zł.'] };
 registerPage('calc', {
   title: 'Calculators',
   enter: ({ k }) => fillGrow(k || 'grow'),
