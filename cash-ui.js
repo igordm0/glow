@@ -62,7 +62,7 @@ registerPage('forecast', {
       ${note('Investments are not counted. The bot uses the same numbers.')}`;
   },
 });
-onAction('skipUsual', async ({ key, name }) => { const m = todayISO().slice(0, 7); if (!await ask(`No ${name} this month?`, 'Leave It Out', 'It will no longer be counted in this month’s forecast.')) return; S.plan = { ...S.plan, skipUsual: [...(S.plan.skipUsual || []).filter((x) => x.startsWith(m)), `${m}:${key}`] }; renderNow(); M.savePlan(); });
+onAction('skipUsual', async ({ key, name }) => { const m = todayISO().slice(0, 7); if (!await ask(`No ${name} this month?`, 'Leave It Out', 'It will no longer be counted in this month’s forecast.')) return; S.plan = { ...S.plan, skipUsual: [...(S.plan.skipUsual || []).filter((x) => x.slice(0, 7) >= addDays(`${m}-01`, -1).slice(0, 7)), `${m}:${key}`] }; renderNow(); M.savePlan(); });
 registerPage('cashmonth', {
   title: ({ m }) => monthYear(m),
   render({ m }) {

@@ -50,6 +50,7 @@ test('stały przelew do domu spoza planu: podpowiadany tylko w tym miesiącu i t
   assert.equal(usualBills({ tx: [...tx, e('2026-12-20', 100000)], cats, recs, today: '2026-12-23' }).length, 0);
   assert.equal(usualBills({ tx, cats, recs: [...recs, { id: 'm', name: 'Rachunki dla mamy', every: 1, amount: 23000 }], today: '2026-12-23' }).length, 0);
   assert.equal(usualBills({ tx, cats, recs, today: '2026-12-31' }).length, 0); // za późno, w tym miesiącu już nie przyjdzie
+  assert.equal(usualBills({ tx, cats, recs, today: '2026-12-31', seen: '2026-12-15' }).length, 1); assert.equal(usualBills({ tx, cats, recs, today: '2026-12-31', seen: '2026-12-26' }).length, 0); // wyciąg z 15. nie mógł pokazać przelewu z 24.
   assert.equal(usualBills({ tx, cats, recs: [...recs, { id: 'sp', name: 'Spotify (plan z mamą)', every: 1, amount: 1500 }], today: '2026-12-23' }).length, 1); // podobna nazwa, ale to nie ten przelew
   const zus = ['2026-09-24', '2026-10-22', '2026-11-24'].map((date) => ({ id: 'z' + date, type: 'income', amount: 180043, categoryId: 'x', date, merchant: 'ZUS' }));
   assert.deepEqual(usualBills({ tx: zus, cats, recs, today: '2026-12-23' }).map((x) => [x.key, x.amount, x.type]), [['zus', 180043, 'income']]);
@@ -64,6 +65,7 @@ test('cashPlan: zwykłe tempo i limity z tych samych danych, suma zwykłego prze
   assert.equal(p.daily.usual, 90000); assert.equal(p.daily.limits, 50000); assert.equal(p.limits[0].daily, 1000);
   assert.ok(p.usual[0].items.some((x) => x.usual && x.amount === 100000)); assert.ok(!P({ skipUsual: ['2026-12:mama'] }).usual[0].items.some((x) => x.usual));
   assert.ok(!p.usual[1].items.some((x) => x.usual));
+  const L = (seen, x = {}) => P({ today: '2027-01-02', seen, ...x }).usual[0].items.filter((q) => q.usual).map((q) => [q.name, q.amount]); assert.deepEqual(L('2026-12-15'), [['MAMA', 100000]]); assert.deepEqual(L('2026-12-28'), []); assert.deepEqual(L(null), []); assert.deepEqual(L('2026-12-15', { skipUsual: ['2026-12:mama'] }), []); // stary wyciąg na początku nowego miesiąca
   const dom = P({ tx: [...tx, e('2026-02-08', 12000, 's', 'Domena')], months: 5 }).usual; assert.deepEqual(dom.filter((r) => r.items.some((x) => x.id === 'rok')).map((r) => [r.m, r.items.find((x) => x.id === 'rok').amount]), [['2027-02', 12000]]); // opłata roczna w swoim miesiącu assert.equal(p.usual[0].inc, 0); assert.ok(p.limits.at(-1).end > p.usual.at(-1).end);
 });
 

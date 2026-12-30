@@ -515,11 +515,13 @@ function averagesNow() {
 }
 
 // ---------- Prognoza gotówki: wspólny silnik z serwerem (cash.js) ----------
+/** Do kiedy wyciąg konta głównego pokazuje wpływy i przelewy. */
+const seenTo = () => S.assets.find((a) => a.kind === 'account' && a.role === 'main')?.asOf?.slice(0, 10) || null;
 /** Cała prognoza: { usual, limits, daily, hours, typical, home }. moves – próba przesunięcia wydatku, nic nie zapisuje. */
 export function cashNowPlan(moves = null) {
   const base = memo('cash', () => cashPlan({
     today: todayISO(), cash: cashNow(), tx: netTx(S.all || [], S.cats), cats: S.cats, recs: S.recurring, shifts: workShifts(), offs: (S.work || []).flatMap((w) => w.off || []), payRate: S.payRate || 3150, hoursPlan: S.hoursPlan, months: 24,
-    cancel: S.plan.cancel || [], budget: budgetFor(), nextBudget: budgetFor(ymAdd(todayISO().slice(0, 7), 1)), keyOf: merchantKey, fallbackPay: variableAverages().income, skipUsual: S.plan.skipUsual || [], k: S.spendK || 1,
+    cancel: S.plan.cancel || [], budget: budgetFor(), nextBudget: budgetFor(ymAdd(todayISO().slice(0, 7), 1)), keyOf: merchantKey, fallbackPay: variableAverages().income, skipUsual: S.plan.skipUsual || [], k: S.spendK || 1, seen: seenTo(),
   }));
   return moves ? { ...base, ...base.withMoves(moves) } : base; // próba przesunięcia nie liczy średnich od nowa, więc kilkadziesiąt wariantów idzie od razu
 }
@@ -645,7 +647,7 @@ const CAT_FOR_REC = (r) => {
   return S.cats.find((c) => c.name === name && c.type === 'expense')?.id || null;
 };
 /** Stałe opłaty miesiąca (domyślnie bieżącego): co zapłacone, a co jest „prawie wydane”. Liczy cash.js, tak samo bot. */
-export const fixedNow = (month = todayISO().slice(0, 7)) => memo(`fix${month}`, () => fixedMonth({ today: todayISO(), month, tx: netTx(S.all || [], S.cats), cats: S.cats, recs: S.recurring, keyOf: merchantKey, skipUsual: S.plan.skipUsual || [] }));
+export const fixedNow = (month = todayISO().slice(0, 7)) => memo(`fix${month}`, () => fixedMonth({ today: todayISO(), month, tx: netTx(S.all || [], S.cats), cats: S.cats, recs: S.recurring, keyOf: merchantKey, skipUsual: S.plan.skipUsual || [], seen: seenTo() }));
 /** Opłaty oglądanego miesiąca z planu (bez podpowiedzianych przelewów do domu). */
 const upcomingList = () => fixedNow(`${S.month.y}-${pad(S.month.m + 1)}`).items.filter((x) => x.r).map((x) => ({ r: x.r, amount: x.r.amount, paid: x.paid, paidTx: x.tx, day: x.day }));
 /** Opłaty z ustalonym albo zwykłym dniem, które wypadają danego dnia i nie są jeszcze zapłacone: [{ r, day }]. Do kalendarza. */

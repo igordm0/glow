@@ -56,8 +56,9 @@ export function limitedSpend(by, budget) {
 /**
  * Regularne pozycje spoza planu, których w tym miesiącu jeszcze nie było, a przez ostatnie 3 miesiące były zawsze:
  * przelewy do domu (Dom i rachunki) i stałe wpływy (np. renta). [{ key, name, amount, day, type }]
+ * seen – data ostatniego wyciągu konta głównego. Czego wyciąg nie mógł jeszcze pokazać, na to dalej czekamy; bez niego po 5 dniach od zwykłej daty pozycja znika.
  */
-export function usualBills({ tx, cats, recs, today }) {
+export function usualBills({ tx, cats, recs, today, seen = null }) {
   const cur = today.slice(0, 7), day = +today.slice(8, 10), months = [1, 2, 3].map((k) => ymAdd(cur, -k)), root = everydayFilter(cats, recs).root, G = new Map();
   const active = recs.filter((r) => (r.every || 0) > 0 && (!r.startsOn || r.startsOn.slice(0, 7) <= cur) && (!r.endsOn || r.endsOn.slice(0, 7) >= cur)), pay = salaryRec(recs), incPlanned = active.some((r) => isIncome(r) && r !== pay);
   for (const t of tx) {
@@ -69,7 +70,7 @@ export function usualBills({ tx, cats, recs, today }) {
   const mid = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)], like = (a, b) => a.length > 3 && b.length > 3 && a.slice(0, 3) === b.slice(0, 3) && Math.abs(a.length - b.length) < 3;
   // jest w planie: ta sama nazwa i kwota choć trochę podobna („Rachunki dla mamy” tak, „Spotify (plan z mamą)” nie)
   const inPlan = (g) => active.some((r) => isIncome(r) === (g.type === 'income') && r.amount >= g.amount * 0.1 && ((r.match && g.key.includes(r.match)) || plainKey(r.name).split(' ').some((a) => g.key.split(' ').some((b) => like(a, b)))));
-  return [...G.values()].filter((g) => !g.now && new Set(g.l.map((t) => t.date.slice(0, 7))).size === 3).map((g) => ({ key: g.key, name: g.name, amount: mid(g.l.map((t) => t.amount)), day: mid(g.l.map((t) => +t.date.slice(8, 10))), type: g.type })).filter((g) => g.amount >= 5000 && g.day + 5 >= day && !inPlan(g));
+  return [...G.values()].filter((g) => !g.now && new Set(g.l.map((t) => t.date.slice(0, 7))).size === 3).map((g) => ({ key: g.key, name: g.name, amount: mid(g.l.map((t) => t.amount)), day: mid(g.l.map((t) => +t.date.slice(8, 10))), type: g.type })).filter((g) => g.amount >= 5000 && (g.day + 5 >= day || (seen && seen < `${cur}-${String(Math.min(g.day, dimOf(cur))).padStart(2, '0')}`)) && !inPlan(g));
 }
 /** Kiedy schodzą opłaty roczne: Map(id → miesiąc 'RRRR-MM' ostatniej płatności). Bez historii kwota rozkłada się na 12 miesięcy. */
 const yearlyMonths = (tx, recs) => new Map(recs.filter((r) => !isIncome(r) && r.every === 12).map((r) => [r.id, tx.filter((t) => t.type === 'expense' && (t.fixedOf === r.id || (!t.notFixed && named(r, t)))).map((t) => t.date).sort().pop()?.slice(0, 7)]).filter(([, m]) => m));
@@ -138,13 +139,14 @@ export const firstBelow = (rows, limit = 0) => rows.find((r) => r.end < limit) |
  * Całość z surowych danych: strona i bot wołają tylko to. tx – operacje po odjęciu zwrotów (netTx), budget i nextBudget – wynik makeBudget tego i następnego miesiąca (albo null),
  * k – poprawka z rozliczonych prognoz (bot), pass – { hours, extra, recs } dla „co jeśli”. Zwraca { usual, limits, daily, by, hours, typical, home }.
  */
-export function cashPlan({ today, cash, tx, cats, recs, shifts = [], offs = [], payRate, hoursPlan = {}, months = 12, moves = {}, cancel = [], budget = null, nextBudget = budget, keyOf = null, fallbackPay = 0, skipUsual = [], k = 1 }) {
+export function cashPlan({ today, cash, tx, cats, recs, shifts = [], offs = [], payRate, hoursPlan = {}, months = 12, moves = {}, cancel = [], budget = null, nextBudget = budget, keyOf = null, fallbackPay = 0, skipUsual = [], k = 1, seen = null }) {
   const cur = today.slice(0, 7), now = tx.filter((t) => t.date?.slice(0, 7) === cur), isDay = everydayFilter(cats, recs), u = usualSpend(tx, isDay, cur), inc = now.filter((t) => t.type === 'income');
   const salaries = tx.filter(isSalary).sort((a, b) => (a.date < b.date ? -1 : 1)).map((t) => t.amount), pay = salaryRec(recs);
   const hours = hoursModel({ shifts, offs, salaries, payRate, plan: hoursPlan, fallback: pay?.amount || fallbackPay });
   const paid = new Set(matchBills(now.filter((t) => t.type === 'expense'), recs, keyOf).values());
   for (const r of recs) if (isIncome(r) && r !== pay && inc.some((t) => !isSalary(t) && (named(r, t) || (t.amount >= r.amount * 0.6 && t.amount <= r.amount * 1.5)))) paid.add(r.id);
-  const home = usualBills({ tx, cats, recs, today }), usual = home.filter((x) => !skipUsual.includes(`${cur}:${x.key}`));
+  const prev = ymAdd(cur, -1), late = seen && seen.slice(0, 7) <= prev ? usualBills({ tx: tx.filter((t) => t.date?.slice(0, 7) <= prev), cats, recs, today: `${prev}-${dimOf(prev)}`, seen }).filter((x) => !skipUsual.includes(`${prev}:${x.key}`)).map((x) => ({ ...x, key: `${prev}:${x.key}`, late: true })) : []; // wyciąg sprzed końca poprzedniego miesiąca: te pozycje pewnie już zeszły, ale saldo ich jeszcze nie zna
+  const home = [...late, ...usualBills({ tx, cats, recs, today, seen })], usual = home.filter((x) => !skipUsual.includes(`${cur}:${x.key}`));
   const total = Math.round(u.total * k), kept = Math.min(total, Math.round(limitedSpend(u.by, nextBudget || budget) * k)), day = +today.slice(8, 10), rest = (dimOf(cur) - day + 1) / dimOf(cur);
   const args = { today, cash, recs, hours, payRate, months, paid, gotPay: inc.some(isSalary), moves, usual, yearly: yearlyMonths(tx, recs) }, run = (daily, dailyNow, skip, mv = moves) => cashForecast({ ...args, daily, dailyNow, skip, moves: mv });
   const both = (mv) => ({ usual: run(total, null, new Set(), mv), limits: run(kept, budget?.env?.length ? Math.min(budget.left, total * rest) : null, new Set(cancel), mv) });
@@ -183,7 +185,7 @@ export const isSub = (r) => (r.kind ? r.kind === 'sub' : (guessPath(r.name || ''
  * Stałe opłaty jednego miesiąca. Niezapłacone traktujemy jak prawie wydane pieniądze. tx – operacje po zwrotach.
  * { items: [{ r, id, name, kind: 'must' | 'sub' | 'once' | 'usual', amount, paid, tx, day, fixedDay }], due, paid, total, n, done, by: { must: { due, paid, total, n, done }… } }
  */
-export function fixedMonth({ today, month = today.slice(0, 7), tx, cats, recs, keyOf = null, skipUsual = [] }) {
+export function fixedMonth({ today, month = today.slice(0, 7), tx, cats, recs, keyOf = null, skipUsual = [], seen = null }) {
   const inM = tx.filter((t) => t.type === 'expense' && t.date?.slice(0, 7) === month), bills = matchBills(inM, recs, keyOf), year = yearlyMonths(tx, recs), dim = dimOf(month), of = new Map();
   for (const t of inM) { const id = bills.get(t.id); if (id) of.set(id, [...(of.get(id) || []), t]); }
   const items = [];
@@ -196,7 +198,7 @@ export function fixedMonth({ today, month = today.slice(0, 7), tx, cats, recs, k
     const day = t ? +t.date.slice(8, 10) : r.day ? Math.min(r.day, dim) : last ? Math.min(+last.slice(8, 10), dim) : null;
     items.push({ r, id: r.id, name: r.name, kind: !(r.every > 0) ? 'once' : isSub(r) ? 'sub' : 'must', amount: t ? t.amount : r.amount || 0, paid: !!t, tx: t, day, fixedDay: !!r.day });
   }
-  if (month === today.slice(0, 7)) for (const u of usualBills({ tx, cats, recs, today })) if (u.type === 'expense' && !skipUsual.includes(`${month}:${u.key}`)) items.push({ r: null, id: `u:${u.key}`, key: u.key, name: u.name, kind: 'usual', amount: u.amount, paid: false, tx: null, day: u.day, fixedDay: false });
+  if (month === today.slice(0, 7)) for (const u of usualBills({ tx, cats, recs, today, seen })) if (u.type === 'expense' && !skipUsual.includes(`${month}:${u.key}`)) items.push({ r: null, id: `u:${u.key}`, key: u.key, name: u.name, kind: 'usual', amount: u.amount, paid: false, tx: null, day: u.day, fixedDay: false });
   items.sort((a, b) => a.paid - b.paid || (a.day ?? 99) - (b.day ?? 99) || b.amount - a.amount);
   const sum = (l) => { const p = l.filter((x) => x.paid), S = (q) => q.reduce((s, x) => s + x.amount, 0); return { paid: S(p), due: S(l) - S(p), total: S(l), n: l.length, done: p.length }; };
   return { items, ...sum(items), by: Object.fromEntries(['must', 'sub', 'once', 'usual'].map((k) => [k, sum(items.filter((x) => x.kind === k))])) };
