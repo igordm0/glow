@@ -6,7 +6,7 @@ import { empty } from './ui.js';
 import { getDocs, setDoc, deleteDoc } from './fs.js';
 
 const label = (ym) => `${MONTHS[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
-const P = { list: null, loading: false, base: null };
+const P = { list: null, loading: false, base: null }, MONTHLY = /^\d{4}-\d{2}$/; // „skin-…” to zdjęcia twarzy (skin-ui.js)
 
 async function load() {
   if (P.loading) return;
@@ -45,7 +45,7 @@ export function photosPage() {
   const ym = todayISO().slice(0, 7);
   if (P.list === null && DEMO) P.list = [];
   if (P.list === null) { load(); return '<p class="ch-empty">Loading…</p>'; }
-  const list = P.list || [], cur = list.find((p) => p.id === ym), others = list.filter((p) => p.id !== ym);
+  const list = P.list.filter((p) => MONTHLY.test(p.id)), cur = list.find((p) => p.id === ym), others = list.filter((p) => p.id !== ym);
   const base = others.find((p) => p.id === P.base) || others[0] || null; // domyślnie najstarsze – widać całą drogę
   const month = MONTHS[+ym.slice(5) - 1];
   return `<input type="file" accept="image/*" id="ph-file" hidden>
@@ -55,25 +55,29 @@ export function photosPage() {
     ${cur ? `<button class="wide-btn is-danger" data-phdel="${cur.id}">Delete Photo: ${month}</button>` : ''}`;
 }
 
+/** Zmniejsza i zapisuje jedno zdjęcie pod podanym id. */
+export async function savePhoto(id, file, extra = {}) {
+  toast('Saving…');
+  try {
+    const doc = { img: await compress(file), at: new Date().toISOString(), ...extra };
+    if (!DEMO) await setDoc(userDoc('glowup_photos', id), doc);
+    P.list = [...(P.list || []).filter((p) => p.id !== id), { id, ...doc }].sort((a, b) => (a.id < b.id ? -1 : 1)); toast('Saved'); render();
+  } catch (e) { handleDbError(e); }
+}
+export async function deletePhoto(id) {
+  if (!await ask('Delete this photo?', 'Delete Photo', 'This can’t be undone.')) return;
+  try { if (!DEMO) await deleteDoc(userDoc('glowup_photos', id)); P.list = (P.list || []).filter((p) => p.id !== id); render(); } catch (e) { handleDbError(e); }
+}
+/** Zdjęcia twarzy; null, dopóki się wczytują. */
+export function skinPhotos() { if (P.list === null) { if (DEMO) P.list = []; else { load(); return null; } } return P.list.filter((p) => p.id.startsWith('skin-')); }
+
 export function bindPhotos(v) {
   const file = v.querySelector('#ph-file');
   v.querySelectorAll('[data-phadd]').forEach((b) => b.addEventListener('click', () => file?.click()));
   file?.addEventListener('change', async () => {
     const f = file.files?.[0]; if (!f) return;
-    const ym = todayISO().slice(0, 7);
-    toast('Saving…');
-    try {
-      const img = await compress(f);
-      const doc = { img, at: new Date().toISOString(), ...latestBody() };
-      if (DEMO) { P.list = [...(P.list || []).filter((p) => p.id !== ym), { id: ym, ...doc }].sort((a, b) => (a.id < b.id ? -1 : 1)); render(); toast('Saved'); return; }
-      await setDoc(userDoc('glowup_photos', ym), doc);
-      P.list = [...(P.list || []).filter((p) => p.id !== ym), { id: ym, ...doc }].sort((a, b) => (a.id < b.id ? -1 : 1));
-      toast('Saved'); render();
-    } catch (e) { handleDbError(e); }
+    await savePhoto(todayISO().slice(0, 7), f, latestBody());
   });
   v.querySelectorAll('[data-phbase]').forEach((b) => b.addEventListener('click', () => { P.base = b.dataset.phbase; render(); }));
-  v.querySelectorAll('[data-phdel]').forEach((b) => b.addEventListener('click', async () => {
-    if (!await ask('Delete this photo?', 'Delete Photo', 'This can’t be undone.')) return;
-    try { if (!DEMO) await deleteDoc(userDoc('glowup_photos', b.dataset.phdel)); P.list = (P.list || []).filter((p) => p.id !== b.dataset.phdel); render(); } catch (e) { handleDbError(e); }
-  }));
+  v.querySelectorAll('[data-phdel]').forEach((b) => b.addEventListener('click', () => deletePhoto(b.dataset.phdel)));
 }

@@ -3,6 +3,7 @@ import { S, esc, todayISO, addDays, dayDiff, dowOf, MON, WD, WDAYS, fmt, fmt1, l
 import { setDoc, updateDoc } from './fs.js';
 import { mutateDay, tonight } from './body.js';
 import { tagRow } from './life-ui.js';
+import { skinRow } from './skin-ui.js';
 import { openTasks, shiftShort, taskRow, mondayOf } from './week.js';
 import { toRate } from './budget-ui.js';
 import { dueOn } from './money.js';
@@ -82,7 +83,7 @@ registerPage('close', {
     return `<p class="under-date">${WDAYS[dowOf(d)]}, ${longDay(d)}</p>
       ${card(`<div class="pad"><b class="q">How do you feel?</b>${scale5('mood', x.mood, FACE)}<b class="q">Energy</b>${scale5('energy', x.energy, ['Empty', 'Low', 'Okay', 'High', 'Full'])}<b class="q">What was in it?</b>${tagRow(d)}</div>`)}
       ${list([row({ t: 'Journal', sub: x.journal ? esc(x.journal) : 'One sentence about today', lead: tile('book', COL.orange), attrs: act('journal', { d }), chev: true, cls: x.journal ? 'long' : '' }), rate.length ? row({ t: 'Rate today’s payments', v: String(rate.length), lead: tile('star', '#F0AD00'), attrs: to('rateall') }) : row({ t: 'Payments rated', v: '<span class="is-in">Done</span>', lead: tile('star', '#F0AD00') })])}
-      ${habits().length ? sec('Habits') + list(habits().map((h) => habitRow(h, d))) : ''}
+      ${habits().length || skinRow(d, 'pm') ? sec('Habits') + list([skinRow(d, 'pm'), ...habits().map((h) => habitRow(h, d))]) : ''}
       ${left.length ? sec('Not Finished', link('Move All to Tomorrow', act('moveAll', { d }))) + list(left.map((t) => taskRow(t, t.due < d))) : ''}
       ${sec('Tomorrow')}${list([s ? row({ t: 'Work', sub: `${fmt1(s.hours)} h at DSC`, v: shiftShort(s), lead: tile('work', COL.indigo), attrs: to('work') }) : row({ t: isOffDay(t2) ? 'Day off' : 'No shift', lead: tile('work', COL.gray) }), ...ev.map((e) => row({ t: esc(e.title), v: e.allDay || !e.start ? 'All day' : e.start, lead: tile('cal', COL.green), attrs: to('day', { date: t2 }) })), ...tk.map((t) => row({ t: esc(t.title), v: t.time || '', lead: tile('check', COL.orange), attrs: act('editTask', { id: t.id }), chev: true })), ...bills.map((b) => row({ t: esc(b.r.name), sub: 'Bill due', v: zl(b.r.amount), lead: recTile(b.r), attrs: to('recurring', { id: b.r.id }) })), tn?.bed && row({ t: 'Go to bed at', sub: `${hm(tn.goal)} of sleep, up at ${tn.wake}`, v: tn.bed, lead: tile('moon', COL.teal), attrs: to('sleep') })])}
       ${closedOn(d) ? card(`<div class="verdict" style="--c:${COL.green}"><span class="v-ic">${svg('tick', 32, 2.6)}</span><h2>Day Closed</h2><p>${dayStreak() > 1 ? `${dayStreak()} days in a row.` : 'See you tomorrow.'}</p></div>`) : wide(`Close the Day${ok < parts.length ? `, ${ok} of ${parts.length} done` : ''}`, act('closeDay', { d }), 'is-fill')}`;

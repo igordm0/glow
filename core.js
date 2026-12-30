@@ -3,7 +3,7 @@ import { DEMO, db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot,
 import { matchRefunds, promotePlan } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.6.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -17,7 +17,7 @@ export const S = {
   month: { y: now.getFullYear(), m: now.getMonth() },
   filter: { type: 'all', cat: null, q: '' },
   ownName: '', imp: null, assets: [], recurring: [], prices: {}, networth: [], goalsInvest: false,
-  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, hoursPlan: {}, spendK: 1, owed: [], study: [], studySet: {}, push: null, inbox: [], car: null, gym: { routines: [], bar: 20 }, dates: [], keep: 50000, quietGoal: 10, // hoursPlan i spendK wspólne z botem // planDb: plan tak, jak ostatnio przyszedł z bazy
+  plan: { targets: {}, cancel: [] }, planDb: {}, goals: [], ignoredSubs: [], payRate: 3150, hoursPlan: {}, spendK: 1, owed: [], study: [], studySet: {}, push: null, inbox: [], car: null, gym: { routines: [], bar: 20 }, dates: [], skin: null, keep: 50000, quietGoal: 10, // hoursPlan i spendK wspólne z botem // planDb: plan tak, jak ostatnio przyszedł z bazy
   all: null, sumPeriod: 'last12', trend: null,
   // forma (glow up)
   days: {}, profile: {}, bodyDate: null, range: 30, charts: {},
@@ -479,6 +479,7 @@ function subscribeAll() {
   live(userDoc('meta', 'wishlist'), (s) => { S.wishes = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'study'), (s) => { const d = s.exists() ? s.data() : {}; S.study = d.items || []; S.studySet = { max: d.max || 4, skip: d.skip || [] }; }, true);
   live(userDoc('meta', 'gym'), (s) => { const d = s.exists() ? s.data() : {}; S.gym = { routines: d.routines || [], bar: d.bar || 20 }; }, true);
+  live(userDoc('meta', 'skin'), (s) => { S.skin = s.exists() ? s.data() : null; }, true);
   live(userDoc('meta', 'dates'), (s) => { S.dates = s.exists() ? s.data().items || [] : []; }, true);
   live(userDoc('meta', 'push'), (s) => { S.push = s.exists() ? s.data() : null; }, true);
   live(userDoc('meta', 'inbox'), (s) => { S.inbox = s.exists() ? s.data().items || [] : []; }, true);

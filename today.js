@@ -11,6 +11,7 @@ import { dayClosed, dayStreak, closeDate, habits, habitRow } from './daily.js';
 import { newsUnseen, NEWS } from './search.js';
 import { studyAlert } from './study-ui.js';
 import { dateAlert } from './dates-ui.js';
+import { skinAlert, skinRow } from './skin-ui.js';
 import { focusNow, readyList, reviewDue } from './life-ui.js';
 import { asideNow, oddNow, paidLately } from './flow-ui.js';
 import { clock, training } from './train-ui.js';
@@ -32,7 +33,7 @@ registerView('today', {
     const b = budgetToday(), shift = shiftOn(today), next = workShifts().find((s) => s.date > today);
     const due = tasksForDay(today), late = openTasks().filter((t) => t.due && t.due < today).length;
     const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek;
-    const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges(), st = studyAlert(), dt = dateAlert(), tr0 = training(), fo = focusNow(), rl = readyList(), rlN = rl ? rl.filter((x) => !x[0]).length : 0, pay = paidLately(), asd = pay ? asideNow() : null, odd = oddNow();
+    const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges(), st = studyAlert(), dt = dateAlert(), tr0 = training(), fo = focusNow(), rl = readyList(), rlN = rl ? rl.filter((x) => !x[0]).length : 0, pay = paidLately(), asd = pay ? asideNow() : null, odd = oddNow(), sk = skinRow(), ska = skinAlert(), skOn = sk.includes('is-on');
     const W = worthPoints(), wl = W[W.length - 1], wk = wl && [...W].reverse().find((x) => x.date <= addDays(wl.date, -7)), wd = wk ? worthNow() - wk.v : null, worth = S.assets.length ? worthNow() : 0;
     const f = S.all ? M.fixedNow() : { n: 0 }, cash = S.all && S.assets.some((a) => a.kind === 'account' && a.value != null) ? M.liveAccounts(false) : null;
     const free = cash ? M.freeCash(cash.total - f.due) : null;
@@ -55,13 +56,14 @@ budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="
     const all = Object.keys(C), first = (S.ui.cards || []).filter((k) => all.includes(k)), order = [...first, ...all.filter((k) => !first.includes(k))].filter((k) => !hide.has(k) && (k !== 'rok' || (S.all && today >= '2027-01-01')));
     return `${head('Summary', { over: `${WDAYS[n.getDay()]}, ${longDay(today)}`, right: `<span class="lh-r"><button class="icon-btn"${act('find')} aria-label="Search">${icon('search', 22, 2.2)}</button><button class="avatar"${act('tab', { tab: 'more' })} aria-label="Settings"><span>${initials()}</span></button></span>` })}
       <div class="grid2">${order.map((k) => C[k]()).join('')}</div>
-      ${hb.length && !hide.has('nawyki') ? sec('Habits', `<span class="sec-v">${hb.filter((h) => d.habits?.[h.id]).length} of ${hb.length}</span>`) + list(hb.map((h) => habitRow(h))) : ''}
+      ${(hb.length || sk) && !hide.has('nawyki') ? sec('Habits', `<span class="sec-v">${hb.filter((h) => d.habits?.[h.id]).length + (skOn ? 1 : 0)} of ${hb.length + (sk ? 1 : 0)}</span>`) + list([sk, ...hb.map((h) => habitRow(h))]) : ''}
       ${alerts([
         tr0 && row({ t: `Workout: ${esc(tr0.title)}`, sub: 'In progress', v: 'Continue', lead: tile('gym', COL.pink), attrs: to('train') }),
         fo && row({ t: `Focus: ${esc(fo.what)}`, sub: `${clock(fo.left)} left`, lead: tile('clock', COL.purple), attrs: to('focus') }),
         evening && !hide.has('dziennik') && row({ t: closed ? 'Day Closed' : 'Close the Day', sub: closed ? (dayStreak() > 1 ? `${dayStreak()} days in a row` : 'See you tomorrow') : 'Mood, journal and a look at tomorrow', lead: tile(closed ? 'tick' : 'moon', closed ? COL.green : COL.indigo), attrs: to('close') }),
         st && row({ ...st, lead: tile('cap', COL.purple), attrs: to('study') }),
         dt && row({ t: esc(dt.name), sub: `${dt.kind === 'birthday' ? (dt.age ? `Turns ${dt.age}, ` : 'Birthday, ') : ''}${dt.days === 0 ? 'today' : dt.days === 1 ? 'tomorrow' : `in ${dt.days} days`}`, lead: tile('gift', '#AF52DE'), attrs: to('date', { id: dt.id }) }),
+        ska && row({ t: ska.t, sub: ska.sub, lead: tile('drop', '#32ADE6'), attrs: to(ska.page, ska.args) }),
         asd?.v > 0 && row({ t: 'Your pay is in', sub: `You can put aside ${zr(asd.v)}`, lead: tile('in', COL.green), attrs: to('aside') }),
         rlN && row({ t: `Ready for ${startDate().slice(0, 4)}?`, sub: `${rl.length - rlN} of ${rl.length} done`, lead: tile('flag', COL.blue), attrs: to('ready') }),
         ca && row({ t: `Cash below zero: ${MONTHS[+ca.first.m.slice(5) - 1].toLowerCase()}`, sub: `Down to ${zr(ca.usual.v)}. See what helps`, lead: tile('trend', COL.red), attrs: to('forecast') }),

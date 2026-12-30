@@ -142,6 +142,7 @@ export function seedDemo() {
       kcal: meals.reduce((s, m) => s + m.kcal, 0), protein: meals.reduce((s, m) => s + m.protein, 0), workoutMin: workouts[0]?.durationMin || 0,
       ...(rnd() < 0.55 ? { weightKg: Math.round(weight * 10) / 10, bodyFat: Math.round((20 + (weight - 74) * 0.8 + rnd()) * 10) / 10 } : {}),
       sleepH, sleepStart: hm(st), sleepEnd: hm(end), sleepSource: 'iPhone', steps: 4000 + Math.round(rnd() * 8000), ...feel(i, sleepH, !!workouts.length),
+      ...(i <= 18 ? { skin: { am: i === 0 ? [] : i > 12 ? ['woda', 'krem', 'spf'] : ['zel', 'krem', 'spf'], ...(i > 0 ? { pm: i < 6 && i % 2 ? ['zel', 'kwas', 'krem'] : ['zel', 'krem'] } : {}) } } : {}),
       habits: i === 0 ? { h1: true } : { h1: rnd() < 0.9, h2: rnd() < 0.75, h3: rnd() < 0.5, h4: rnd() < 0.7 },
       ...(dow === 0 ? { measurements: { waistCm: Math.round((89 - (160 - i) / 30 + rnd() * 0.6) * 10) / 10, ...(i % 14 < 7 ? { armCm: Math.round((34 + (160 - i) / 90) * 10) / 10 } : {}) } } : {}),
     });
@@ -185,6 +186,18 @@ export function seedDemo() {
   ] });
   // --- plan treningu, ważne daty, reguły sklepów ---
   put('meta', 'gym', { bar: 20, routines: PLANS.ul.routines.map((r, i) => ({ id: `r${i + 1}`, name: r.name, ex: r.ex })) });
+  // --- pielęgnacja: przykładowy, ogólny plan ---
+  put('meta', 'skin', {
+    title: 'Plan pielęgnacji', start: D(-19), extra: {}, twice: false, mode: null, modeFrom: null, packs: {}, shots: [], photos: [1, 29, 57, 85],
+    products: [
+      { id: 'woda', name: 'Woda', short: 'Woda', step: true, dose: 'Letnia, bez kosmetyków' }, { id: 'zel', name: 'Żel do mycia twarzy', short: 'Żel', main: true, why: 'Myje i usuwa sebum.', dose: '1–2 pompki na mokrą twarz' },
+      { id: 'kwas', name: 'Krem z kwasem', short: 'Krem z kwasem', slow: true, uses: 20, why: 'Działa na niedoskonałości.', dose: 'Cienka warstwa' }, { id: 'krem', name: 'Krem nawilżający', short: 'Krem', calm: true, optAm: true, why: 'Nawilża.', dose: 'Porcja wielkości ziarnka grochu' },
+      { id: 'spf', name: 'Krem z filtrem SPF 50', short: 'SPF', optAm: true, uses: 40, why: 'Chroni przed słońcem.', dose: 'Dwa paski na długość palców', optNote: 'Gdy cały dzień jesteś w domu z dala od okna.' },
+    ],
+    stages: [{ week: 1, am: ['woda', 'krem', 'spf'], pm: ['zel', 'krem'] }, { week: 2, am: ['zel', 'krem', 'spf'], pm: ['zel', 'krem'] }, { week: 3, am: ['zel', 'krem', 'spf'], pm: ['zel', 'kwas', 'krem'], every: { kwas: 2 } }, { week: 5, am: ['zel', 'krem', 'spf'], pm: ['zel', 'kwas', 'krem'] }, { week: 7, ask: true, am: ['zel', 'kwas', 'krem', 'spf'], pm: ['zel', 'kwas', 'krem'] }],
+    how: [{ t: 'Mycie', s: 'Masuj 30–60 sekund i spłucz letnią wodą.' }, { t: 'SPF, tylko rano', s: 'Nałóż na końcu.' }], trouble: [{ mode: 'dry', t: 'Suchość i łuszczenie', s: 'Myj żelem tylko wieczorem, krem z kwasem rzadziej.' }, { mode: 'burn', t: 'Mocne pieczenie', s: 'Zmyj wodą i odstaw wszystko poza kremem nawilżającym.' }],
+    rules: ['Nie szoruj twarzy.', 'Poszewkę zmieniaj co kilka dni.'], doctor: [{ t: 'Od razu dzwoń pod 112', s: 'Gdy puchnie Ci twarz, usta lub język albo masz trudności z oddychaniem.' }, { t: 'Umów dermatologa', s: 'Gdy po 2–3 miesiącach nie ma poprawy.' }], fine: ['Przykładowe dane. Poradnik nie zastępuje porady lekarza.'],
+  });
   const y0 = +today.slice(0, 4);
   put('meta', 'dates', { items: [
     { id: 'd1', name: 'Mama', kind: 'birthday', date: `1975-${D(6).slice(5)}`, yearly: true, note: 'Perfumy albo kolacja' }, { id: 'd2', name: 'Buty z Zalando', kind: 'return', date: D(9) }, { id: 'd3', name: 'Dowód osobisty', kind: 'document', date: D(400) },

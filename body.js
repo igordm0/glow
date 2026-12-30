@@ -9,6 +9,7 @@ import { setsOf } from './training.js';
 import { gymTop, readyWhy } from './train-ui.js';
 import { longNow, weekChallenge } from './life-ui.js';
 import { photosPage, bindPhotos } from './photos.js';
+import { skinDay } from './skin-ui.js';
 import { COL, to, act, big, hm, hmBig, row, list, card, sec, note, seg, hcard, head, chart, spark, minibars, pill, empty, tile, link } from './ui.js';
 
 export const dayOf = (d) => S.days[d] || { ...emptyDay(d) };
@@ -89,7 +90,7 @@ registerView('body', {
       ${hcard({ t: 'Gym', ic: 'gym', tc: 'gym', when: 'This week', attrs: to('gym'), val: big(g.done, `of ${n1(goal.perWeek, 'workout')}`), sub: lastGym ? `Last: ${relDay(lastGym)}${lm ? `, ${lm} min` : ''}` : 'No workouts yet', graph: minibars(weeks, COL.pink) })}
       ${hcard({ t: 'Steps', ic: 'walk', tc: 'task', when: stK ? dayName(stK).split(',')[0] : '', attrs: to('steps'), val: stK ? big(fmt(S.days[stK].steps)) : big('—'), sub: stAvg ? `Average ${fmt(Math.round(stAvg))}` : 'Your iPhone sends them', graph: minibars(last7((d) => d?.steps), COL.orange) })}
       ${(() => { const c0 = longNow(), wc = weekChallenge(), dd = S.days[today] || {}, ms = keysOf((d) => d?.measurements).pop(); return list([row({ t: 'Food', v: dd.kcal ? `${fmt(dd.kcal)} kcal` : '', lead: tile('food', COL.orange), attrs: to('food') }), row({ t: 'Challenge', v: c0 && !c0.over && !c0.soon ? `Day ${c0.day} of ${c0.n}` : wc?.done != null ? `${wc.done} of ${wc.targetDays || 7}` : '', lead: tile('flag', COL.red), attrs: to('challenge') }), row({ t: 'Mood', v: dd.mood ? ['Awful', 'Bad', 'Okay', 'Good', 'Great'][dd.mood - 1] : '', lead: tile('spark', COL.green), attrs: to('mood') }), row({ t: 'Measurements', v: ms ? fmtDay(ms) : '', lead: tile('body', COL.purple), attrs: to('measures') })]); })()}
-      ${list([row({ t: 'Habits', v: S.profile.habits?.length ? `${S.profile.habits.filter((h) => S.days[today]?.habits?.[h.id]).length} of ${S.profile.habits.length}` : '', lead: tile('check', COL.green), attrs: to('habits') }), row({ t: `${+today.slice(0, 4) + (today.slice(5) >= '12-15' ? 1 : 0)} Goals`, v: S.profile.year_goals?.length || '', lead: tile('flag', COL.blue), attrs: to('ygoals') }), row({ t: 'Day by Day', lead: tile('cal', COL.teal), attrs: to('yearmap', { k: 'gym' }) })])}
+      ${list([row({ t: 'Skin Care', v: skinDay() ? `Day ${skinDay()}` : '', lead: tile('drop', '#32ADE6'), attrs: to('skin') }), row({ t: 'Habits', v: S.profile.habits?.length ? `${S.profile.habits.filter((h) => S.days[today]?.habits?.[h.id]).length} of ${S.profile.habits.length}` : '', lead: tile('check', COL.green), attrs: to('habits') }), row({ t: `${+today.slice(0, 4) + (today.slice(5) >= '12-15' ? 1 : 0)} Goals`, v: S.profile.year_goals?.length || '', lead: tile('flag', COL.blue), attrs: to('ygoals') }), row({ t: 'Day by Day', lead: tile('cal', COL.teal), attrs: to('yearmap', { k: 'gym' }) })])}
       ${list([row({ t: 'Patterns', v: c.list.length ? `${c.list.length} found` : '', lead: tile('spark', COL.indigo), attrs: to('patterns') }), row({ t: 'Body Photos', lead: tile('camera', COL.gray), attrs: to('photos') })])}`;
   },
 });

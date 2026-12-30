@@ -507,3 +507,5 @@ kbd { font: 600 13px/18px var(--font); padding: 2px 8px; border-radius: 6px; bac
 .hab-m i { height: 38px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 13px; color: var(--label3); } .cal7 em { font-style: normal; font-size: 12px; line-height: 16px; color: var(--label2); text-align: center; letter-spacing: 0; }
 .chips-row.in { margin-top: 2px; } .chips-row.in .sub-chip:not(.active) { background: var(--fill2); } .text-in.left { text-align: left; } .gap-t { margin-top: 14px; }
 .row > .mini-btn { align-self: center; } .row > .mini-btn:last-child { margin-right: 16px; } .row > .mini-btn + .mini-btn { margin-left: 8px; }
+.opt { font-style: normal; font-size: 13px; color: var(--label2); margin-left: 4px; }
+.task .row-t small { overflow-wrap: anywhere; }
