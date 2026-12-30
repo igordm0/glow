@@ -1,5 +1,5 @@
 // ===== Glow – wspólne elementy wyglądu: ikony, karty, wiersze, wykresy =====
-import { S, esc, moneyNum, moneyShort, catById, rootCat, norm, beforeRender, fmt, fmt1, trigger } from './core.js';
+import { S, esc, moneyNum, moneyShort, catById, rootCat, norm, beforeRender, fmt, fmt1, trigger, onAction, renderNow } from './core.js';
 
 // ---------- Ikony (białe symbole na kolorowych kaflach, jak w aplikacjach Apple) ----------
 export const IC = {
@@ -130,7 +130,7 @@ export function goalTile(g, cls) {
 export const mr = (g) => moneyShort(Math.round((g || 0) / 100) * 100);
 export const zl = (g) => `${moneyNum(g)}\u00a0zł`;
 export const zr = (g) => `${mr(g)}\u00a0zł`;
-export const signedZl = (g, round) => `${g < 0 ? '−' : '+'}${round ? mr(Math.abs(g)) : moneyNum(Math.abs(g))}\u00a0zł`;
+export const signedZl = (g, round) => `${g < 0 ? '−' : g ? '+' : ''}${round ? mr(Math.abs(g)) : moneyNum(Math.abs(g))}\u00a0zł`;
 export const pct1 = (x) => `${x < 0 ? '−' : '+'}${(Math.round(Math.abs(x) * 1000) / 10).toFixed(1).replace('.', ',')}%`;
 export const tone = (x) => (x > 0 ? 'is-in' : x < 0 ? 'is-warn' : '');
 /** 6 h 42 min z liczby godzin */
@@ -150,6 +150,10 @@ export function row({ t, sub = '', v = '', vsub = '', lead = '', attrs = '', che
 }
 export const card = (inner, cls = '') => (inner ? `<section class="card ${cls}">${inner}</section>` : '');
 export const list = (rows, cls = '') => { const r = rows.filter(Boolean); return r.length ? `<section class="card list ${cls}">${r.join('')}</section>` : ''; };
+const OPENED = new Set();
+/** Długa lista: najpierw kilka wierszy, reszta po stuknięciu. id – nazwa listy, unikalna w aplikacji. */
+export const fold = (id, rows, n = 5) => { const r = rows.filter(Boolean); return list(OPENED.has(id) || r.length <= n + 1 ? r : [...r.slice(0, n), `<button class="row is-link"${act('unfold', { id })}><span class="row-in"><span class="row-t">Show All ${r.length}</span></span></button>`]); };
+onAction('unfold', ({ id }) => { OPENED.add(id); renderNow(); });
 export const sec = (t, right = '') => `<div class="sec"><h2>${t}</h2>${right}</div>`;
 export const link = (t, attrs) => `<button class="link"${attrs}>${t}</button>`;
 export const note = (t) => (t ? `<p class="note">${t}</p>` : '');

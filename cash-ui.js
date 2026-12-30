@@ -5,16 +5,17 @@ import * as M from './money.js';
 import { monthYear, txName } from './money-ui.js';
 import { everydayFilter, firstBelow, lowPoint, lowWith, pickCut, proposeLimits, usualSpend, ymAdd } from './cash.js';
 import { netTx } from './budget.js';
-import { COL, tile, catTile, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, note, pill, wide, empty, seg, chart, onChange } from './ui.js';
+import { COL, tile, catTile, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, chart, onChange } from './ui.js';
 
 const inMonth = (m) => MONTHS[+m.slice(5) - 1].toLowerCase(), cap = (s) => s[0].toUpperCase() + s.slice(1);
 const GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
 const axis = (v) => (Math.abs(v) >= 100000 ? `${v < 0 ? '−' : ''}${fmt1(Math.abs(v) / 100000)}k` : mr(v));
 
 // ---------- Cash Ahead ----------
-const CA = { mode: 'usual' };
+const CA = { mode: 'usual', n: 12 };
 onAction('cashMode', ({ k }) => { CA.mode = k; renderNow(); });
-const year = (c, k = CA.mode) => c[k].slice(0, 13);
+const year = (c, k = CA.mode, n = 12) => c[k].slice(0, n + 1);
+onAction('cashLen', () => { CA.n = CA.n === 12 ? 24 : 12; renderNow(); });
 /** Krótko o prognozie: do Summary, okna zakupu i bota. */
 export function cashAlert() {
   if (!S.all || !S.assets.some((a) => a.kind === 'account' && a.value != null)) return null;
@@ -44,14 +45,14 @@ registerPage('forecast', {
   render() {
     if (!S.all) return '<p class="ch-empty">Loading…</p>';
     if (!S.assets.some((a) => a.kind === 'account' && a.value != null)) return empty('trend', 'No Account Balance', 'Import a bank statement or add an account first.') + wide('Open Accounts', to('accounts'), 'is-fill');
-    const c = M.cashNowPlan(), rows = year(c), low = lowPoint(rows), now = M.cashNow(), bad = low.v < 0, costs = once().filter((r) => r.startsOn.slice(0, 7) <= rows.at(-1).m).sort((a, b) => (a.startsOn < b.startsOn ? -1 : 1)), before = costs.filter((r) => r.startsOn.slice(0, 7) <= low.m);
+    const c = M.cashNowPlan(), rows = year(c, CA.mode, CA.n), low = lowPoint(rows), now = M.cashNow(), bad = low.v < 0, costs = once().filter((r) => r.startsOn.slice(0, 7) <= rows.at(-1).m).sort((a, b) => (a.startsOn < b.startsOn ? -1 : 1)), before = costs.filter((r) => r.startsOn.slice(0, 7) <= low.m);
     const pts = [{ v: now, l: 'Now', full: 'Today' }, ...rows.map((r) => ({ v: r.end, l: MON[+r.m.slice(5) - 1][0], full: monthYear(r.m), s: `<span class="${tone(r.net)}">${signedZl(r.net, true)}</span> that month`, go: { o: 'cashmonth', p: { m: r.m } } }))];
-    const out = rows.slice(1).reduce((s, r) => s + r.bills + r.daily, 0) / (rows.length - 1), other = lowPoint(year(c, CA.mode === 'usual' ? 'limits' : 'usual'));
+    const out = rows.slice(1).reduce((s, r) => s + r.bills + r.daily, 0) / (rows.length - 1), other = lowPoint(year(c, CA.mode === 'usual' ? 'limits' : 'usual', CA.n));
     return `${seg([['usual', 'As Usual'], ['limits', 'With My Limits']], CA.mode, 'cashMode')}
-      ${card(`<div class="pad">${chart({ type: 'line', color: bad ? COL.red : COL.green, h: 180, pts, tick: axis, goal: bad ? 0 : null, head: { l: bad ? `Lowest point, ${monthYear(low.m).toLowerCase()}` : 'Lowest point this year', big: big(mr(low.v), 'zł', `x44 ${bad ? 'is-warn' : ''}`), s: bad ? 'Below zero if nothing changes' : monthYear(low.m) }, big: (v) => big(mr(v), 'zł', `x44 ${v < 0 ? 'is-warn' : ''}`) })}</div>`)}
+      ${card(`<div class="pad">${chart({ type: 'line', color: bad ? COL.red : COL.green, h: 180, pts, tick: axis, goal: bad ? 0 : null, head: { l: bad ? `Lowest point, ${monthYear(low.m).toLowerCase()}` : 'Lowest point', big: big(mr(low.v), 'zł', `x44 ${bad ? 'is-warn' : ''}`), s: bad ? 'Below zero if nothing changes' : monthYear(low.m) }, big: (v) => big(mr(v), 'zł', `x44 ${v < 0 ? 'is-warn' : ''}`) })}</div>`)}
       ${note(CA.mode === 'usual' ? `Everyday spending ${zr(c.daily.usual)} a month, your average from the last 3 months. ${other.v > low.v + 5000 ? `With your limits the lowest point is ${zr(other.v)}.` : ''}` : `Everyday spending ${zr(c.daily.limits)} a month, because you stay within your limits. At your usual pace the lowest point is ${zr(other.v)}.`)}
       ${bad && (before.length || other.v > low.v + 5000) ? sec('What Helps') + list([CA.mode === 'usual' && other.v > low.v + 5000 && row({ t: 'Stay within your limits', sub: `Lowest point ${zr(other.v)}`, lead: tile('plan', COL.indigo), attrs: act('cashMode', { k: 'limits' }), chev: true }), ...before.map((r) => { const x = bestMove(r); return row({ t: esc(r.name), sub: x ? cap(moveText(x, r.startsOn.slice(0, 7))) : 'Not enough on its own', v: zr(r.amount), lead: recTile(r), attrs: to('move', { id: r.id }) }); })]) + (before.length ? note('Tap a cost to see what happens when you move it or pay in parts.') : '') : ''}
-      ${sec('Month by Month')}${list(rows.map((r, i) => row({ t: `${MONTHS[+r.m.slice(5) - 1]}${i && r.m.slice(5) === '01' ? ` ${r.m.slice(0, 4)}` : ''}`, sub: i ? `+${mr(r.inc)}, −${mr(r.bills + r.daily + r.once)}` : 'What is left of this month', v: zr(r.end), vsub: `<span class="${tone(r.net)}">${signedZl(r.net, true)}</span>`, vcls: `ink ${r.end < 0 ? 'is-warn' : ''}`, attrs: to('cashmonth', { m: r.m }) })))}
+      ${sec('Month by Month', link(CA.n === 12 ? 'Show 2 Years' : 'Show 1 Year', act('cashLen')))}${list(rows.map((r, i) => row({ t: `${MONTHS[+r.m.slice(5) - 1]}${i && r.m.slice(5) === '01' ? ` ${r.m.slice(0, 4)}` : ''}`, sub: i ? `+${mr(r.inc)}, −${mr(r.bills + r.daily + r.once)}` : 'What is left of this month', v: zr(r.end), vsub: `<span class="${tone(r.net)}">${signedZl(r.net, true)}</span>`, vcls: `ink ${r.end < 0 ? 'is-warn' : ''}`, attrs: to('cashmonth', { m: r.m }) })))}
       ${sec('Counted From')}${list([
         row({ t: 'Cash today', v: zr(now), lead: tile('bank', COL.gray), attrs: to('accounts') }),
         row({ t: 'Pay', sub: 'Hours from your schedule', v: `${zr(rows[1].items.find((x) => x.kind === 'pay')?.amount || 0)}`, lead: tile('work', COL.indigo), attrs: to('income') }),
@@ -111,7 +112,7 @@ onAction('mvSave', async ({ id }) => {
 const NL = { k: 'mid', own: {}, m: null };
 /** Miesiąc, na który warto teraz ustawić limity: od 25. następny, do 5. bieżący. */
 export const limitsMonth = () => { const t = todayISO(), d = +t.slice(8), cur = t.slice(0, 7); return d >= 23 ? ymAdd(cur, 1) : cur; };
-export const limitsDue = () => { const d = +todayISO().slice(8), m = limitsMonth(); return !!S.all && (d >= 23 || d <= 5) && S.plan.limitsFor !== m && usualNow().total > 0 ? m : null; };
+export const limitsDue = () => { const d = +todayISO().slice(8), m = limitsMonth(); return !!S.all && (d >= 23 || d <= 5) && S.plan.limitsFor !== m && !(S.plan.until >= m) && usualNow().total > 0 ? m : null; };
 function usualNow() { const tx = netTx(S.all || [], S.cats); return usualSpend(tx, everydayFilter(S.cats, S.recurring), todayISO().slice(0, 7)); }
 /** Propozycja ze wspólnego silnika plus kwoty zmienione ręcznie na tym ekranie. */
 const proposed = () => proposeLimits({ by: usualNow().by, cats: S.cats, targets: S.plan.targets || {}, cut: NL.k }).map((r) => ({ ...r, limit: NL.own[r.id] ?? r.limit }));

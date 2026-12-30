@@ -11,7 +11,7 @@ import { examOn, studyRows } from './study-ui.js';
 import { REPEAT, repeatTask } from './life.js';
 import { dateOn, dateRows } from './dates-ui.js';
 import { hourOf, hoursOf, weekOf, withShift } from './shift.js';
-import { COL, tile, recTile, svg, zl, zr, hm, to, act, big, row, list, card, sec, note, pill, wide, link, empty, seg, stats, head, chart, onChange } from './ui.js';
+import { COL, tile, recTile, svg, zl, zr, hm, to, act, big, row, list, fold, card, sec, note, pill, wide, link, empty, seg, stats, head, chart, onChange } from './ui.js';
 
 // ---------- Daty tygodnia ----------
 export const mondayOf = (iso) => addDays(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7));
@@ -23,6 +23,7 @@ export function isoWeekMonday(year, week) {
   return mon1.toISOString().slice(0, 10);
 }
 // ---------- Zadania ----------
+import { allRow } from './screens.js';
 const PRIO = { wysoki: 0, średni: 1, niski: 2 };
 export const openTasks = () => S.tasks.filter((t) => t.status === 'open').sort((a, b) => {
   const ka = (a.due || '9999') + (a.time || '99'), kb = (b.due || '9999') + (b.time || '99');
@@ -170,7 +171,7 @@ registerPage('work', {
     const next = sh.filter((s) => s.date >= today), past = sh.filter((s) => s.date < today).reverse();
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${calLabel()}</span>${big(fmt1(H), 'hours', 'x34')}<span class="ro-s">${H ? `${hFmt(done)} worked, ${hFmt(Math.round((H - done) * 10) / 10)} to go` : 'No schedule for this month yet'}</span></div>${H ? stats([['Expected pay', zl(pay(H))], ['Earned so far', zl(pay(done))], ['Shifts', String(sh.length)], ['Average shift', hFmt(H / sh.length)]]) : ''}</div>`)}
       ${H ? card(`<div class="pad">${chart({ pts: weeks, color: COL.indigo, h: 120, tick: (v) => fmt1(v), head: { l: 'Hours by week', big: big(fmt1(H / weeks.filter((w) => w.v).length), 'h a week') }, big: (v) => big(fmt1(v), 'h') })}</div>`) : ''}
-      ${week ? sec(`${fmtDay(wk)} – ${fmtDay(addDays(wk, 6))}`, link('Show All', act('workWeek', { w: null }))) + (week.length ? list(week.map(line)) : card('<p class="ch-empty">No shifts this week</p>')) : `${next.length ? sec(cur && next[0].date === today ? 'Today and Next' : 'Next Shifts') + list(next.map(line)) : ''}${past.length ? sec('Worked') + list(past.map(line)) : ''}`}
+      ${week ? sec(`${fmtDay(wk)} – ${fmtDay(addDays(wk, 6))}`, link('Show All', act('workWeek', { w: null }))) + (week.length ? list(week.map(line)) : card('<p class="ch-empty">No shifts this week</p>')) : `${next.length ? sec(cur && next[0].date === today ? 'Today and Next' : 'Next Shifts') + list(next.map(line)) : ''}${past.length ? sec('Worked') + fold('worked', past.map(line)) : ''}`}
       ${wide('Paste Schedule', act('paste'))}
       ${wide('Change One Day', act('shiftNew'))}
       ${list([`<label class="row"><span class="row-in"><span class="row-t">Pay per hour</span><span class="num-wrap"><input class="num-in" inputmode="decimal" value="${fmt(rateZl(), 2)}" data-change="payRate" aria-label="Pay per hour"><i>zł</i></span></span></label>`])}
@@ -238,14 +239,18 @@ registerView('week', {
       cells.push(`<button class="cd ${inM ? '' : 'out'} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''}" aria-label="${longDay(d)}${what.length ? `, ${what.join(', ')}` : ''}"${act('calDay', { d })}><b>${+d.slice(8)}</b><span>${s ? `<i style="--c:${COL.indigo}"></i>` : ''}${g ? `<i style="--c:${COL.pink}"></i>` : ''}${t ? `<i style="--c:${COL.orange}"></i>` : ''}${e ? `<i style="--c:${COL.green}"></i>` : ''}</span></button>`);
     }
     const s = shiftOn(sel), sp = sel <= today ? daySpent(sel) : 0, dd = S.days[sel], tr = tripOnDay(sel), sh = workShifts(key), H = hrs(sh);
-    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trips') }), ...dateRows(sel), s && shiftRow(s), ...studyRows(sel).map((x) => x[1]), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...dueOn(sel).map(billRow), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
+    const rows = [tr && row({ t: esc(tr.name || 'Wyjazd'), sub: 'Trip', lead: tile('plane', '#32ADE6'), attrs: to('trip', { id: tr.id }) }), ...dateRows(sel), s && shiftRow(s), ...studyRows(sel).map((x) => x[1]), ...eventsOn(sel).map(eventRow), trained(dd) && row({ t: 'Gym', sub: dd.workouts?.length ? esc(dd.workouts[0].title) : '', v: dd.gymVisits?.[0]?.start ? `${dd.gymVisits[0].start}${dd.gymVisits[0].end ? ` – ${dd.gymVisits[0].end}` : ''}` : '', lead: tile('gym', COL.pink), attrs: to('workout', { date: sel }) }), ...dueOn(sel).map(billRow), ...tasksOn(sel).map((t) => taskRow(t, t.due < sel))].filter(Boolean);
     return `${head(MONTHS[S.calMonth.m], { over: String(S.calMonth.y), right: arrows('calMove') })}
       ${card(`<div class="cal"><div class="cal-w">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<span>${WD[i]}</span>`).join('')}</div><div class="cal-g">${cells.join('')}</div></div>`)}
       ${sec(dayName(sel), sp ? `<span class="sec-v">${zl(sp)} spent</span>` : '')}
       ${list([...rows, !rows.length && row({ t: `<span class="dim">${isOffDay(sel) ? 'Day off, nothing planned' : 'Nothing planned'}</span>` }), row({ t: 'Day Details', attrs: to('day', { date: sel }), cls: 'is-link' })])}
-      ${list([row({ t: 'Hours this month', v: H ? hFmt(H) : 'No schedule', lead: tile('work', COL.indigo), attrs: to('work') }), H && row({ t: 'Expected pay', v: zl(pay(H)), lead: tile('in', COL.green), attrs: to('work') })])}
-      ${list([row({ t: 'All tasks', v: `${openTasks().length}`, lead: tile('check', COL.orange), attrs: to('tasks') }), row({ t: 'Exams and deadlines', v: S.study.filter((x) => !x.done && x.date >= today).length || '', lead: tile('cap', COL.purple), attrs: to('study') }), row({ t: 'Dates', v: (S.dates || []).length || '', lead: tile('gift', '#AF52DE'), attrs: to('dates') }), row({ t: 'Focus', lead: tile('clock', COL.purple), attrs: to('focus') })])}
-      ${list([row({ t: 'Week Review', lead: tile('cal', COL.indigo), attrs: to('review') }), row({ t: 'Journal', lead: tile('book', COL.orange), attrs: to('journal') }), row({ t: 'Year, Day by Day', lead: tile('chart', COL.teal), attrs: to('yearmap', { y: Math.min(S.calMonth.y, +today.slice(0, 4)) }) }), key <= today.slice(0, 7) && row({ t: 'Month Recap', lead: tile('spark', COL.indigo), attrs: act('recap', { ym: key }), chev: true })])}`;
+      ${sec(`${MONTHS[S.calMonth.m]}, ${S.calMonth.y}`)}${list([
+        row({ t: 'Work', sub: H ? `Expected pay ${zr(pay(H))}` : 'No schedule yet', v: H ? hFmt(H) : '', vcls: 'ink', lead: tile('work', COL.indigo), attrs: to('work') }),
+        row({ t: 'Tasks', v: openTasks().length || '', lead: tile('check', COL.orange), attrs: to('tasks') }),
+        row({ t: 'Exams', v: S.study.filter((x) => !x.done && x.date >= today).length || '', lead: tile('cap', COL.purple), attrs: to('study') }),
+        row({ t: 'Dates', v: (S.dates || []).length || '', lead: tile('gift', '#AF52DE'), attrs: to('dates') }),
+      ])}
+      ${allRow('week')}`;
   },
 });
 

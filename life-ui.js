@@ -13,7 +13,7 @@ import { ahead } from './study.js';
 import { datesAhead, longState, ruleDone, weightTrend } from './life.js';
 import { permTest } from './stats.js';
 import { clock } from './train-ui.js';
-import { COL, tile, catTile, zr, zl, hm, to, act, big, hmBig, row, card, list, sec, link, note, pill, wide, empty, seg, bar, chart, onChange, svg } from './ui.js';
+import { COL, tile, catTile, zr, zl, hm, to, act, big, hmBig, row, card, list, fold, sec, link, note, pill, wide, empty, seg, bar, chart, onChange, svg } from './ui.js';
 
 const saveProfile = (up) => { S.profile = { ...S.profile, ...up }; renderNow(); return setDoc(userDoc('glowup_meta', 'profile'), up, { merge: true }).catch(handleDbError); };
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -111,7 +111,7 @@ registerPage('journal', {
   render() {
     const t = todayISO(), l = Object.values(S.days).filter((d) => d?.journal && d.date <= t).sort((a, b) => (a.date < b.date ? 1 : -1)), m = new Map(); if (!l.length) return empty('book', 'Nothing Written Yet', 'One sentence a day is enough. In a year you will be glad you have it.'); l.forEach((d) => { const k = d.date.slice(0, 7); m.set(k, [...(m.get(k) || []), d]); });
     const ago = [['A month ago', 30], ['Half a year ago', 182], ['A year ago', 365]].map(([n, k]) => [n, S.days[addDays(t, -k)]]).filter(([, d]) => d?.journal), one = (d, title) => row({ t: title || `${WDAYS[dowOf(d.date)]}, ${longDay(d.date)}`, sub: esc(d.journal), v: d.mood ? FACE[d.mood - 1] : '', attrs: to('day', { date: d.date }), cls: 'long' });
-    return `${list([row({ t: 'Days written', v: `${l.length}` }), row({ t: 'Mood and energy', attrs: to('mood') })])}${ago.length ? sec('Back Then') + list(ago.map(([n, d]) => one(d, n))) : ''}${[...m].slice(0, 12).map(([k, x]) => sec(`${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}`) + list(x.map((d) => one(d)))).join('')}`;
+    return `${list([row({ t: 'Days written', v: `${l.length}` }), row({ t: 'Mood and energy', attrs: to('mood') })])}${ago.length ? sec('Back Then') + list(ago.map(([n, d]) => one(d, n))) : ''}${[...m].slice(0, 12).map(([k, x]) => sec(`${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}`) + fold(`journal-${k}`, x.map((d) => one(d)))).join('')}`;
   },
 });
 

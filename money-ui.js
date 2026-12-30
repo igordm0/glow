@@ -1,14 +1,16 @@
 // ===== Glow – Pieniądze: ekrany (zakładka Money i wszystko, co się z niej otwiera) =====
-import { S, esc, pad, todayISO, isoDate, addDays, daysInMonth, moneyNum, parseAmount, MONTHS, MON, WDAYS, fmtDay, longDay, dayName, dayDiff, n1, fmt1, hFmt, hrs, workShifts, catById, rootId, rootCat, subsOf, isFixedCat, isTripCat, totals, registerView, registerPage, render, renderNow, setParams, openPage, back, onAction, setMonth, toast, handleDbError, userDoc, userCol, choose, ask, norm, cost, dayMonth, topPage } from './core.js';
+import { S, esc, pad, todayISO, isoDate, addDays, daysInMonth, moneyNum, parseAmount, MONTHS, MON, WDAYS, fmtDay, longDay, dayName, dayDiff, n1, fmt1, catById, rootId, rootCat, subsOf, isTripCat, totals, registerView, registerPage, render, renderNow, setParams, openPage, back, onAction, setMonth, toast, handleDbError, userDoc, userCol, choose, ask, norm, cost, dayMonth, topPage } from './core.js';
 import { setDoc, updateDoc, addDoc } from './fs.js';
 import { isPlannedCat } from './budget.js';
-import { isSalary, isSub } from './cash.js';
+import { isSalary, isSub, lowPoint } from './cash.js';
+import { allRow } from './screens.js';
+import { tripLine, tripSoon } from './trip-ui.js';
 import * as M from './money.js';
 import { COL, tile, catTile, catColor, recTile, goalTile, mr, zl, zr, signedZl, pct1, tone, to, act, big, row, card, list, sec, link, note, pill, wide, empty, seg, bar, stats, head, monthPick, chart, onChange, svg, CHEV } from './ui.js';
 
-import { cashAlert, nextLimitsRow, owedOpen, priceRows, staleBanks } from './cash-ui.js';
-import { asideNow, oddNow, splitCard } from './flow-ui.js';
-import { FIX_C, FIX_H, GROUPS, splitBar, limitTile, envRing, NEC, toRate, worthCard, mainYear, yearData, recYear } from './budget-ui.js';
+import { cashAlert, nextLimitsRow, priceRows, staleBanks } from './cash-ui.js';
+import { splitCard } from './flow-ui.js';
+import { FIX_C, FIX_H, GROUPS, splitBar, envRing, NEC, worthCard, mainYear, spanData, recYear } from './budget-ui.js';
 
 const { merchantKey, prettyName, recMonthly, isIncome, assetValue } = M;
 const sum = (l) => l.reduce((a, t) => a + cost(t), 0);
@@ -66,52 +68,41 @@ function outside(b) {
   });
   return bySum(m);
 }
+/** Jedna lista na wszystko, co wydane: suma prawej kolumny to dokładnie „Spent” na górze. Limity z kółkiem, reszta z ikoną. */
+function whereRows(b) {
+  const box = (x) => `<span class="lead38">${x}</span>`, trips = (t) => /^wyjazd$/i.test(t);
+  const lim = b.env.map((e) => ({ v: e.spent, keep: true, html: row({ t: esc(e.name), sub: e.over ? `<span class="is-warn">${zr(e.over)} over the limit</span>` : `${zr(e.left)} left of ${mr(e.limit)}`, v: zr(e.spent), vcls: 'ink', lead: box(envRing(e, b, 38, 4.5)), attrs: to('category', { id: e.id }) }) }));
+  const rest = outside(b).map((x) => ({ v: x.sum, html: row({ t: esc(x.name), sub: x.trip || trips(x.name) ? 'Tickets, stays, on the way' : x.planned ? 'Planned, not in your limits' : 'No limit', v: zr(x.sum), vcls: 'ink', lead: box(catTile(x.id)), attrs: x.trip ? to('trips') : to('category', { id: x.id }) }) }));
+  return [...lim.filter((x) => x.v || x.keep), ...rest].map((x) => x.html);
+}
 registerView('money', {
   render() {
     const b = M.budgetFor(mKey());
     if (!b) return `${head('Money', { right: monthControl() })}<div class="skel"></div><div class="skel"></div>`;
-    const cur = b.cur, { exp, inc, bal } = totals(S.tx), G = GROUPS.map(([k, t, c]) => ({ k, t, c, v: b.buckets[k].sum })).filter((g) => g.v > 0);
-    const out = outside(b), recent = S.tx.filter((t) => !isXfer(t)).slice(0, 4), live = withCurrentMonth(M.liveAccounts), iv = M.investNow(), fx = M.fixedNow(mKey());
-    const rv = reviewList().length, sb = staleBanks(), ca = cashAlert(), goals = S.goals.filter((g) => g.target), y = mainYear(), yd = yearData(y), nr = toRate().length, asd = cur ? asideNow() : null, odd = cur ? oddNow() : [], owe = owedOpen().reduce((a, o) => a + (o.dir === 'in' ? o.amount : -o.amount), 0);
+    const cur = b.cur, { exp, inc, bal } = totals(S.tx), recent = S.tx.filter((t) => !isXfer(t)).slice(0, 3), fx = M.fixedNow(mKey()), due = fx.items.filter((x) => !x.paid), rv = reviewList().length, rows = whereRows(b), two = (l) => `<div class="two is-btns">${l.map(([k, v, warn, attrs]) => `<button${attrs}><span>${k}<b class="${warn ? 'is-warn' : ''}">${v}</b></span></button>`).join('')}</div>`;
+    const live = withCurrentMonth(M.liveAccounts), hasAcc = S.assets.some((a) => a.kind === 'account' && a.value != null), free = hasAcc ? M.freeCash(live.total - live.due) : null, iv = M.investNow(), sb = staleBanks(), ca = cur ? cashAlert() : null, low = cur && hasAcc && S.all ? lowPoint(M.cashNowPlan().limits.slice(0, 13)) : null, sp = cur && S.all ? spanData(mainYear()) : null, trip = cur ? tripSoon() : null;
     return `${head('Money', { right: monthControl() })}
-      ${card(`<button class="hero-btn"${to('month')}><span>${big(mr(exp), 'zł', 'x34')}<small>Spent${cur ? ' this month' : `, ${monthName(mKey())}`}${cur && fx.due ? `, ${zr(fx.due)} more almost spent` : ''}</small></span>${CHEV}</button>
-        ${G.length ? `<div class="pad-x">${splitBar(cur && fx.due ? [...G, { v: fx.due, c: FIX_H }] : G, 'fat')}</div><div class="groups">${G.map((g) => `<button${to('group', { k: g.k })}><span><i style="--c:${g.c}"></i>${g.t}</span><b>${mr(g.v)} zł</b></button>`).join('')}${cur && fx.due ? `<button${to('subscriptions')}><span><i style="--c:${FIX_H}"></i>Almost spent</span><b>${mr(fx.due)} zł</b></button>` : ''}</div>` : '<p class="ch-empty">No payments yet</p>'}
-        <button class="two"${to('month')}><span>Income<b class="is-in">${inc ? '+' : ''}${mr(inc)} zł</b></span><span>${bal >= 0 ? 'Left over' : 'Over income'}<b class="${bal < 0 ? 'is-warn' : ''}">${mr(Math.abs(bal))} zł</b></span></button>`)}
+      ${card(`<button class="hero-btn"${to('month')}><span>${big(mr(exp), 'zł', 'x44')}<small>Spent${cur ? ' this month' : `, ${monthName(mKey())}`}</small></span>${CHEV}</button>
+        ${cur ? two([b.env.length ? ['Left in your limits', `${mr(b.left)} zł`, !b.left, to('budget')] : ['No limits yet', 'Set', false, to('limits')], free ? [free.t, `${mr(free.v)} zł`, free.v < 0, to('accounts')] : ['Income', `${mr(inc)} zł`, false, to('payments', { type: 'income' })]]) : two([['Income', `${mr(inc)} zł`, false, to('payments', { type: 'income' })], [bal >= 0 ? 'Left over' : 'Over income', `${mr(Math.abs(bal))} zł`, bal < 0, to('month')]])}`)}
       ${list([
-        rv && row({ t: `${n1(rv, 'payment')} to review`, lead: tile('alert', COL.orange), attrs: to('review') }),
-        cur && !S.assets.some((a) => a.kind === 'account') && row({ t: 'Import your first statement', lead: tile('down', COL.green), attrs: to('statements') }),
-        cur && sb.length && row({ t: `Statement needed: ${sb.map((a) => esc(a.name)).join(', ')}`, sub: `The oldest is from ${longDay(sb[0].asOf)}`, lead: tile('down', COL.green), attrs: to('sources') }),
+        rv && row({ t: `${n1(rv, 'payment')} to check`, lead: tile('alert', COL.orange), attrs: to('review') }),
+        cur && !hasAcc && row({ t: 'Import your first statement', lead: tile('down', COL.green), attrs: to('statements') }),
+        cur && sb.length && row({ t: sb.length === 1 ? `${esc(sb[0].name)}: add a statement` : 'Add new bank statements', sub: `${sb.length === 1 ? 'The last one is' : 'The oldest is'} from ${longDay(sb[0].asOf)}`, lead: tile('down', COL.green), attrs: to('sources') }),
       ])}
-      ${sec('Limits', link('Edit', to('limits')))}
-      ${b.env.length ? `<button class="card left"${to(cur ? 'budget' : 'limits')}><span><small>${cur ? `Left until ${dayMonth(b.dim, S.month.m)}` : `Limits, ${monthName(mKey())}`}</small>${big(mr(cur ? b.left : b.spent), cur ? 'zł' : `of ${mr(b.limit)} zł`)}</span>${cur ? `<span class="left-d"><small>${b.leftToday < 0 ? 'Over today' : 'For today'}</small><b class="${b.leftToday < 0 ? 'is-warn' : ''}">${mr(Math.abs(b.leftToday))} zł</b></span>` : ''}${CHEV}</button><div class="grid2">${b.env.map((e) => limitTile(e, b)).join('')}</div>`
-        : list([row({ t: 'Set your first limit', sub: 'And see how much you can spend each day', lead: tile('plan', COL.indigo), attrs: to('limits') })])}
-      ${b.env.length && cur ? note('The small mark on each ring shows how much of the month has passed.') : ''}
-      ${fx.n && cur ? sec('Fixed Payments', link('Show All', to('subscriptions'))) + list(FIXK.filter(([k]) => fx.by[k].n).map(([k, t, , ic, c]) => { const g = fx.by[k]; return row({ t, sub: g.done === g.n ? 'All paid' : `${g.done} of ${g.n} paid`, v: g.due ? zr(g.due) : zr(g.paid), vsub: g.due ? 'to pay' : '', vcls: g.due ? 'ink' : '', lead: tile(ic, c), attrs: to('subscriptions') }); })) : ''}
-      ${out.length ? sec('Outside Limits') + list(out.map((x) => row({ t: esc(x.name), sub: x.planned ? 'Fixed' : x.trip ? 'Trip' : 'No limit', v: zr(x.sum), lead: catTile(x.id), attrs: to('category', { id: x.id }) }))) : ''}
+      ${sec('Where It Went', link('Limits', to('limits')))}
+      ${rows.length ? list(rows) : list([row({ t: 'Set your first limit', sub: 'And see how much you can spend', lead: tile('plan', COL.indigo), attrs: to('limits') })])}
+      ${cur && due.length ? list([row({ t: 'Still to pay', sub: due.slice(0, 3).map((x) => esc(x.name.replace(/\s*[(–:].*$/, ''))).join(', ') + (due.length > 3 ? ` and ${due.length - 3} more` : ''), v: zr(fx.due), vcls: 'ink', lead: `<span class="lead38">${tile('lock', COL.gray)}</span>`, attrs: to('subscriptions') })]) : ''}
       ${recent.length ? sec('Latest Payments', link('Show All', to('payments'))) + list(recent.map((t) => payRow(t))) : ''}
-      ${sec('Decide')}
-      ${list([
-        row({ t: 'Cash Ahead', v: ca ? `<span class="is-warn">${zr(ca.usual.v)}</span>` : 'Above zero', vsub: ca ? `in ${MONTHS[+ca.usual.m.slice(5) - 1].toLowerCase()}` : 'all year', lead: tile('trend', COL.blue), attrs: to('forecast') }),
+      ${cur ? sec('What’s Next') + list([
+        trip && row({ t: esc(trip.name || 'Wyjazd'), sub: tripLine(trip), lead: tile('plane', '#32ADE6'), attrs: to('trip', { id: trip.id }) }),
+        low && row({ t: 'Cash Ahead', sub: ca ? 'Below zero at your usual pace' : `Lowest point: ${monthYear(low.m).toLowerCase()}`, v: zr(ca ? ca.usual.v : low.v), vcls: ca ? 'is-warn' : 'ink', lead: tile('trend', COL.blue), attrs: to('forecast') }),
+        sp && row({ t: sp.k === 'h1' ? 'First 6 Months' : `Saved in ${sp.y}`, sub: sp.started ? `Goal ${zr(sp.target)}` : `Starts 1 stycznia, goal ${zr(sp.target)}`, v: sp.started ? zr(sp.saved) : '', vcls: sp.saved < 0 ? 'is-warn' : 'ink', lead: tile('target', COL.green), attrs: to('year') }),
         row({ t: 'Can I Buy It?', lead: tile('bag', COL.pink), attrs: act('buyNew'), chev: true }),
-        row({ t: 'Put Aside', v: asd ? zr(asd.v) : '', vsub: asd ? 'safe today' : '', lead: tile('in', COL.green), attrs: to('aside') }),
-        cur && odd.length && row({ t: 'Worth a Look', v: String(odd.length), lead: tile('alert', '#F08C00'), attrs: to('odd') }),
-        row({ t: 'Car', sub: 'What it costs and when you can afford it', lead: tile('car', COL.blue), attrs: to('car') }),
-        S.wishes.length && row({ t: 'Waiting List', v: `${S.wishes.filter((w) => w.status === 'wait').length || ''}`, lead: tile('clock', '#F08C00'), attrs: to('wishes') }),
-        row({ t: 'Rate Payments', v: nr ? `${nr}` : 'All done', lead: tile('star', '#F0AD00'), attrs: to('rateall') }),
-        row({ t: String(y), v: yd.started ? `${zr(yd.saved)} saved` : `Goal ${zr(yd.target)}`, lead: tile('target', COL.green), attrs: to('year') }),
-        row({ t: 'Calculators', sub: 'Investing, flat', lead: tile('chart', COL.indigo), attrs: to('calc', { k: 'grow' }) }),
-      ])}
-      ${sec('More')}
-      ${list([
-        row({ t: 'Accounts', v: zr(live.total), lead: tile('bank', COL.gray), attrs: to('accounts') }),
-        row({ t: 'Investments', v: iv ? zr(iv) : '', lead: tile('trend', COL.blue), attrs: to('investments') }),
-        row({ t: 'Goals', v: goals.length ? `${goals.length}` : '', lead: tile('flag', COL.orange), attrs: to('goals') }),
-        row({ t: 'Money Owed', v: owe ? zr(owe) : '', lead: tile('people', '#F08C00'), attrs: to('owed') }),
-        row({ t: 'Plan', lead: tile('plan', COL.indigo), attrs: to('plan') }),
-        row({ t: 'Cash Flow', lead: tile('swap', COL.green), attrs: to('flow') }),
-        row({ t: 'No-Spend Days', lead: tile('cal', COL.green), attrs: to('quiet') }),
-        row({ t: 'Reports', lead: tile('chart', COL.green), attrs: to('reports') }),
-      ])}`;
+      ]) + sec('What You Have') + list([
+        row({ t: 'Accounts', v: zr(live.total), vcls: 'ink', lead: tile('bank', COL.gray), attrs: to('accounts') }),
+        iv && row({ t: 'Investments', v: zr(iv), vcls: 'ink', lead: tile('trend', COL.blue), attrs: to('investments') }),
+      ]) : ''}
+      ${allRow('money')}`;
   },
 });
 
@@ -132,16 +123,18 @@ registerPage('month', {
     const prev = totals(cur ? S.prevTx.filter((t) => +t.date.slice(8, 10) <= n.getDate()) : S.prevTx).exp;
     const tr = (S.trend || []), pts = tr.map((d) => ({ v: d.exp, l: MON[d.m][0], full: `${MONTHS[d.m]} ${d.y}`, s: d.inc ? `Income ${zr(d.inc)}` : '', on: d.key === mKey(), go: goMonth(d.key) }));
     const withExp = tr.filter((d) => d.exp && d.key !== M.ym(n)), avg = withExp.length ? withExp.reduce((a, d) => a + d.exp, 0) / withExp.length : 0;
-    const incs = S.tx.filter((t) => t.type === 'income');
+    const incs = S.tx.filter((t) => t.type === 'income' && !S.refunds.of.has(t.id)), refs = S.tx.filter((t) => t.type === 'income' && S.refunds.of.has(t.id));
     const top = S.tx.filter((t) => t.type === 'expense').sort((a, b) => cost(b) - cost(a)).slice(0, 3);
+    const bm = M.budgetFor(mKey()), G = bm ? GROUPS.map(([k, t, c]) => ({ k, t, c, v: bm.buckets[k].sum })).filter((g) => g.v > 0) : [];
     return `${card(`<div class="pad">${chart({ pts, color: COL.green, h: 150, head: { l: `Spent, ${monthName(mKey())}`, big: big(mr(exp), 'zł', 'x34'), s: prev ? `${Math.abs(Math.round(((exp - prev) / prev) * 100))}% ${exp >= prev ? 'more' : 'less'} than the month before${cur ? ' by this day' : ''}` : '' }, big: (v) => big(mr(v), 'zł', 'x34'), goal: avg || null })}</div>`)}
       ${note(avg ? `The dashed line is your monthly average, ${zr(avg)}.` : '')}
       ${list([
-        row({ t: 'Income', v: `+${zl(inc)}`, vcls: 'is-in', attrs: to('payments', { type: 'income' }) }), row({ t: 'Spent', v: zl(exp), attrs: to('payments', { type: 'expense' }) }), row({ t: bal >= 0 ? 'Left over' : 'Over income', v: signedZl(bal), vcls: tone(bal) }), row({ t: 'Average per day', v: zl(Math.round(exp / days)) }),
+        row({ t: 'Payments', v: String(S.tx.filter((t) => t.type === 'expense').length), attrs: to('payments', { type: 'expense' }) }), inc > 0 && row({ t: 'Income', v: `+${zl(inc)}`, vcls: 'is-in', attrs: to('payments', { type: 'income' }) }), bal !== 0 && row({ t: bal > 0 ? 'Left over' : 'Over income', v: signedZl(bal), vcls: tone(bal) }), exp > 0 && row({ t: 'Average per day', v: zl(Math.round(exp / days)) }),
       ])}
+      ${G.length ? card(`<div class="pad-x">${splitBar(G, 'fat')}</div><div class="groups">${G.map((g) => `<button${to('group', { k: g.k })}><span><i style="--c:${g.c}"></i>${g.t}</span><b>${mr(g.v)} zł</b></button>`).join('')}</div>`) : ''}
       ${exp ? sec('Week by Week') + card(`<div class="pad">${chart({ pts: weekPts(), color: COL.green, axis: false, h: 110, values: mr, big: (v) => big(mr(v), 'zł') })}</div>`) : ''}
       ${worthCard(S.tx.filter((t) => t.type === 'expense' && M.kindOf(t) !== 'planned'), 'Was it worth it?')}
-      ${incs.length ? sec('Income') + list(incs.map((t) => payRow(t, 'date'))) : ''}
+      ${incs.length || refs.length ? sec('Income') + list([...incs.map((t) => payRow(t, 'date')), refs.length && row({ t: 'Refunds', sub: `${n1(refs.length, 'payment')}, already taken off what you spent`, v: zl(refs.reduce((a, t) => a + t.amount, 0)), lead: tile('swap', COL.indigo), attrs: to('payments', { type: 'income' }) })]) : ''}
       ${top.length ? sec('Largest Payments') + list(top.map((t) => payRow(t, 'date'))) : ''}
       ${list([row({ t: 'Month Recap', lead: tile('spark', COL.indigo), attrs: act('recap', { ym: mKey() }), chev: true })])}`;
   },
@@ -522,29 +515,7 @@ registerPage('goal', {
   },
 });
 
-// ---------- Plan ----------
-registerPage('plan', {
-  title: 'Plan',
-  render() {
-    if (!S.all) return '';
-    const { v, sim, base, plan, r1 } = planNumbers(), at = (k) => sim.rows[k - 1], gain = plan - base, now = M.cashNow();
-    const pts = [{ v: now, l: 'Today', full: 'Today' }, ...sim.rows.map((r) => ({ v: r.cashP, l: `${MON[+r.m.slice(5) - 1]} ${r.m.slice(0, 4)}`, full: monthYear(r.m), s: gain > 0 ? `As before: ${zr(r.cashB)}` : '' }))];
-    const limited = v.rows.filter((r) => !M.limitOff().has(r.id)), tot = limited.reduce((s, r) => s + (S.plan.targets?.[r.id] || r.avg), 0);
-    const once = S.recurring.filter((r) => !r.every && !isIncome(r) && (r.startsOn || '') >= M.ym(new Date()));
-    const cancel = (S.plan.cancel || []).filter((id) => S.recurring.some((r) => r.id === id)).length;
-    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Left over each month</span>${big(mr(plan), 'zł', `x34 ${plan < 0 ? 'is-warn' : ''}`)}<span class="ro-s">${gain > 0 ? `If you keep to your limits, ${zr(gain)} more than now` : 'With your current spending'}</span></div>
-        ${stats([6, 12, 24].map((k) => [`In ${k} months`, `${mr(at(k).cashP)} zł`, at(k).cashP < 0 ? 'is-warn' : '']))}</div>`)}
-      ${card(`<div class="pad">${chart({ type: 'line', color: COL.blue, h: 160, pts, tick: (v) => (Math.abs(v) >= 100000 ? `${fmt1(v / 100000)}k` : mr(v)), second: gain > 0 ? { pts: [now, ...sim.rows.map((r) => r.cashB)] } : null, head: { l: 'Cash in 2 years', big: big(mr(at(24).cashP), 'zł'), s: gain > 0 ? '<span class="lgd"><i></i>Your plan</span><span class="lgd is-2"><i></i>As before</span>' : '' }, big: (x) => big(mr(x), 'zł') })}</div>`)}
-      ${list([
-        row({ t: 'Limits', v: `${zr(tot)} / month`, lead: tile('plan', COL.indigo), attrs: to('limits') }),
-        row({ t: 'Fixed Payments', v: cancel ? `${cancel} switched off` : '', lead: tile('lock', COL.gray), attrs: to('subscriptions') }),
-        row({ t: 'Goals', lead: tile('flag', COL.orange), attrs: to('goals') }),
-        row({ t: 'Income', v: `${zr(r1.inc)} in ${MONTHS[+r1.m.slice(5) - 1].toLowerCase()}`, lead: tile('in', COL.green), attrs: to('income') }),
-        row({ t: 'One-Time Expenses', v: once.length ? zr(once.reduce((s, r) => s + r.amount, 0)) : '', lead: tile('bolt', COL.red), attrs: to('oneoffs') }),
-        row({ t: 'Cash Ahead', lead: tile('trend', COL.blue), attrs: to('forecast') }),
-      ])}`;
-  },
-});
+// ---------- Limity ----------
 const MAIN3 = ['Jedzenie', 'Przyjemności', 'Zdrowie'];
 registerPage('limits', {
   title: 'Limits',
@@ -556,6 +527,7 @@ registerPage('limits', {
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">All limits together</span>${big(mr(tot), 'zł', 'x34')}<span class="ro-s">${tot < avg ? `<span class="is-in">${zr(avg - tot)} less</span> than you usually spend` : 'About what you usually spend'}</span></div></div>`)}
       ${list(on.map((r) => { const own = S.plan.targets?.[r.id] || null; return `<label class="row">${catTile(r.id)}<span class="row-in"><span class="row-t">${esc(r.cat.name)}<small>Average ${zr(r.avg)}</small></span><span class="num-wrap ${own == null ? 'is-avg' : ''}"><input class="num-in" inputmode="decimal" value="${mr(own ?? r.avg)}" data-change="limit" data-id="${r.id}" aria-label="Limit for ${esc(r.cat.name)}"><i>zł</i></span></span></label>`; }))}
       ${nextLimitsRow()}
+      ${tot ? list([row({ t: 'Keep these limits', sub: 'Glow won’t propose new ones before that', v: S.plan.until >= M.ym(new Date()) ? `Until ${monthYear(S.plan.until).toLowerCase()}` : 'Not set', attrs: act('limitsUntil'), chev: true })]) : ''}
       ${S.plan.next?.month > M.ym(new Date()) ? '' : wide('Propose New Limits', to('newlimits'))}
       ${note('Clear the field to remove a limit. Gray amounts are your 6-month average. “Inne” also covers categories without a limit of their own.')}
       ${free.length ? sec('No Limit') + list(free.map((c) => row({ t: esc(c.name), lead: catTile(c.id), attrs: act('limitOn', { id: c.id }), after: `<span class="add-i">${svg('cross', 18, 2.4)}</span>` }))) : ''}`;
@@ -567,6 +539,7 @@ onChange('limit', (val, el) => {
   if (!val.trim()) { S.plan.off = [...new Set([...(S.plan.off || []), id])]; setLimit(id, null); toast(`${catById(id).name}: no limit`); return; }
   setLimit(id, parseAmount(val));
 });
+onAction('limitsUntil', async () => { const now = M.ym(new Date()), v = await choose({ title: 'Keep These Limits Until', items: [...Array.from({ length: 12 }, (_, i) => shiftMonth(now, i + 1)).map((m) => ({ label: monthYear(m), value: m, on: S.plan.until === m })), { label: 'No Date', value: '-' }] }); if (!v) return; S.plan = { ...S.plan, until: v === '-' ? null : v }; renderNow(); M.savePlan(); toast(v === '-' ? 'Off' : `Until the end of ${monthYear(v).toLowerCase()}`); });
 onAction('limitOn', ({ id }) => { S.plan.off = (S.plan.off || []).filter((x) => x !== id); setLimit(id, M.variableAverages().rows.find((r) => r.id === id)?.avg || 20000); });
 onAction('limitMenu', async () => {
   const x = await choose({ items: [{ label: 'Propose New Limits', value: 's' }, { label: 'New Category', value: 'n' }, { label: 'Clear the Whole Plan', value: 'r', danger: true }] });
@@ -619,28 +592,24 @@ registerPage('reports', {
     if (!per.months.length) return `${top0}${empty('chart', 'No Payments', 'Nothing in this period.')}`;
     const W = S.all.filter((t) => t.date >= per.from && t.date <= per.to), days = dayDiff(per.from, per.to) + 1, nM = per.byMonth ? Math.max(1, per.months.length) : Math.max(days / 30.44, 1 / 30.44);
     const exp = W.filter((t) => t.type === 'expense' && cost(t) > 0), inc = W.filter((t) => t.type === 'income' && cost(t) > 0), E = sum(exp), I = sum(inc), saved = I - E;
-    const fx = sum(exp.filter((t) => isFixedCat(t.categoryId))), tr = sum(exp.filter((t) => isTripCat(t.categoryId))), BIG = 100000;
+    const BIG = 100000;
     const cats = new Map(); exp.forEach((t) => { const id = rootId(t.categoryId), c = cats.get(id) || { id, sum: 0 }; c.sum += cost(t); cats.set(id, c); });
     const catL = bySum(cats);
     const months = per.months.map((m) => ({ m, e: sum(exp.filter((t) => t.date.startsWith(m))), i: sum(inc.filter((t) => t.date.startsWith(m))) }));
     const mer = new Map(); exp.forEach((t) => { const k = placeKey(t), g = mer.get(k) || { k, name: NICE[k] || placeName(t), sum: 0, n: 0 }; g.sum += cost(t); g.n++; mer.set(k, g); });
-    const places = bySum(mer).slice(0, 8), often = [...mer.values()].sort((a, b) => b.n - a.n).slice(0, 5), biggest = [...exp].sort((a, b) => cost(b) - cost(a)).slice(0, 5), small = exp.filter((t) => cost(t) < 3000);
+    const places = bySum(mer).slice(0, 6), biggest = [...exp].sort((a, b) => cost(b) - cost(a)).slice(0, 4), small = exp.filter((t) => cost(t) < 3000);
     const wd = [0, 0, 0, 0, 0, 0, 0]; exp.filter((t) => cost(t) <= BIG).forEach((t) => { wd[new Date(t.date + 'T12:00:00').getDay()] += cost(t); });
     const topWd = wd.indexOf(Math.max(...wd)), dear = [...months].sort((a, b) => b.e - a.e)[0], cheap = [...months].filter((x) => x.e).sort((a, b) => a.e - b.e)[0];
-    const rate = S.payRate || 3150, work = per.months.map((m) => ({ m, h: hrs(workShifts(m)) })).filter((x) => x.h > 0), wh = work.reduce((s, x) => s + x.h, 0);
     const incC = new Map(); inc.forEach((t) => { const c = incC.get(t.categoryId) || { id: t.categoryId, sum: 0 }; c.sum += cost(t); incC.set(t.categoryId, c); });
     return `${top0}
       ${card(`<div class="pad"><div class="ro"><span class="ro-l">${per.byMonth ? 'Spent per month' : `Spent in ${n1(days, 'day')}`}</span>${big(mr(per.byMonth ? E / nM : E), 'zł', 'x34')}<span class="ro-s">${fmtDay(per.from)} – ${fmtDay(per.to)}</span></div>
         ${stats([['Income', zr(I)], ['Spent', zr(E)], [saved >= 0 ? 'Saved' : 'Over income', zr(Math.abs(saved)), saved >= 0 ? 'is-in' : 'is-warn'], ['Saving rate', `${I ? Math.round((saved / I) * 100) : 0}%`]])}</div>`)}
       ${months.length > 1 ? card(`<div class="pad">${chart({ pts: months.map((x) => ({ v: x.e, l: MON[+x.m.slice(5) - 1][0], full: monthYear(x.m), s: `Income ${zr(x.i)}, <span class="${tone(x.i - x.e)}">${signedZl(x.i - x.e, true)}</span>`, on: true, go: { d: 'yearMonth', p: { m: x.m } } })), color: COL.green, h: 140, head: { l: 'Month by month', big: big(mr(E), 'zł'), s: 'Tap a month to open it' }, big: (v) => big(mr(v), 'zł') })}</div>`) : ''}
       ${sec('Categories')}${list(catL.map((c) => row({ t: esc(catById(c.id).name), sub: `${Math.max(1, Math.round((c.sum / E) * 100))}%${per.byMonth ? `, ${zr(c.sum / nM)} a month` : ''}`, v: zr(c.sum), lead: catTile(c.id), attrs: to('category', { id: c.id, per: 1 }) })))}
-      ${list([row({ t: 'Everyday', v: zr(E - fx - tr) }), row({ t: 'Fixed', v: zr(fx) }), tr && row({ t: 'Trips', v: zr(tr) }), row({ t: 'Without big purchases', sub: 'Over 1 000 zł each', v: `${zr(sum(exp.filter((t) => cost(t) <= BIG)) / nM)} / month` })])}
-      ${sec('Where It Goes')}${list(places.map((g) => row({ t: esc(g.name), sub: n1(g.n, 'payment'), v: zr(g.sum), attrs: to('merchant', { key: g.k, per: 1 }) })))}
-      ${sec('Most Often')}${list(often.map((g) => row({ t: esc(g.name), sub: `About ${zr(g.sum / g.n)} each`, v: `${g.n}×`, attrs: to('merchant', { key: g.k, per: 1 }) })))}
+      ${sec('Shops and Places')}${list(places.map((g) => row({ t: esc(g.name), sub: n1(g.n, 'payment'), v: zr(g.sum), attrs: to('merchant', { key: g.k, per: 1 }) })))}
       ${sec('Largest Payments')}${list(biggest.map((t) => payRow(t, 'date')))}
       ${incC.size ? sec('Income') + list(bySum(incC).map((c) => row({ t: esc(catById(c.id).name), sub: per.byMonth ? `${zr(c.sum / nM)} a month` : '', v: zr(c.sum), lead: catTile(c.id), attrs: to('category', { id: c.id, per: 1 }) }))) : ''}
-      ${work.length ? sec('Work') + list([row({ t: 'Hours', v: hFmt(wh) }), row({ t: 'Pay from the schedule', v: zr(wh * rate) }), I && row({ t: 'Share of income', v: `${Math.round(((wh * rate) / I) * 100)}%` })]) : ''}
-      ${sec('Good to Know')}${list([row({ t: 'Payments under 30 zł', sub: `${small.length} of them`, v: zr(sum(small)) }), row({ t: 'Most expensive day', sub: 'Without payments over 1 000 zł', v: WDAYS[topWd] }), months.length > 1 && row({ t: 'Most expensive month', sub: monthYear(dear.m), v: zr(dear.e), attrs: act('yearMonth', { m: dear.m }), chev: true }), months.length > 1 && cheap && row({ t: 'Cheapest month', sub: monthYear(cheap.m), v: zr(cheap.e), attrs: act('yearMonth', { m: cheap.m }), chev: true })])}
+      ${sec('Good to Know')}${list([row({ t: 'Without big purchases', sub: 'Leaves out anything over 1 000 zł', v: `${zr(sum(exp.filter((t) => cost(t) <= BIG)) / nM)} a month` }), row({ t: 'Payments under 30 zł', sub: `${small.length} of them`, v: zr(sum(small)) }), row({ t: 'Most expensive day', sub: 'Without payments over 1 000 zł', v: WDAYS[topWd] }), months.length > 1 && row({ t: 'Most expensive month', sub: monthYear(dear.m), v: zr(dear.e), attrs: act('yearMonth', { m: dear.m }), chev: true }), months.length > 1 && cheap && row({ t: 'Cheapest month', sub: monthYear(cheap.m), v: zr(cheap.e), attrs: act('yearMonth', { m: cheap.m }), chev: true })])}
       ${note('Transfers between your own accounts don’t count.')}`;
   },
 });
@@ -650,10 +619,16 @@ registerPage('categories', {
   title: 'Categories',
   right: () => pill('Add', act('newCat', { type: 'expense' })),
   render() {
-    const one = (c, sub) => row({ t: esc(c.name), v: c.fixed && !sub ? 'fixed' : '', lead: catTile(c.id, sub ? 'sm' : ''), attrs: act('editCat', { id: c.id }), chev: true, cls: sub ? 'is-sub' : '' });
-    const roots = (type) => S.cats.filter((c) => (c.type || 'expense') === type && !c.hidden && !c.parentId);
-    const hidden = S.cats.filter((c) => c.hidden);
-    return `${roots('expense').map((r) => list([one(r), ...subsOf(r.id).map((s) => one(s, true))])).join('')}${sec('Income', link('Add', act('newCat', { type: 'income' })))}${list(roots('income').map((c) => one(c)))}${hidden.length ? sec('Hidden') + list(hidden.map((c) => one(c))) : ''}`;
+    const roots = (type) => S.cats.filter((c) => (c.type || 'expense') === type && !c.hidden && !c.parentId), hidden = S.cats.filter((c) => c.hidden);
+    const one = (c) => { const l = subsOf(c.id); return row({ t: esc(c.name), sub: l.length ? `${l.slice(0, 2).map((x) => esc(x.name)).join(', ')}${l.length > 2 ? ` and ${l.length - 2} more` : ''}` : '', lead: catTile(c.id), attrs: to('catgroup', { id: c.id }) }); };
+    return `${list(roots('expense').map(one))}${sec('Income', link('Add', act('newCat', { type: 'income' })))}${list(roots('income').map((c) => row({ t: esc(c.name), lead: catTile(c.id), attrs: act('editCat', { id: c.id }), chev: true })))}${hidden.length ? sec('Hidden') + list(hidden.map((c) => row({ t: esc(c.name), lead: catTile(c.id), attrs: act('editCat', { id: c.id }), chev: true }))) : ''}`;
+  },
+});
+registerPage('catgroup', {
+  title: ({ id }) => esc(catById(id).name), right: ({ id }) => pill('Edit', act('editCat', { id })),
+  render({ id }) {
+    const c = catById(id), l = subsOf(id); if (c.none) return missing();
+    return `${l.length ? list(l.map((s) => row({ t: esc(s.name), lead: catTile(s.id), attrs: act('editCat', { id: s.id }), chev: true }))) : card('<p class="ch-empty">No smaller categories inside</p>')}${list([row({ t: 'See the spending', attrs: to('category', { id }), cls: 'is-link' })])}`;
   },
 });
 registerPage('statements', {

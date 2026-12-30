@@ -1,17 +1,18 @@
 // ===== Glow – Summary: najważniejsze liczby dnia, każda karta otwiera szczegóły =====
 import {
   S, esc, todayISO, addDays, dowOf, WDAYS, WD, MONTHS, fmtDay, n1, fmt1, registerView, onAction, initials, bodyGoals, shiftOn, isOffDay, workShifts,
-  tripOn, dayDiff, cost, longDay, dayMonth, renderNow, startDate, catById,
+  longDay, dayMonth, renderNow, startDate, catById,
 } from './core.js';
 import { openTasks, tasksForDay, shiftStatus, shiftShort } from './week.js';
 import * as M from './money.js';
-import { envRing, fixRing, budgetToday, wishesReady, yearData } from './budget-ui.js';
+import { envRing, fixRing, budgetToday, wishesReady, spanData } from './budget-ui.js';
 import { cashAlert, limitsDue, owedMatch, owedOpen, priceChanges, staleBanks } from './cash-ui.js';
 import { dayClosed, dayStreak, closeDate, habits, habitRow } from './daily.js';
 import { newsUnseen, NEWS } from './search.js';
 import { studyAlert } from './study-ui.js';
 import { dateAlert } from './dates-ui.js';
 import { skinAlert, skinRow } from './skin-ui.js';
+import { tripLine, tripSoon } from './trip-ui.js';
 import { focusNow, readyList, reviewDue } from './life-ui.js';
 import { asideNow, oddNow, paidLately } from './flow-ui.js';
 import { clock, training } from './train-ui.js';
@@ -20,7 +21,6 @@ import { openSummary, pendingSummary, pendingYear } from './insights.js';
 import { weightInfo, gymDays, lastSleep } from './body.js';
 import { COL, tile, mr, zr, zl, signedZl, tone, to, act, big, hmBig, row, list, card, sec, bar, hcard, head, spark, svg as icon, CHEV as CHEVs } from './ui.js';
 
-const sum = (l) => l.reduce((s, t) => s + cost(t), 0);
 export const worthPoints = () => (S.networth || []).filter((h) => h.total).map((h) => ({ date: h.date, v: h.total }));
 
 /** Najwyżej cztery sprawy naraz, najważniejsze pierwsze; reszta po stuknięciu. */
@@ -33,7 +33,7 @@ registerView('today', {
     const b = budgetToday(), shift = shiftOn(today), next = workShifts().find((s) => s.date > today);
     const due = tasksForDay(today), late = openTasks().filter((t) => t.due && t.due < today).length;
     const sl = lastSleep(), w = weightInfo(), g = gymDays(), goal = bodyGoals().perWeek;
-    const trip = tripOn(today), soon = !trip && S.trips.find((x) => x.from > today && dayDiff(today, x.from) <= 7 && !x.cancelled), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges(), st = studyAlert(), dt = dateAlert(), tr0 = training(), fo = focusNow(), rl = readyList(), rlN = rl ? rl.filter((x) => !x[0]).length : 0, pay = paidLately(), asd = pay ? asideNow() : null, odd = oddNow(), sk = skinRow(), ska = skinAlert(), skOn = sk.includes('is-on');
+    const trip = tripSoon(), rv = reviewCount(), ps = pendingSummary(), py = pendingYear(), ca = cashAlert(), lm = limitsDue(), sb = staleBanks(), hb = habits(), paidBack = owedOpen().find(owedMatch), pc = priceChanges(), st = studyAlert(), dt = dateAlert(), tr0 = training(), fo = focusNow(), rl = readyList(), rlN = rl ? rl.filter((x) => !x[0]).length : 0, pay = paidLately(), asd = pay ? asideNow() : null, odd = oddNow(), sk = skinRow(), ska = skinAlert(), skOn = sk.includes('is-on');
     const W = worthPoints(), wl = W[W.length - 1], wk = wl && [...W].reverse().find((x) => x.date <= addDays(wl.date, -7)), wd = wk ? worthNow() - wk.v : null, worth = S.assets.length ? worthNow() : 0;
     const f = S.all ? M.fixedNow() : { n: 0 }, cash = S.all && S.assets.some((a) => a.kind === 'account' && a.value != null) ? M.liveAccounts(false) : null;
     const free = cash ? M.freeCash(cash.total - f.due) : null;
@@ -49,7 +49,7 @@ budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="
       sen: () => hcard({ t: 'Sleep', ic: 'moon', tc: 'sleep', chev: false, attrs: to('sleep'), val: sl ? hmBig(sl.h) : big('—'), sub: sl ? (sl.today ? (sl.start ? `${sl.start} – ${sl.end}` : 'Last night') : `Last: ${fmtDay(sl.date)}`) : 'No data yet' }),
       waga: () => hcard({ t: 'Weight', ic: 'scale', tc: 'weight', chev: false, attrs: to('weight'), val: w ? big(fmt1(w.kg), 'kg') : big('—'), sub: w ? (w.week != null ? `${w.week > 0 ? '+' : w.week < 0 ? '−' : ''}${fmt1(Math.abs(w.week))} kg this week` : fmtDay(w.date)) : 'No data yet' }),
       silownia: () => `<button class="card hc hc-row w2"${to('gym')}><span><span class="hc-h" style="--t:var(--t-gym)">${icon('gym')}<span>Gym</span></span>${big(g.done, `of ${goal}`)}</span><span class="wkdots">${g.days.map((x) => `<span class="${x.on ? 'on' : ''} ${x.today ? 'now' : ''}"><i></i>${x.l}</span>`).join('')}</span></button>`,
-      rok: () => { const y = yearData(new Date().getFullYear()); return `<button class="card hc w2"${to('year', { y: y.y })}><span class="hc-h" style="--t:var(--t-money)">${icon('target')}<span>${y.y}</span>${CHEVs}</span><span class="hc-num">${big(mr(y.saved), `zł of ${mr(y.target)}`)}</span>${bar(y.target ? y.saved / y.target : 0, COL.green)}</button>`; },
+      rok: () => { const y = spanData(new Date().getFullYear()); return `<button class="card hc w2"${to('year', { y: y.y })}><span class="hc-h" style="--t:var(--t-money)">${icon('target')}<span>${y.k === 'h1' ? 'Saved, first 6 months' : `Saved in ${y.y}`}</span>${CHEVs}</span><span class="hc-num">${big(mr(y.saved), `zł of ${mr(y.target)}`)}</span>${bar(y.target ? y.saved / y.target : 0, COL.green)}</button>`; },
       majatek: () => (worth ? `<button class="card hc hc-row w2"${to('networth')}><span><span class="hc-h" style="--t:var(--t-worth)">${icon('trend')}<span>Net Worth</span></span>${big(mr(worth), 'zł')}<small class="${wd == null ? '' : tone(wd)}">${wd == null ? 'Cash and investments' : `${signedZl(wd, true)} this week`}</small></span>${spark(inRange(W, 30).map((x) => x.v), COL.blue, 132, 56)}</button>` : ''),
     };
     // kolejność kart może zmienić bot (meta/ui → cards)
@@ -63,6 +63,7 @@ budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="
         evening && !hide.has('dziennik') && row({ t: closed ? 'Day Closed' : 'Close the Day', sub: closed ? (dayStreak() > 1 ? `${dayStreak()} days in a row` : 'See you tomorrow') : 'Mood, journal and a look at tomorrow', lead: tile(closed ? 'tick' : 'moon', closed ? COL.green : COL.indigo), attrs: to('close') }),
         st && row({ ...st, lead: tile('cap', COL.purple), attrs: to('study') }),
         dt && row({ t: esc(dt.name), sub: `${dt.kind === 'birthday' ? (dt.age ? `Turns ${dt.age}, ` : 'Birthday, ') : ''}${dt.days === 0 ? 'today' : dt.days === 1 ? 'tomorrow' : `in ${dt.days} days`}`, lead: tile('gift', '#AF52DE'), attrs: to('date', { id: dt.id }) }),
+        trip && row({ t: esc(trip.name || 'Wyjazd'), sub: tripLine(trip), lead: tile('plane', '#32ADE6'), attrs: to('trip', { id: trip.id }) }),
         ska && row({ t: ska.t, sub: ska.sub, lead: tile('drop', '#32ADE6'), attrs: to(ska.page, ska.args) }),
         asd?.v > 0 && row({ t: 'Your pay is in', sub: `You can put aside ${zr(asd.v)}`, lead: tile('in', COL.green), attrs: to('aside') }),
         rlN && row({ t: `Ready for ${startDate().slice(0, 4)}?`, sub: `${rl.length - rlN} of ${rl.length} done`, lead: tile('flag', COL.blue), attrs: to('ready') }),
@@ -72,10 +73,8 @@ budzet: () => card(`<button class="hc"${to('budget')}><span class="hc-h" style="
         reviewDue() && row({ t: 'Week Review', sub: 'Five minutes: money, body, next week', lead: tile('cal', COL.indigo), attrs: to('review') }),
         !rlN && lm && row({ t: `New limits: ${MONTHS[+lm.slice(5) - 1].toLowerCase()}`, sub: 'A proposal is ready', lead: tile('plan', COL.indigo), attrs: to('newlimits', { m: lm }) }),
         rv && row({ t: `${n1(rv, 'payment')} to review`, lead: tile('alert', COL.orange), attrs: to('review') }),
-        !rlN && sb.length && row({ t: sb.length === 1 ? `${esc(sb[0].name)}: add a statement` : `${sb.length} bank statements are old`, sub: `The oldest is from ${longDay(sb[0].asOf)}`, lead: tile('down', COL.green), attrs: to('sources') }),
+        !rlN && sb.length && row({ t: sb.length === 1 ? `${esc(sb[0].name)}: add a statement` : 'Add new bank statements', sub: `${sb.length === 1 ? 'The last one is' : 'The oldest is'} from ${longDay(sb[0].asOf)}`, lead: tile('down', COL.green), attrs: to('sources') }),
         odd[0] && odd[0].kind === 'cat' && row({ t: `${esc(catById(odd[0].id).name)}: more than usual`, sub: `${zr(odd[0].now)}, usually ${zr(odd[0].usual)} by now`, lead: tile('alert', '#F08C00'), attrs: to('odd') }),
-        trip && row({ t: esc(trip.name || 'Wyjazd'), sub: 'Payments go to Wyjazd', lead: tile('plane', '#32ADE6'), attrs: to('trips') }),
-        soon && row({ t: esc(soon.name || 'Wyjazd'), sub: `${fmtDay(soon.from)}${soon.to ? ` – ${fmtDay(soon.to)}` : ''}`, lead: tile('plane', '#32ADE6'), attrs: to('trips') }),
         paidBack && row({ t: `${esc(paidBack.who)} may have paid you back`, sub: zr(paidBack.amount), lead: tile('people', COL.green), attrs: to('owed') }),
         pc.length && row({ t: pc.length === 1 ? `${esc(pc[0].r.name)} has a new price` : `${pc.length} bills have a new price`, sub: pc.length === 1 ? `${zl(pc[0].now)} instead of ${zl(pc[0].was)}` : '', lead: tile('loop', COL.purple), attrs: to('subscriptions') }),
         ...wishesReady().slice(0, 2).map((w) => row({ t: `Still want it? ${esc(w.name)}`, sub: `${zr(w.price)}, waited 7 days`, lead: tile('clock', '#F08C00'), attrs: to('wishes') })),

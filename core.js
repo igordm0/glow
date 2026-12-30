@@ -3,7 +3,7 @@ import { DEMO, db, collection, doc, setDoc, addDoc, getDoc, getDocs, onSnapshot,
 import { matchRefunds, promotePlan } from './budget.js';
 import { TREE, INCOME_TREE, TREE_VERSION, TRIP, tripSubName, plain, guessPath, MIGRATE_V5 } from './cattree.js';
 
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.7.0';
 
 // ---------- Stan ----------
 const now = new Date();
@@ -271,7 +271,7 @@ window.addEventListener('popstate', (e) => {
   poppedByButton = false;
 });
 /** Zakładka albo dawna nazwa miejsca (używana też przez stare linki). */
-const PLACES = { history: 'payments', plan: 'plan', summary: 'reports', categories: 'categories', import: 'import', settings: 'settings' };
+const PLACES = { history: 'payments', plan: 'forecast', summary: 'reports', categories: 'categories', import: 'import', settings: 'settings' };
 export function go(tab, sub) {
   if (tab === 'more') { S.stack = []; scrollAt[0] = 0; openPage(PLACES[sub] || 'settings'); return; }
   if (!VIEWS[tab]) tab = 'today';

@@ -1,6 +1,6 @@
 // ===== Glow – Settings i ekrany pomocnicze =====
-import { S, $, esc, fmt, registerPage, onAction, userDoc, userCol, toast, handleDbError, APP_VERSION, DEMO, ask, startDate, isLive, todayISO, showSheet, hideSheets, fmtDay, longDay, n1, initials } from './core.js';
-import { setDoc, addDoc, updateDoc, deleteDoc, getDocs, query, where, writeBatch, db, serverTimestamp, signOutUser } from './fs.js';
+import { S, $, esc, fmt, registerPage, onAction, userDoc, userCol, toast, handleDbError, APP_VERSION, DEMO, ask, startDate, isLive, todayISO, showSheet, hideSheets, fmtDay, longDay, initials } from './core.js';
+import { setDoc, addDoc, deleteDoc, serverTimestamp, signOutUser } from './fs.js';
 import { COL, tile, to, act, row, list, card, sec, note, pill, wide, empty, onChange } from './ui.js';
 import { staleBanks } from './cash-ui.js';
 import { pushOn } from './push.js';
@@ -9,76 +9,33 @@ registerPage('settings', {
   title: 'Settings',
   render() {
     return `<div class="me"><span class="avatar big-av"><span>${initials()}</span></span><h2>${esc(S.user.displayName || 'You')}</h2><p>${esc(S.user.email || '')}</p></div>
-      ${list([
+      ${sec('Your Data')}${list([
+        row({ t: 'Data Sources', sub: 'What comes in by itself, and when it last did', v: staleBanks().length ? 'Check' : '', vcls: 'ink', lead: tile('cloud', COL.blue), attrs: to('sources') }),
+        row({ t: 'Bank Statements', lead: tile('down', COL.green), attrs: to('statements') }),
         row({ t: 'Categories', lead: tile('tag', COL.orange), attrs: to('categories') }),
         row({ t: 'Store Rules', v: Object.keys(S.rules || {}).length || '', lead: tile('bag', '#F08C00'), attrs: to('rules') }),
-        row({ t: 'Bank Statements', lead: tile('down', COL.green), attrs: to('statements') }),
-        row({ t: 'Data Sources', v: staleBanks().length ? 'Check' : 'Fresh', lead: tile('cloud', COL.blue), attrs: to('sources') }),
-        row({ t: 'Trips', v: S.trips.filter((t) => !t.cancelled && (t.to || '9999') >= todayISO()).length || '', lead: tile('plane', '#32ADE6'), attrs: to('trips') }),
-        row({ t: 'Notes for the Bot', lead: tile('book', COL.orange), attrs: to('context') }),
-      ])}
-      ${list([
-        `<label class="row">${tile('person', COL.gray)}<span class="row-in"><span class="row-t">Name</span><input class="text-in" value="${esc(S.ownName)}" data-change="ownName" placeholder="First and last name" aria-label="Your name"></span></label>`,
-        `<label class="row">${tile('work', COL.indigo)}<span class="row-in"><span class="row-t">Pay per hour</span><span class="num-wrap"><input class="num-in" inputmode="decimal" value="${fmt((S.payRate || 3150) / 100, 2)}" data-change="payRate" aria-label="Pay per hour"><i>zł</i></span></span></label>`,
-      ])}${note('Your name is used to recognise transfers between your own accounts.')}
-      ${list([
-        row({ t: 'Notifications', v: pushOn() ? 'On' : '', lead: tile('bell', COL.red), attrs: to('push') }),
-        row({ t: 'iPhone Widget', lead: tile('phone', COL.dark), attrs: to('widget') }),
-        row({ t: 'Apple Pay Shortcut', lead: tile('card', COL.dark), attrs: to('applepay') }),
-        row({ t: 'Send Statements From iPhone', lead: tile('down', COL.dark), attrs: to('stshort') }),
-        row({ t: 'Shortcuts and Links', lead: tile('bolt', COL.dark), attrs: to('keys') }),
         row({ t: 'Export', lead: tile('doc', COL.blue), attrs: to('export') }),
       ])}
-      ${list([`<label class="row">${tile('shield', COL.gray)}<span class="row-in"><span class="row-t">Hide amounts<small>For the bus or the office</small></span><input type="checkbox" class="switch" data-change="hide" ${S.hide ? 'checked' : ''}></span></label>`])}
-      ${list([row({ t: isLive() ? 'Counting since' : 'Counting starts', v: longDay(startDate()) }), row({ t: 'What’s New', v: `${APP_VERSION}${DEMO ? ' demo' : ''}`, attrs: to('news') })])}
+      ${sec('iPhone')}${list([
+        row({ t: 'Notifications', v: pushOn() ? 'On' : 'Off', lead: tile('bell', COL.red), attrs: to('push') }),
+        row({ t: 'Apple Pay', sub: 'Payments add themselves', lead: tile('card', COL.dark), attrs: to('applepay') }),
+        row({ t: 'Widget', lead: tile('phone', COL.dark), attrs: to('widget') }),
+        row({ t: 'Send Statements', lead: tile('down', COL.dark), attrs: to('stshort') }),
+        row({ t: 'Shortcuts and Links', lead: tile('bolt', COL.dark), attrs: to('keys') }),
+      ])}
+      ${sec('You')}${list([
+        `<label class="row">${tile('person', COL.gray)}<span class="row-in"><span class="row-t">Name</span><input class="text-in" value="${esc(S.ownName)}" data-change="ownName" placeholder="First and last name" aria-label="Your name"></span></label>`,
+        `<label class="row">${tile('work', COL.indigo)}<span class="row-in"><span class="row-t">Pay per hour</span><span class="num-wrap"><input class="num-in" inputmode="decimal" value="${fmt((S.payRate || 3150) / 100, 2)}" data-change="payRate" aria-label="Pay per hour"><i>zł</i></span></span></label>`,
+        row({ t: 'Notes for the Bot', lead: tile('book', COL.orange), attrs: to('context') }),
+        `<label class="row">${tile('shield', COL.gray)}<span class="row-in"><span class="row-t">Hide amounts<small>For the bus or the office</small></span><input type="checkbox" class="switch" data-change="hide" ${S.hide ? 'checked' : ''}></span></label>`,
+      ])}${note('Your name is used to recognise transfers between your own accounts.')}
+      ${sec('Glow')}${list([row({ t: isLive() ? 'Counting since' : 'Counting starts', v: longDay(startDate()) }), row({ t: 'What’s New', v: `${APP_VERSION}${DEMO ? ' demo' : ''}`, attrs: to('news') })])}
       ${wide(DEMO ? 'Leave Demo' : 'Sign Out', act('logout'), 'is-danger')}
       ${note('Your data from the bank, the bot and this app lives in one database that only you can see.')}`;
   },
 });
 onAction('logout', async () => { if (DEMO || await ask('Sign out of Glow?', 'Sign Out')) signOutUser(); });
 onChange('ownName', (v) => { S.ownName = v.trim(); setDoc(userDoc('meta', 'settings'), { ownName: S.ownName }, { merge: true }).then(() => toast('Saved')).catch(handleDbError); });
-
-// ---------- Wyjazdy ----------
-registerPage('trips', {
-  title: 'Trips',
-  right: () => pill('Add', act('newTrip')),
-  render() {
-    const t = todayISO(), l = S.trips.filter((x) => !x.cancelled), one = (x) => row({ t: esc(x.name || 'Wyjazd'), sub: `${fmtDay(x.from)} – ${x.to ? fmtDay(x.to) : 'open'}`, v: (() => { const s = (S.all || []).filter((q) => q.tripId === x.id).reduce((a, q) => a + q.amount, 0); return s ? `${fmt(s / 100, 2)} zł` : ''; })(), lead: tile('plane', '#32ADE6'), attrs: act('editTrip', { id: x.id }), chev: true });
-    const now = l.filter((x) => (x.to || '9999') >= t), past = l.filter((x) => (x.to || '9999') < t);
-    return l.length ? `${now.length ? list(now.map(one)) : ''}${past.length ? sec('Past') + list(past.map(one)) : ''}${note('Payments from these days go to Wyjazd and don’t touch your everyday limits.')}` : empty('plane', 'No Trips', 'Add one, or write to the bot: jadę do Krakowa 20–22.12');
-  },
-});
-let trip = null;
-function openTrip(t) {
-  trip = t || null;
-  $('#trip-name').value = t?.name || ''; $('#trip-from').value = t?.from || todayISO(); $('#trip-to').value = t?.to || '';
-  $('#trip-delete').classList.toggle('hidden', !t);
-  showSheet($('#trip-sheet'));
-}
-onAction('newTrip', () => openTrip(null));
-onAction('editTrip', ({ id }) => openTrip(S.trips.find((t) => t.id === id)));
-$('#trip-cancel').addEventListener('click', hideSheets);
-$('#trip-save').addEventListener('click', async () => {
-  const data = { name: $('#trip-name').value.trim() || 'Wyjazd', from: $('#trip-from').value || todayISO(), to: $('#trip-to').value || null };
-  if (data.to && data.to < data.from) { toast('The end date is before the start'); return; }
-  hideSheets();
-  try {
-    if (trip) await updateDoc(userDoc('trips', trip.id), data);
-    else await addDoc(userCol('trips'), { ...data, createdAt: serverTimestamp(), source: 'web' });
-    toast('Saved');
-  } catch (e) { handleDbError(e); }
-});
-$('#trip-delete').addEventListener('click', async () => {
-  const t = trip; if (!t || !await ask(`Delete “${t.name}”?`, 'Delete Trip', 'Payments go back to their old categories.')) return;
-  hideSheets();
-  try {
-    const snap = await getDocs(query(userCol('transactions'), where('tripId', '==', t.id))), b = writeBatch(db);
-    snap.docs.forEach((d) => { const x = d.data(); if (x.origCategoryId) b.update(d.ref, { categoryId: x.origCategoryId, origCategoryId: null, tripId: null }); });
-    b.update(userDoc('trips', t.id), { cancelled: true });
-    await b.commit();
-    toast(`Deleted, ${n1(snap.size, 'payment')} moved back`);
-  } catch (e) { handleDbError(e); }
-});
 
 // ---------- Kontekst dla bota ----------
 registerPage('context', {

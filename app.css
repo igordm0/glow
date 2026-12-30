@@ -509,3 +509,6 @@ kbd { font: 600 13px/18px var(--font); padding: 2px 8px; border-radius: 6px; bac
 .row > .mini-btn { align-self: center; } .row > .mini-btn:last-child { margin-right: 16px; } .row > .mini-btn + .mini-btn { margin-left: 8px; }
 .opt { font-style: normal; font-size: 13px; color: var(--label2); margin-left: 4px; }
 .task .row-t small { overflow-wrap: anywhere; }
+/* Money: jedna lista „Where It Went” */
+.lead38 { flex: none; align-self: center; display: grid; place-items: center; width: 38px; height: 38px; } .lead38 > .tile { width: 32px; height: 32px; border-radius: 9px; }
+.two.is-btns { padding: 4px 0 6px; } .two.is-btns > button { text-align: left; padding: 9px 0 10px; } .two.is-btns > button:active { opacity: .5; }

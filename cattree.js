@@ -7,7 +7,8 @@ export const TREE_VERSION = 5;
 export const TRIP = 'Wyjazd';
 
 // v5 – maksymalnie prosto: 3 grupy z limitami (Jedzenie, Przyjemności, Zdrowie) + to, co musi być osobno
-// (Transport, Dom i rachunki, Studia i nauka, Subskrypcje – stałe, Wyjazd – automatycznie, Inne).
+// (Transport – na co dzień, Dom i rachunki, Studia i nauka, Subskrypcje – stałe, Wyjazd – automatycznie, Inne).
+// Bilety dalekobieżne (Intercity, FlixBus, samolot) i noclegi to zawsze Wyjazd, też kupione przed wyjazdem.
 export const TREE = [
   { name: 'Jedzenie', emoji: '🍽️', color: '#34c759', limit: true, subs: [
     ['Zakupy spożywcze', '🛒', ['lidl', 'biedronka', 'carrefour', 'kaufland', 'auchan', 'netto', 'dino', 'stokrotka', 'aldi', 'intermarche', 'polomarket', 'mila', 'zabka', 'lewiatan', 'delikates', 'spolem', 'przepiorka', 'odido', 'abc ', 'groszek', 'freshmarket', 'piekarni', 'piekarz', 'warzywniak', 'rzeznik']],
@@ -29,7 +30,7 @@ export const TREE = [
   ] },
   { name: 'Transport', emoji: '🚗', color: '#007aff', subs: [
     ['Paliwo', '⛽', ['orlen', 'shell', 'circle k', 'moya', 'amic', ' bp ', 'lotos', 'stacja paliw']],
-    ['Komunikacja i taxi', '🚆', ['intercity', 'pkp', 'koleje', 'flixbus', 'jakdojade', 'mpk', 'ztm', 'polregio', 'skycash', 'koleo', 'bolt', 'uber', 'freenow', 'free now', 'itaxi']],
+    ['Komunikacja i taxi', '🚆', ['jakdojade', 'mpk', 'ztm', 'skycash', 'bolt', 'uber', 'freenow', 'free now', 'itaxi']],
     ['Auto i parking', '🔧', ['parking', 'autostrad', 'viatoll', 'e toll', 'mobilet', 'serwis', 'mechanik', 'wulkaniz', 'myjnia', 'autoczesci', 'inter cars']],
   ] },
   { name: 'Dom i rachunki', emoji: '🏠', color: '#30b0c7', subs: [
@@ -51,9 +52,9 @@ export const TREE = [
     ['Dostawy i premium', '⭐', ['uber one', 'glovo prime', 'amazon prime', 'allegro smart', 'wolt plus']],
   ] },
   { name: TRIP, emoji: '✈️', color: '#32ade6', subs: [
-    ['Nocleg', '🏨', ['booking', 'airbnb', 'hotel', 'hostel', 'apartament', 'nocleg']],
+    ['Nocleg', '🏨', ['booking', 'airbnb', 'hotel', 'hostel', 'apartament', 'nocleg', 'trivago', 'agoda']],
     ['Jedzenie na wyjeździe', '🍽️', []],
-    ['Transport na wyjeździe', '🚆', ['ryanair', 'wizz', 'lot ', 'flixbus']],
+    ['Transport na wyjeździe', '🚆', ['intercity', 'pkp', 'koleje', 'polregio', 'koleo', 'flixbus', 'regiojet', 'leo express', 'neobus', 'sindbad', 'blablacar', 'omio', 'ryanair', 'wizz', 'easyjet', 'lufthansa', 'esky', 'lot ']],
     ['Atrakcje', '🎟️', []],
     ['Zakupy na wyjeździe', '🛍️', []],
     ['Inne na wyjeździe', '📦', []],
@@ -130,4 +131,15 @@ export function idByPath(cats, path, type = 'expense') {
   if (!root) return null;
   if (!subName) return root.id;
   return cats.find((c) => c.parentId === root.id && plain(c.name) === plain(subName))?.id || root.id;
+}
+
+const dist = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5), tripEnd = (x) => x.to || '9999-12-31';
+/**
+ * Do którego wyjazdu należy płatność z kategorii „Wyjazd”: ta z jego dni, bilet albo nocleg kupiony do 60 dni wcześniej,
+ * zakupy na wyjazd do 3 dni przed i to, co zeszło do 3 dni po powrocie. sub – nazwa podkategorii, trips – [{ from, to }].
+ */
+export function pickTrip(date, sub, trips) {
+  const early = /nocleg|transport/i.test(sub || '') ? 60 : 3, on = trips.find((x) => x.from <= date && date <= tripEnd(x)); if (on) return on;
+  return trips.filter((x) => x.from > date && dist(date, x.from) <= early).sort((a, b) => (a.from < b.from ? -1 : 1))[0]
+    || trips.filter((x) => tripEnd(x) < date && dist(tripEnd(x), date) <= 3).sort((a, b) => (a.from < b.from ? 1 : -1))[0] || null;
 }

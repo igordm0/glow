@@ -4,7 +4,7 @@ import { setDoc, updateDoc } from './fs.js';
 import * as M from './money.js';
 import { planNumbers, payRow, withCurrentMonth, monthYear, txName, monthWindow, goMonth } from './money-ui.js';
 import { judge } from './budget.js';
-import { COL, tile, catTile, catColor, catIcon, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, note, pill, wide, empty, bar, chart, onChange, svg } from './ui.js';
+import { COL, tile, catTile, catColor, catIcon, recTile, mr, zl, zr, signedZl, tone, to, act, big, row, card, list, sec, note, pill, wide, empty, seg, bar, chart, onChange, svg } from './ui.js';
 
 const sum = (l) => l.reduce((a, t) => a + cost(t), 0);
 export const LARGE_C = '#F08C00';
@@ -23,9 +23,7 @@ export function ring({ ratio, color, over, pace = null, size = 60, w = 7, inner 
   const r = (size - w) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, ratio)), a = pace == null ? 0 : pace * 2 * Math.PI - Math.PI / 2, m = size / 2, x = (k) => (m + Math.cos(a) * k).toFixed(1), y = (k) => (m + Math.sin(a) * k).toFixed(1);
   return `<span class="lring" style="width:${size}px;height:${size}px;--c:${over ? COL.red : color}"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" aria-hidden="true"><circle class="lr-t ${dash ? 'is-dash' : ''}" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}"/>${p > 0 ? `<circle class="lr-f" cx="${m}" cy="${m}" r="${r}" stroke-width="${w}" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${m} ${m})"/>` : ''}${pace != null && !over ? `<path class="lr-p" d="M${x(r - w / 2 - 1.5)} ${y(r - w / 2 - 1.5)}L${x(r + w / 2 + 1.5)} ${y(r + w / 2 + 1.5)}"/>` : ''}</svg><span>${inner}</span></span>`;
 }
-const envRing = (e, b, size, w) => ring({ ratio: e.ratio, color: catColor(e.id), over: e.over > 0, pace: b.cur ? b.day / b.dim : null, size, w, inner: `<span style="color:${e.over ? 'var(--red)' : catColor(e.id)}">${svg(catIcon(e.id), size > 90 ? 34 : size < 55 ? 20 : 22, 2.2)}</span>` });
-/** Kafel limitu na ekranie Money. */
-export const limitTile = (e, b) => `<button class="card lim"${to('category', { id: e.id })}><span class="lim-h">${envRing(e, b, 58, 7)}<em class="${e.status === 'over' ? 'is-warn' : ''}">${Math.round(e.ratio * 100)}%</em></span><b>${esc(e.name)}</b><span class="lim-v ${e.over ? 'is-warn' : ''}">${mr(e.over || e.left)}<i>zł ${e.over ? 'over' : 'left'}</i></span><small>${mr(e.spent)} of ${mr(e.limit)}</small></button>`;
+const envRing = (e, b, size, w) => ring({ ratio: e.ratio, color: catColor(e.id), over: e.over > 0, pace: b.cur ? b.day / b.dim : null, size, w, inner: `<span style="color:${e.over ? 'var(--red)' : catColor(e.id)}">${svg(catIcon(e.id), size > 90 ? 34 : size < 45 ? 17 : size < 55 ? 20 : 22, 2.2)}</span>` });
 export { envRing };
 /** Stałe opłaty: kolor neutralny, bo tu się nie wybiera. Kreskowanie = jeszcze nie zeszło, ale prawie wydane. */
 export const FIX_C = '#8E8E93', FIX_H = 'repeating-linear-gradient(135deg, #8E8E93 0 2.5px, transparent 2.5px 5.5px)';
@@ -44,7 +42,7 @@ registerPage('budget', {
   render() {
     const b = budgetToday();
     if (!b) return S.all ? empty('plan', 'No Limits Yet', 'Set a limit for food or fun and you’ll see how much you can spend each day.') + wide('Set Limits', to('limits'), 'is-fill') : '<p class="ch-empty">Loading…</p>';
-    const over = b.leftToday < 0, today = todayISO(), spent = S.txCur.filter((t) => t.date === today && t.type === 'expense'), K = b.buckets;
+    const over = b.leftToday < 0, today = todayISO(), spent = S.txCur.filter((t) => t.date === today && t.type === 'expense');
     const pts = b.cum.map((v, i) => ({ v, l: `${i + 1} ${MON[+b.month.slice(5) - 1].toLowerCase()}`, go: { o: 'day', p: { date: `${b.month}-${String(i + 1).padStart(2, '0')}` } }, full: longDay(`${b.month}-${String(i + 1).padStart(2, '0')}`), s: b.byDay[i] ? `${zl(b.byDay[i])} that day` : 'Nothing that day' }));
     return `${card(`<div class="pad"><div class="ro"><span class="ro-l">Left until ${endDay(b)}</span>${big(mr(b.left), 'zł', 'x44')}</div>${bar(b.limit ? 1 - b.left / b.limit : 0, b.left ? COL.green : COL.red)}<p class="sub">of ${mr(b.limit)} zł in your limits</p></div>`)}
       ${list([row({ t: 'For today', sub: b.todaySpent ? `${zl(b.todaySpent)} spent of ${zl(b.perDay)}` : 'Nothing spent yet', v: over ? `${zl(-b.leftToday)} over` : zl(b.leftToday), vcls: over ? 'is-warn' : 'ink' }), b.tomorrow != null && row({ t: 'For tomorrow', v: zl(b.tomorrow) })])}
@@ -54,7 +52,6 @@ registerPage('budget', {
       ${note(`For today: what is left in each limit, split evenly over the days until ${endDay(b)}. Going over one limit doesn’t take money from the others.${b.suggested ? ' You have no limits yet, so your averages are used.' : ''}`)}
       ${sec(MONTHS[+b.month.slice(5) - 1])}
       ${card(`<div class="pad">${chart({ type: 'line', color: b.spent > b.limit ? COL.red : COL.blue, h: 170, pts, second: { pts: pts.map((_, i) => (b.limit * (i + 1)) / b.dim) }, zeroBase: true, head: { l: 'Spent from your limits', big: big(mr(b.spent), `of ${mr(b.limit)} zł`), s: '<span class="lgd"><i></i>You</span><span class="lgd is-2"><i></i>Even pace</span>' }, big: (v) => big(mr(v), 'zł') })}</div>`)}
-      ${K.planned.sum || K.trip.sum ? sec('Not in Your Limits') + list(GROUPS.filter(([k]) => (k === 'planned' || k === 'trip') && K[k].sum).map(([k, t, c, ic]) => row({ t, sub: n1(K[k].n, 'payment'), v: zr(K[k].sum), lead: tile(ic, c), attrs: to('group', { k }) }))) : ''}
       ${sec('Paid Today', spent.length ? `<span class="sec-v">${zl(sum(spent))}</span>` : '')}${spent.length ? list(spent.map((t) => payRow(t))) : card('<p class="ch-empty">Nothing yet</p>')}`;
   },
 });
@@ -185,25 +182,35 @@ export function yearData(y) {
   const forecast = saved + planned, own = S.plan.year?.[y], target = own || Math.max(0, Math.floor(forecast / 50000) * 50000);
   return { y, months, planOf, saved, forecast, target, own: !!own, moved, inc: done.reduce((s, x) => s + x.inc, 0), exp: done.reduce((s, x) => s + x.exp, 0), started: `${y}-01-01` <= today, over: `${y}-12-31` < today, other };
 }
+/** Rok albo jego pierwsza połowa (na nią jest osobny cel): { …yearData, k, to, label }. */
+export function spanData(y, k = null) {
+  const t = todayISO(), d = yearData(y); k = k || (t <= `${y}-06-30` ? 'h1' : 'y'); if (k !== 'h1') return { ...d, k, key: String(y), to: `${y}-12-31` };
+  const months = d.months.slice(0, 6), done = months.filter((x) => !x.future), add = (f) => done.reduce((s, x) => s + f(x), 0), saved = add((x) => x.saved), forecast = saved + months.filter((x) => x.future).reduce((s, x) => s + (d.planOf.get(x.m) || 0), 0), own = S.plan.year?.[`${y}h1`];
+  return { ...d, k, key: `${y}h1`, to: `${y}-06-30`, months, saved, forecast, target: own || Math.max(0, Math.floor(forecast / 50000) * 50000), own: !!own, inc: add((x) => x.inc), exp: add((x) => x.exp), over: `${y}-06-30` < t };
+}
 registerPage('year', {
   title: ({ y }) => String(y || mainYear()),
   right: ({ y }) => { const c = y || mainYear(); return `<span class="arrows"><button aria-label="Previous year"${act('yearMove', { y: c - 1 })}><svg width="11" height="19" viewBox="0 0 11 19"><path d="M9.500 1.500l-8 8 8 8"/></svg></button><button aria-label="Next year" ${c >= mainYear() ? 'disabled' : ''}${act('yearMove', { y: c + 1 })}><svg width="11" height="19" viewBox="0 0 11 19"><path d="M1.500 1.500l8 8-8 8"/></svg></button></span>`; },
-  render({ y: y0 }) {
+  render({ y: y0, k }) {
     if (!S.all) return '<p class="ch-empty">Loading…</p>';
-    const y = y0 || mainYear(), d = yearData(y), today = todayISO(), start = `${y}-01-01`, len = dayDiff(start, `${y}-12-31`) + 1, at = d.started ? Math.min(1, (dayDiff(start, today) + 1) / len) : 0;
+    const y = y0 || mainYear(), d = spanData(y, k), half = d.k === 'h1', today = todayISO(), start = `${y}-01-01`, len = dayDiff(start, d.to) + 1, at = d.started ? Math.min(1, (dayDiff(start, today) + 1) / len) : 0;
     let run = 0; const pts = [{ v: d.started ? 0 : null, l: '', full: `1 stycznia ${y}` }, ...d.months.map((x, i) => { if (!x.future) run += x.saved; return { v: x.future ? null : run, l: MON[i][0], go: x.future ? null : { d: 'yearMonth', p: { m: x.m } }, full: monthYear(x.m), s: x.future ? '' : `<span class="${tone(x.saved)}">${signedZl(x.saved, true)}</span> this month` }; })];
-    const best = d.months.filter((x) => !x.future && !x.cur).sort((a, b) => b.saved - a.saved)[0], diff = d.saved - d.target * at;
-    const planned = S.recurring.filter((r) => !r.every && r.type !== 'income' && (r.startsOn || '').startsWith(String(y)));
-    return `${card(`<div class="pad"><div class="ro"><span class="ro-l">${d.started ? `Saved in ${y}` : `Goal for ${y}`}</span>${big(mr(d.started ? d.saved : d.target), 'zł', `x44 ${d.started && d.saved < 0 ? 'is-warn' : ''}`)}</div>${d.started ? `${bar(d.target ? d.saved / d.target : 0, COL.green, 'mid')}<p class="sub">${d.over ? `of ${zr(d.target)}` : `of ${zr(d.target)}, ${diff >= 0 ? `<span class="is-in">${zr(diff)} ahead</span>` : `<span class="is-warn">${zr(-diff)} behind</span>`}`}</p>` : `<p class="sub">Starts in ${n1(dayDiff(today, start), 'day')}, from zero</p>`}</div>`)}
-      ${d.started ? card(`<div class="pad">${chart({ type: 'line', color: COL.green, h: 170, pts, second: d.target ? { pts: pts.map((_, i) => (d.target * i) / 12) } : null, zeroBase: true, head: { l: 'Month by month', big: big(mr(d.saved), 'zł'), s: '<span class="lgd" style="--c:#34C759"><i></i>You</span><span class="lgd is-2"><i></i>Even pace</span>' }, big: (v) => big(mr(v), 'zł') })}</div>`) : ''}
-      ${list([!d.over && `<label class="row"><span class="row-in"><span class="row-t">Goal<small>${d.own ? 'Clear it to use your plan' : 'From your plan and limits'}</small></span><span class="num-wrap ${d.own ? '' : 'is-avg'}"><input class="num-in" inputmode="decimal" value="${mr(d.target)}" data-change="yearGoal" data-y="${y}" aria-label="Goal for ${y}"><i>zł</i></span></span></label>`, !d.over && row({ t: d.started ? 'Expected by December' : 'Your plan gives', v: zr(d.forecast) }), d.started && row({ t: 'Income', v: zr(d.inc) }), d.started && row({ t: 'Spent', v: zr(d.exp) }), d.started && d.inc > 0 && row({ t: 'Saving rate', v: `${Math.round((d.saved / d.inc) * 100)}%` }), best && row({ t: 'Best month', sub: monthYear(best.m), v: signedZl(best.saved, true) })])}
-      ${d.started ? list([row({ t: `${y} Recap`, lead: tile('spark', COL.indigo), attrs: act('recap', { ym: y }), chev: true }), row({ t: 'Day by Day', lead: tile('cal', COL.blue), attrs: to('yearmap', { y }) })]) : ''}
-      ${sec('Months')}${list(d.months.map((x) => (x.future ? row({ t: MONTHS[+x.m.slice(5) - 1], sub: 'Planned', v: `<span class="dim">${signedZl(d.planOf.get(x.m) || 0, true)}</span>` }) : row({ t: MONTHS[+x.m.slice(5) - 1], sub: `${mr(x.inc)} in, ${mr(x.exp)} out`, v: signedZl(x.saved, true), vcls: tone(x.saved), attrs: act('yearMonth', { m: x.m }), chev: true }))))}
-      ${planned.length ? sec('Big Costs This Year') + list(planned.map((r) => { const o = recYear(r) && recYear(r) !== y; return row({ t: esc(r.name), sub: o ? `Counts as a ${recYear(r)} cost` : monthYear(r.startsOn), v: o ? `<span class="dim">${zr(r.amount)}</span>` : zr(r.amount), lead: recTile(r), attrs: to('recurring', { id: r.id }) }); })) : ''}
+    const best = d.months.filter((x) => !x.future && !x.cur && x.saved > 0).sort((a, b) => b.saved - a.saved)[0], diff = d.saved - d.target * at;
+    const planned = S.recurring.filter((r) => !r.every && r.type !== 'income' && (r.startsOn || '').startsWith(String(y)) && r.startsOn.slice(0, 7) <= d.to.slice(0, 7));
+    const inSpan = (S.all || []).filter((t) => t.type === 'expense' && t.date >= start && t.date <= d.to), of = (n) => inSpan.filter((t) => rootCat(t.categoryId).name === n).reduce((s, t) => s + cost(t), 0), extra = d.started ? [['Przyjemności', of('Przyjemności')], ['Wyjazd', of('Wyjazd')]].map(([n, v]) => ({ n, v, id: S.cats.find((c) => !c.parentId && c.name === n)?.id })).filter((x) => x.id) : [];
+    return `${seg([['h1', 'First 6 Months'], ['y', 'Whole Year']], d.k, 'yearSpan', { y })}
+      ${card(`<div class="pad"><div class="ro"><span class="ro-l">${d.started ? `Saved, ${half ? 'styczeń – czerwiec' : y}` : `Goal, ${half ? 'styczeń – czerwiec' : y}`}</span>${big(mr(d.started ? d.saved : d.target), 'zł', `x44 ${d.started && d.saved < 0 ? 'is-warn' : ''}`)}</div>${d.started ? `${bar(d.target ? d.saved / d.target : 0, COL.green, 'mid')}<p class="sub">${d.over ? `of ${zr(d.target)}` : `of ${zr(d.target)}, ${diff >= 0 ? `<span class="is-in">${zr(diff)} ahead</span>` : `<span class="is-warn">${zr(-diff)} behind</span>`}`}</p>` : `<p class="sub">Starts in ${n1(dayDiff(today, start), 'day')}, from zero</p>`}</div>`)}
+      ${d.started ? card(`<div class="pad">${chart({ type: 'line', color: COL.green, h: 170, pts, second: d.target ? { pts: pts.map((_, i) => (d.target * i) / d.months.length) } : null, zeroBase: true, head: { l: 'Month by month', big: big(mr(d.saved), 'zł'), s: '<span class="lgd" style="--c:#34C759"><i></i>You</span><span class="lgd is-2"><i></i>Even pace</span>' }, big: (v) => big(mr(v), 'zł') })}</div>`) : ''}
+      ${list([!d.over && `<label class="row"><span class="row-in"><span class="row-t">Goal<small>${d.own ? 'Clear it to use your plan' : 'From your plan and limits'}</small></span><span class="num-wrap ${d.own ? '' : 'is-avg'}"><input class="num-in" inputmode="decimal" value="${mr(d.target)}" data-change="yearGoal" data-y="${d.key}" aria-label="Goal"><i>zł</i></span></span></label>`, !d.over && row({ t: d.started ? `Expected by ${half ? 'June' : 'December'}` : 'Your plan gives', v: zr(d.forecast) }), d.started && row({ t: 'Income', v: zr(d.inc) }), d.started && row({ t: 'Spent', v: zr(d.exp) }), d.started && d.inc > 0 && row({ t: 'Saving rate', v: `${Math.round((d.saved / d.inc) * 100)}%` }), best && row({ t: 'Best month', sub: monthYear(best.m), v: signedZl(best.saved, true) })])}
+      ${extra.length ? sec('What You Allowed Yourself') + list(extra.map((x) => row({ t: esc(x.n), v: x.v ? zr(x.v) : 'Nothing', vcls: x.v ? 'ink' : 'is-in', lead: catTile(x.id), attrs: x.n === 'Wyjazd' ? to('trips') : to('category', { id: x.id }) }))) : ''}
+      ${d.started && !half ? list([row({ t: `${y} Recap`, lead: tile('spark', COL.indigo), attrs: act('recap', { ym: y }), chev: true }), row({ t: 'Day by Day', lead: tile('cal', COL.blue), attrs: to('yearmap', { y }) })]) : ''}
+      ${sec('Months')}${list(d.months.map((x) => (x.future ? row({ t: MONTHS[+x.m.slice(5) - 1], sub: 'Planned', v: `<span class="dim">${signedZl(d.planOf.get(x.m) || 0, true)}</span>` }) : row({ t: MONTHS[+x.m.slice(5) - 1], sub: x.inc || x.exp ? `${mr(x.inc)} in, ${mr(x.exp)} out` : 'No payments yet', v: x.inc || x.exp ? signedZl(x.saved, true) : '', vcls: tone(x.saved), attrs: act('yearMonth', { m: x.m }), chev: true }))))}
+      ${planned.length ? sec('Big Costs') + list(planned.map((r) => { const o = recYear(r) && recYear(r) !== y; return row({ t: esc(r.name), sub: o ? `Counts as a ${recYear(r)} cost` : monthYear(r.startsOn), v: o ? `<span class="dim">${zr(r.amount)}</span>` : zr(r.amount), lead: recTile(r), attrs: to('recurring', { id: r.id }) }); })) : ''}
       ${note('Saved means income minus spending. Changes in XTB and skins are not included.')}`;
   },
 });
-onAction('yearMove', ({ y }) => setParams({ y }));
+onAction('yearMove', ({ y }) => setParams({ y, k: undefined }));
+onAction('yearSpan', ({ y, k }) => setParams({ y, k }));
 onAction('yearMonth', ({ m }) => { S.month = { y: +m.slice(0, 4), m: +m.slice(5) - 1 }; import('./core.js').then((c) => { c.subscribeMonth(); openPage('month'); }); });
 onChange('yearGoal', (v, el) => { const g = v.trim() ? parseAmount(v) : null; S.plan = { ...S.plan, year: { ...(S.plan.year || {}), [el.dataset.y]: g || null } }; renderNow(); M.savePlan(); });
 onChange('recYear', (on, el) => { const r = S.recurring.find((x) => x.id === el.dataset.id); if (!r) return; r.forYear = on ? +r.startsOn.slice(0, 4) - 1 : +r.startsOn.slice(0, 4); renderNow(); updateDoc(userDoc('recurring', r.id), { forYear: r.forYear }).catch(handleDbError); });

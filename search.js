@@ -7,25 +7,8 @@ import { openTaskSheet, taskRow, saveShift } from './week.js';
 import { parseShift } from './shift.js';
 import { openBuy } from './budget-ui.js';
 import { quick } from './add.js';
+import { SCREENS } from './screens.js';
 import { COL, tile, catTile, recTile, goalTile, zl, zr, to, act, row, list, sec, note, wide, empty, svg, onChange } from './ui.js';
-
-// ---------- Ekrany i akcje, po angielsku i po polsku ----------
-const W = [
-  ['Cash Ahead', 'trend', COL.blue, to('forecast'), 'prognoza gotowka przyszlosc forecast month by month'], ['Can I Buy It?', 'bag', COL.pink, act('buyNew'), 'czy kupic zakup kupno'], ['Budget', 'card', COL.green, to('budget'), 'budzet na dzis limity today'], ['Limits', 'plan', COL.indigo, to('limits'), 'limity'], ['Set New Limits', 'plan', COL.indigo, to('newlimits'), 'nowe limity propozycja'],
-  ['Payments', 'card', COL.gray, to('payments'), 'wydatki platnosci historia transakcje'], ['Accounts', 'bank', COL.gray, to('accounts'), 'konta saldo bank'], ['Investments', 'trend', COL.blue, to('investments'), 'inwestycje xtb skiny'], ['Net Worth', 'trend', COL.blue, to('networth'), 'majatek'], ['Fixed Payments', 'lock', COL.gray, to('subscriptions'), 'subskrypcje subscriptions stale oplaty rachunki raty fryzjer dentysta prawie wydane almost spent'],
-  ['Income', 'in', COL.green, to('income'), 'wyplata przychod godziny pensja'], ['One-Time Expenses', 'bolt', '#F08C00', to('oneoffs'), 'jednorazowe aparat'], ['Goals', 'flag', COL.orange, to('goals'), 'cele oszczednosci auto mieszkanie'], ['Plan', 'plan', COL.indigo, to('plan'), 'plan'], ['Reports', 'chart', COL.green, to('reports'), 'raporty statystyki'], ['Year', 'target', COL.green, to('year'), 'rok 2027 cel roku'],
-  ['Money Owed', 'people', '#F08C00', to('owed'), 'dlugi kto wisi pozyczka oddac'], ['Waiting List', 'clock', '#F08C00', to('wishes'), 'lista zachcianek poczekaj'], ['Rate Payments', 'star', '#F0AD00', to('rateall'), 'ocen wydatki ocenianie'], ['Bank Statements', 'down', COL.green, to('statements'), 'wyciagi import csv'], ['Categories', 'tag', COL.orange, to('categories'), 'kategorie'],
-  ['Sleep', 'moon', COL.teal, to('sleep'), 'sen spanie'], ['Weight', 'scale', COL.purple, to('weight'), 'waga'], ['Body Fat', 'scale', COL.orange, to('fat'), 'tluszcz'], ['Steps', 'walk', COL.orange, to('steps'), 'kroki'], ['Gym', 'gym', COL.pink, to('gym'), 'silownia trening'], ['Patterns', 'spark', COL.indigo, to('patterns'), 'zaleznosci'], ['Body Photos', 'camera', COL.gray, to('photos'), 'zdjecia'], ['Skin Care', 'drop', '#32ADE6', to('skin'), 'pielegnacja cera twarz krem zel spf skincare poradnik rutyna'], ['Face Photos', 'camera', COL.gray, to('skinphotos'), 'zdjecia twarzy cera'],
-  ['Close the Day', 'moon', COL.indigo, to('close'), 'zamknij dzien wieczor podsumowanie nastroj'], ['Habits', 'check', COL.green, to('habits'), 'nawyki'], ['Year Goals', 'flag', COL.blue, to('ygoals'), 'cele na rok postanowienia'], ['Day by Day', 'cal', COL.blue, to('yearmap'), 'rok w kratkach mapa heatmap'], ['Tasks', 'check', COL.orange, to('tasks'), 'zadania'], ['Work', 'work', COL.indigo, to('work'), 'praca grafik dsc'],
-  ['Car', 'car', COL.blue, to('car'), 'auto samochod oc paliwo rata kredyt ile kosztuje'], ['Exams', 'cap', COL.purple, to('study'), 'egzamin egzaminy sesja kolokwium obrona praca inzynierska projekt nauka studia plan nauki deadline'], ['Notifications', 'bell', COL.red, to('push'), 'powiadomienia push iphone'], ['Messages', 'bell', COL.gray, to('inbox'), 'wiadomosci skrzynka od bota'],
-  ['Trips', 'plane', '#32ADE6', to('trips'), 'wyjazdy podroz'], ['Data Sources', 'cloud', COL.blue, to('sources'), 'zrodla danych swiezosc'], ['Export', 'doc', COL.blue, to('export'), 'eksport kopia backup csv json'], ['Settings', 'gear', COL.gray, to('settings'), 'ustawienia'], ['What’s New', 'spark', COL.indigo, to('news'), 'nowosci'], ['Shortcuts', 'phone', COL.dark, to('keys'), 'skroty klawiatura'],
-  ['Put Aside', 'in', COL.green, to('aside'), 'ile odlozyc oszczedzanie wyplata zainwestowac'], ['Cash Flow', 'swap', COL.green, to('flow'), 'przeplywy bilans stopa oszczednosci na ile starczy poduszka runway'], ['Worth a Look', 'alert', '#F08C00', to('odd'), 'nietypowe wydatki alerty'], ['No-Spend Days', 'cal', COL.green, to('quiet'), 'dni bez wydatkow'],
-  ['Investing Calculator', 'chart', COL.indigo, to('calc', { k: 'grow' }), 'kalkulator procent skladany ike ikze belka inwestowanie'], ['Flat Calculator', 'house', COL.teal, to('calc', { k: 'flat' }), 'mieszkanie kredyt hipoteka rata wklad'], ['Store Rules', 'bag', '#F08C00', to('rules'), 'reguly sklepy kategoria automatyczna'],
-  ['Start a Workout', 'gym', COL.pink, to('train'), 'trening zapis serie zacznij przerwa stoper'], ['Workout Plan', 'list', COL.pink, to('routines'), 'plan treningowy fbw push pull legs'], ['Records', 'star', '#F0AD00', to('records'), 'rekordy zyciowki pr'], ['Sets per Muscle', 'body', COL.indigo, to('muscles'), 'partie miesnie objetosc serie'], ['Plates and Max', 'scale', COL.gray, to('plates'), 'talerze sztanga 1rm maksymalny ciezar'],
-  ['Food', 'food', COL.orange, to('food'), 'jedzenie kalorie bialko posilek dieta makro woda'], ['Measurements', 'body', COL.purple, to('measures'), 'wymiary obwod pas klatka'], ['Body Goals', 'target', COL.purple, to('bodygoals'), 'cele ciala sen kroki kalorie bialko'], ['Mood', 'spark', COL.green, to('mood'), 'nastroj energia samopoczucie'], ['Journal', 'book', COL.orange, to('journal'), 'dziennik pamietnik wpisy'],
-  ['Challenge', 'flag', COL.red, to('challenge'), 'wyzwanie 30 75 dni glow up'], ['Focus', 'clock', COL.purple, to('focus'), 'skupienie pomodoro timer nauka'], ['Dates', 'gift', '#AF52DE', to('dates'), 'urodziny gwarancja dowod paszport zwrot rocznica wazne daty'], ['Days Without', 'shield', COL.green, to('without'), 'dni bez nalog fast food rzucam'], ['Week Review', 'cal', COL.indigo, to('review'), 'przeglad tygodnia podsumowanie priorytety'], ['Ready for the New Year', 'flag', COL.blue, to('ready'), 'start 2027 lista przygotowania'],
-  ['Hide Amounts', 'shield', COL.gray, act('hideMoney'), 'ukryj kwoty prywatnosc'],
-];
 
 // ---------- „35 żabka”, „jutro 18:00 oddać projekt” ----------
 const DAYS_PL = ['niedziel', 'poniedzial', 'wtor', 'srod', 'czwart', 'piat', 'sobot'];
@@ -54,7 +37,7 @@ function results() {
   const raw = Q.q.trim(), q = norm(raw); if (!q) return `${sec('Try')}${list([['35 żabka', 'Adds an expense'], ['jutro 18:00 oddać projekt', 'Adds a task'], ['praca 9-20', 'Changes your work hours'], ['lidl', 'Every payment there'], ['prognoza', 'Opens a screen']].map(([t, s]) => row({ t, sub: s, attrs: act('tryQ', { t }), lead: tile('search', COL.gray), chev: false })))}`;
   const out = [], hit = (s) => { const n = norm(s); return q.split(' ').every((w) => n.includes(w)); }, p = parseQuick(raw), amt = /^\d+([.,]\d{1,2})?$/.test(raw) ? parseAmount(raw) : 0;
   if (p) out.push(list([p.kind === 'shift' ? row({ t: p.off ? `Day off: ${dayName(p.date)}` : `Work ${p.start} – ${p.end}`, sub: `${dayName(p.date)}${shiftOn(p.date) ? `, instead of ${shiftOn(p.date).start} – ${shiftOn(p.date).end}` : ''}`, lead: tile('work', COL.indigo), attrs: act('quickAdd', p), chev: true }) : p.kind === 'expense' ? row({ t: `Add ${zl(p.amount)}`, sub: esc(p.text), lead: tile('card', COL.orange), attrs: act('quickAdd', p), chev: true }) : row({ t: `Add task: ${esc(p.title)}`, sub: `${dayName(p.due)}${p.time ? `, ${p.time}` : ''}`, lead: tile('check', COL.orange), attrs: act('quickAdd', p), chev: true })]));
-  const scr = W.filter((x) => hit(`${x[0]} ${x[4]}`)).slice(0, 5); if (scr.length) out.push(list(scr.map(([t, ic, c, attrs]) => row({ t, lead: tile(ic, c), attrs, chev: true }))));
+  const scr = SCREENS.filter((x) => hit(`${x[0]} ${x[4]}`)).slice(0, 5); if (scr.length) out.push(list(scr.map(([t, ic, c, attrs, , d]) => row({ t, sub: d || '', lead: tile(ic, c), attrs, chev: true }))));
   const cats = S.cats.filter((c) => !c.hidden && hit(c.name)).slice(0, 4), recs = S.recurring.filter((r) => hit(r.name)).slice(0, 4), goals = S.goals.filter((g) => hit(g.name)).slice(0, 3);
   if (cats.length || recs.length || goals.length) out.push(sec('In Your Plan') + list([...recs.map((r) => row({ t: esc(r.name), sub: r.every ? (r.type === 'income' ? 'Income' : 'Bill') : 'One time', v: zr(r.amount), lead: recTile(r), attrs: to('recurring', { id: r.id }) })), ...goals.map((g) => row({ t: esc(g.name), sub: 'Goal', lead: goalTile(g), attrs: to('goal', { id: g.id }) })), ...cats.map((c) => row({ t: esc(c.name), sub: 'Category', lead: catTile(c.id), attrs: to('category', { id: c.id }) }))]));
   const tk = S.tasks.filter((t) => hit(t.title)).sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1)).slice(0, 5); if (tk.length) out.push(sec('Tasks') + list(tk.map((t) => taskRow(t))));
@@ -144,31 +127,15 @@ registerPage('export', {
 });
 
 // ---------- Co nowego ----------
-export const NEWS = { v: '2.6', items: [
+export const NEWS = { v: '2.7', items: [
+  ['card', COL.green, 'A Simpler Money Tab', 'One list shows where everything went and adds up to what you spent. The rest is one tap away.', act('tab', { tab: 'money' })],
+  ['list', COL.dark, 'Everything in One Place', 'Money, Body and Calendar each end with a list of all their screens, with a line on what they do.', to('tools', { k: 'money' })],
+  ['plane', '#32ADE6', 'Trips', 'Intercity, FlixBus, flights and hotels go to Wyjazd by themselves. Each trip shows what it really cost.', to('trips')],
+  ['target', COL.green, 'First 6 Months', 'A goal of its own for January to June, and what you allowed yourself in that time.', to('year')],
+  ['plan', COL.indigo, 'Limits That Stay', 'Choose until when your limits should stay as they are.', to('limits')],
+  ['trend', COL.blue, 'Cash Ahead for 2 Years', 'It replaces the old Plan screen.', to('forecast')],
   ['drop', '#32ADE6', 'Skin Care', 'Your steps for this morning and evening, what changes next and when a cream runs out.', to('skin')],
-  ['gym', COL.pink, 'Workouts', 'Pick a plan and tick your sets. Glow suggests the weight, counts the rest and spots records.', to('train')],
-  ['in', COL.green, 'Put Aside', 'How much you can safely put aside today, without running out in the months ahead.', to('aside')],
-  ['swap', COL.green, 'Cash Flow', 'What stays each month, your saving rate and how long your money would last.', to('flow')],
-  ['plan', COL.indigo, 'Limits Inside Limits', 'For example 200 zł for eating out inside Jedzenie. Unspent money can move to the next month.', to('budget')],
-  ['moon', COL.teal, 'When to Go to Bed', 'Counted from tomorrow’s shift and the sleep you are missing.', to('sleep')],
-  ['food', COL.orange, 'Food', 'Calories and protein, with one tap for what you eat often.', to('food')],
-  ['flag', COL.red, 'Challenge', '30, 60 or 75 days with a few rules of your own.', to('challenge')],
-  ['gift', '#AF52DE', 'Dates', 'Birthdays, warranties, last days to return things. A reminder comes in time.', to('dates')],
-  ['clock', COL.purple, 'Focus', 'A timer that adds the time to your exam plan.', to('focus')],
-  ['cal', COL.indigo, 'Week Review', 'Five minutes on Sunday: money, body, next week and three priorities.', to('review')],
-  ['spark', COL.green, 'Mood', 'What goes with your good and bad days.', to('mood')],
-  ['chart', COL.indigo, 'Calculators', 'Investing on IKE or a normal account, and what a flat really needs.', to('calc', { k: 'grow' })],
-  ['bell', COL.red, 'Notifications', 'Glow can now write to your iPhone by itself, without Discord. You choose what about.', to('push')],
-  ['cap', COL.purple, 'Exams', 'Exams, projects and your defence with a countdown, and a study plan that fits around your shifts.', to('study')],
-  ['car', COL.blue, 'Car', 'What a car really takes each month, and the first month you can afford it.', to('car')],
-  ['work', COL.indigo, 'Change One Work Day', 'Tap a shift and change its hours, or type praca 9-20 in search.', to('work')],
-  ['plan', COL.indigo, 'Limits From the 1st', 'New limits for next month wait for its first day. Until then the old ones stay.', to('limits')],
-  ['lock', COL.gray, 'Fixed Payments', 'Things you have to pay are split from subscriptions you could cancel. What has not been paid yet counts as almost spent.', to('subscriptions')],
-  ['trend', COL.blue, 'Cash Ahead', 'Your cash for the next 12 months, counted from your real schedule. Move a big cost or split it and see the effect.', to('forecast')],
-  ['moon', COL.indigo, 'Close the Day', 'Half a minute in the evening: mood, journal, habits, tomorrow.', to('close')],
-  ['search', COL.gray, 'Search and Quick Add', 'Type 35 żabka or jutro oddać projekt. On a computer press Cmd K or Ctrl K.', to('find')],
-] };
-export const newsUnseen = () => { try { return localStorage.getItem('glow.news') !== NEWS.v; } catch { return false; } };
+] };export const newsUnseen = () => { try { return localStorage.getItem('glow.news') !== NEWS.v; } catch { return false; } };
 registerPage('news', {
   title: 'What’s New',
   enter: () => { try { localStorage.setItem('glow.news', NEWS.v); } catch { /* brak */ } },
